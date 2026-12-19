@@ -1,0 +1,96 @@
+{
+  "formato": "vertice-modulo",
+  "version": 3,
+  "id": "requisitos",
+  "nombre": "Requisitos",
+  "descripcion": "Redactar, revisar y aprobar los requisitos del sistema.",
+  "icono": "documento",
+  "entrada": "index.html",
+  "tecla": "1",
+  "datos": "requisitos",
+  "tarjeta": {
+    "puntos": [
+      "Redacción EARS, criterios y márgenes SWaP",
+      "Árbol L0 → L1 → L2, derivación y diagrama",
+      "Decisiones por rol en la carpeta compartida"
+    ]
+  },
+  "exportaPaquete": true,
+  "mensajes": {
+    "peticion": {
+      "nombre": "Petición de verificación",
+      "para": "vv",
+      "estilo": "pet"
+    }
+  },
+  "trazas": {
+    "prefijo": "req",
+    "objetos": {
+      "requisito": "Requisito (por su ID, p. ej. req:EPS-L1-001)",
+      "sistema": "Sistema o subsistema: req:sis/<código>"
+    }
+  },
+  "resumen": "requisitos/resumen.json",
+  "marcadores": [
+    "requisitos/requisitos.json",
+    "requisitos.json"
+  ],
+  "paquete": {
+    "incluir": [
+      "requisitos/**"
+    ],
+    "excluir": [
+      "**/*.lock",
+      "**/copia-*",
+      "**/prueba-concurrencia/**"
+    ],
+    "historial": [
+      "requisitos/historial/**"
+    ],
+    "documentos": [
+      "requisitos/requisitos.json"
+    ]
+  },
+  "navegador": [
+    "vertice-requisitos-local"
+  ],
+  "ganchos": "js/motor.js",
+  "publico": "js/publico.js",
+  "roles": {
+    "admin": "admin",
+    "resp": "autoridad",
+    "tec": "autor",
+    "rev": "validador"
+  },
+  "ayudaRoles": {
+    "admin": "Sistemas, configuración, copias, migración y roles de Requisitos.",
+    "resp": "Aprueba formalmente los requisitos, reabre los aprobados y cierra baselines.",
+    "tec": "Crea, edita y propone requisitos y planes VV; responde a las solicitudes de V&V.",
+    "rev": "Revisa, acepta o rechaza; valida las derivaciones y confirma el estado VV."
+  },
+  "registro": {
+    "clave": "req",
+    "siempre": true
+  },
+  "atienden": {
+    "cambio": [
+      "tec"
+    ]
+  },
+  "demo": {
+    "porCuenta": {
+      "DEMO\\ana": [
+        "admin",
+        "tec",
+        "rev"
+      ],
+      "DEMO\\luis": [
+        "tec",
+        "rev"
+      ],
+      "DEMO\\eva": [
+        "resp"
+      ]
+    }
+  }
+}

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost http://localhost:* http://127.0.0.1:*; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vértice</title>
+<script>
+/* Si el usuario pidió recordar su perfil, se entra directamente (salvo «Cambiar perfil», que llega con ?elegir).
+   Se guarda la página de entrada del módulo (de su manifiesto), así esta comprobación no necesita conocer los módulos. */
+(function () {
+  var u = null; try { u = localStorage.getItem('vertice-perfil-url'); } catch (e) { }
+  if (u && /^modulos\/[\w-]+\/[\w.\/-]+\.html$/.test(u) && !/[?&]elegir\b/.test(location.search)) location.replace(u);
+})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="motor/comun.css">
+<style>
+:root{--bg:#eef2f2;--surface:#fff;--surface2:#f5f8f8;--ink:#142120;--muted:#566766;--line:#d3dcdb;--accent:#0d6870;--accent2:#e3f0f0;--pend:#3a62c8;
+  --display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;--body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1514;--surface:#162020;--surface2:#1b2727;--ink:#e2eae9;--muted:#93a4a2;--line:#2c3938;--accent:#4fb8c1;--accent2:#173236;--pend:#7f9bff;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.45;display:grid;padding:24px}
+main{width:min(880px,100%);margin:auto;display:block;padding:0;max-width:none}
+/* Usuarios y roles del proyecto (componente del motor, compacto) */
+.usu{margin:0 0 10px}
+.usu>summary{cursor:pointer;list-style:none;display:flex;gap:10px;align-items:baseline;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 16px;font-size:14px}
+.usu>summary::-webkit-details-marker{display:none}
+.usu>summary::before{content:"▸";color:var(--muted)}
+.usu[open]>summary::before{content:"▾"}
+.usu>summary b{font-family:var(--display);font-size:16px}
+.usu[open]>summary{border-radius:12px 12px 0 0;border-bottom:0}
+.usu-c{display:grid;gap:10px}
+.usu-c>.card{border-radius:0 0 12px 12px}
+.usu-c>.card+.card{border-radius:12px}
+h1{font-family:var(--display);font-size:clamp(30px,5vw,40px);margin:0;letter-spacing:.01em}
+.lead{color:var(--muted);margin:6px 0 28px;font-size:16px}
+.perfiles{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:0 0 8px}   /* un módulo por línea: vale para cualquier número de módulos visibles */
+.perfil[hidden]{display:none}
+.manuales{margin:0 0 10px;font-size:13px;color:var(--muted)}.manuales a{color:var(--accent);margin-right:2px}.manuales a[hidden]{display:none}
+.perfil{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:row;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px;position:relative;transition:border-color .15s,box-shadow .15s,transform .15s;min-width:0}
+.perfil:hover{border-color:var(--accent);box-shadow:0 6px 20px rgba(13,104,112,.12)}
+.perfil:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.perfil.ultimo{border-color:var(--accent)}
+.ico{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--accent2);color:var(--accent)}
+.perfil h2{font-family:var(--display);font-size:18px;margin:0;white-space:nowrap;flex:0 0 auto;min-width:150px}
+.perfil .desc{flex:1;min-width:0;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.perfil .mis{flex:0 0 auto;min-height:0}
+.perfil .cab{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.perfil kbd{font-family:var(--mono);font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:0 6px}
+.tag{font-size:12px;font-weight:600;color:var(--accent);margin-left:6px;font-family:var(--body)}
+.pie{margin:6px 0 22px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;color:var(--muted);font-size:13.5px}
+.pie label{display:inline-flex;gap:8px;align-items:center;cursor:pointer;color:var(--ink)}
+.pie input{width:16px;height:16px;accent-color:var(--accent)}
+.demo{margin-top:22px;font-size:13.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}
+.sesion{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:0 0 18px;font-size:14px}
+.sesion .sp{flex:1}
+.sesion select{max-width:260px;font:inherit;font-size:13.5px;border:1px solid var(--line);border-radius:7px;padding:3px 6px;background:var(--surface);color:var(--ink)}
+.sesion a,.sesion .lnk{font-size:13.5px;color:var(--accent);border:1px solid var(--line);border-radius:7px;padding:4px 10px;text-decoration:none;background:var(--surface)}
+.sesion .mono{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.mis{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:12.5px;min-height:20px}
+.mis .r{border:1px solid var(--line);border-radius:999px;padding:0 8px;background:var(--surface2);color:var(--ink)}
+.mis .r.su{border-color:var(--accent);color:var(--accent);font-weight:600;background:var(--accent2)}
+.mis .ro{color:var(--muted)}
+.mis .bz{margin-left:auto;font-weight:600;color:var(--accent)}
+.mis .bz.pend{color:#cc2d27}
+.sin-recoger{margin:0 0 10px}.sin-recoger p{margin:0}.sin-recoger p+p{margin-top:4px}
+.proy{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:12px 16px;margin:0 0 10px;display:grid;gap:8px}
+.proy .pt{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.proy .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.proy .pt b{font-family:var(--display);font-size:20px}
+.proy .mono,.mdl .mono{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.proy .acc{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:flex-start}
+.proy .grp{display:grid;gap:4px;min-width:0}
+.proy .grp .bs{display:flex;flex-wrap:wrap;gap:6px}
+@media (max-width:640px){.proy .acc{display:grid}}
+.pb{font:inherit;font-size:13.5px;border:1px solid var(--line);border-radius:7px;padding:5px 11px;background:var(--surface);color:var(--ink);cursor:pointer;text-decoration:none}
+.pb:hover{border-color:var(--accent)} .pb.p{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600} .pb:disabled{opacity:.5;cursor:not-allowed}
+.recs{display:grid;gap:4px;max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:9px;padding:6px;background:var(--surface2)}
+.recs[hidden]{display:none}
+.rec-i{display:flex;gap:4px;align-items:stretch}
+.rec-i [data-rec]{flex:1;min-width:0;display:grid;text-align:left;gap:1px;font:inherit;font-size:13.5px;border:1px solid transparent;border-radius:7px;padding:4px 9px;background:transparent;color:var(--ink);cursor:pointer}
+.rec-i [data-rec]:hover{border-color:var(--accent);background:var(--surface)}
+.rec-i .ruta{font-family:var(--mono);font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec-i .quitar{font:inherit;border:none;background:transparent;color:var(--muted);cursor:pointer;padding:0 8px;border-radius:7px}
+.rec-i .quitar:hover{color:#cc2d27}
+.rec-i.falta [data-rec]{opacity:.5}
+.mdl{position:fixed;inset:0;background:rgba(8,15,14,.45);z-index:50;display:grid;place-items:center;padding:16px}
+.mdl>div{background:var(--surface);color:var(--ink);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.3);padding:18px 20px;width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto;display:grid;gap:12px}
+.mdl h2{margin:0;font-family:var(--display)} .mdl p{margin:0}
+.mdl label{display:grid;gap:3px;font-size:12px;color:var(--muted)}
+.mdl input[type=text],.mdl select{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:7px;padding:6px 9px;background:var(--surface);color:var(--ink)}
+.mdl .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;align-items:center}
+.mdl .chk{display:flex;gap:8px;align-items:center;font-size:13.5px;color:var(--ink)}
+.mdl .lista{display:grid;gap:6px;max-height:300px;overflow:auto}
+.mdl .lista button{display:grid;text-align:left;gap:2px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--surface);color:var(--ink);cursor:pointer;font:inherit}
+.mdl .lista button:hover{border-color:var(--accent)}
+.mdl .err{color:#cc2d27;font-size:13px} .mdl .ok{color:#1d8749;font-size:13px}
+.ajustes{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:-2px 0 10px}
+.ajustes .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-right:4px}
+.ajb{font:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:999px;padding:2px 10px;background:var(--surface);color:var(--ink);cursor:pointer}
+.ajb:hover{border-color:var(--accent)}
+.lateral{position:fixed;top:0;right:0;bottom:0;width:min(760px,100%);background:var(--surface);color:var(--ink);box-shadow:-12px 0 40px rgba(0,0,0,.25);z-index:40;display:flex;flex-direction:column}
+.lateral-cab{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.lateral-cab h2{margin:0;flex:1;font-family:var(--display);font-size:18px}
+.lateral-cerrar{font:inherit;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink);cursor:pointer;padding:2px 9px}
+.lateral-c{padding:12px 16px;overflow:auto;flex:1}
+.lateral .t{width:100%;border-collapse:collapse;font-size:13px}.lateral .t th,.lateral .t td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left}
+.lateral .err{color:#cc2d27;font-size:13px}
+.pv-alta,.pv-csv{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
+.pv-alta input,.pv-alta select{font:inherit;font-size:13.5px;border:1px solid var(--line);border-radius:7px;padding:4px 8px;background:var(--surface);color:var(--ink);min-width:0;flex:1 1 120px}
+.demo a{color:var(--accent);margin-left:6px}.demo .err{color:#cc2d27}
+.demo button{font:inherit;font-size:13px;color:var(--accent);background:none;border:1px solid var(--line);border-radius:6px;padding:3px 9px;cursor:pointer;margin-left:6px}
+@media (max-width:760px){.perfil .desc{display:none}.perfil h2{min-width:0}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Vértice <span class="muted small" id="version"></span></h1>
+  <p class="lead">¿Con qué perfil vas a trabajar?</p>
+  <div class="proy" id="proy" hidden></div>
+  <div class="note warn sin-recoger" id="sin-recoger" role="status" hidden></div>
+  <div class="ajustes" id="ajustes" hidden></div>
+  <div class="sesion" id="sesion" hidden></div>
+  <div class="perfiles" id="perfiles"></div>
+  <p class="manuales" id="manuales"></p>
+  <div class="pie">
+    <label><input type="checkbox" id="recordar"> Entrar siempre con este perfil en este equipo</label>
+    <span>Puedes cambiar de perfil en cualquier momento desde la cabecera.</span>
+  </div>
+  <p class="demo" id="demo" hidden>Demostración en el navegador: todos los módulos comparten una carpeta de proyecto simulada en este navegador. Los usuarios y sus roles son los mismos en todos; cambia de usuario arriba para probar permisos (Marta no tiene roles: ve todo en solo lectura). Ese selector solo existe en la demostración: en la aplicación de escritorio el usuario es tu cuenta de Windows y no se puede cambiar. El proyecto se abre, crea, importa o exporta arriba y vale para todos los módulos. <button type="button" id="reiniciar">Reiniciar los datos de demostración</button></p>
+  <p class="demo" id="demo-presentacion" hidden>Proyecto de presentación: un dron de vigilancia forestal con el ciclo completo, de la hoja de ruta al coste real, trazado entre todos los módulos. <button type="button" id="p-presentacion">Proyecto de presentación (ATALAYA-200)</button> <a id="p-presentacion-descarga" href="demo/ATALAYA-200.vertice" download>Descargar el .vertice</a> <span id="p-presentacion-error" class="err" role="alert"></span></p>
+</main>
+<script type="module" src="motor/inicio.js"></script>
+</body>
+</html>

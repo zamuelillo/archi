@@ -1,0 +1,9 @@
+{
+  "name": "archi",
+  "private": true,
+  "scripts": {
+    "pruebas": "node --test tests/motor/*.test.mjs tests/requisitos/*.test.mjs tests/arquitectura/*.test.mjs",
+    "e2e": "node --test --test-concurrency=2 tests/e2e/*.test.mjs"
+  },
+  "devDependencies": { "playwright": "1.63.0" }
+}
