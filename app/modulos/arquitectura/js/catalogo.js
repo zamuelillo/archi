@@ -28,7 +28,7 @@ const PARES_REC = ['recurso', 'software', 'plataforma'];
 const aPares = (de, a) => de.flatMap(d => a.map(x => [d, x]));
 
 export const RELACIONES = {
-  descompone: rl('descompone', [['=', '=']]),
+  descompone: rl('descompone', [['=', '='], ['objetivo', 'capacidad']]),
   depende:    rl('depende de', [['capacidad', 'capacidad']]),
   contribuye: rl('contribuye a', [['actividad', 'capacidad']]),
   soporta:    rl('soporta', [['servicio', 'actividad']]),
@@ -50,7 +50,7 @@ export const VISTAS = {
   C1: vt('Taxonomía de Capacidades', 'C1 Capability Taxonomy', ['objetivo', 'capacidad'], ['descompone'], 'arbol'),
   C3: vt('Dependencias de Capacidades', 'C3 Enterprise Capability Dependencies', ['capacidad'], ['depende'], 'capas'),
   L2: vt('Nodos Lógicos', 'L2 Logical Scenario', ['nodo'], ['intercambia'], 'capas'),
-  L3: vt('Conectividad de Nodos', 'L3 Node Types', ['nodo'], ['intercambia'], 'capas'),
+  L3: vt('Conectividad de Nodos', 'L3 Node Interactions', ['nodo'], ['intercambia'], 'capas'),
   L4: vt('Actividades Lógicas', 'L4 Logical Activities', ['actividad', 'capacidad'], ['descompone', 'contribuye'], 'arbol'),
   S1: vt('Taxonomía de Servicios', 'S1 Service Taxonomy', ['servicio'], ['descompone'], 'arbol'),
   P1: vt('Taxonomía de Recursos', 'P1 Resource Types', ['recurso', 'software', 'plataforma', 'rol'], ['descompone'], 'arbol'),

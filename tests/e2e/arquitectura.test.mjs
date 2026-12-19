@@ -29,7 +29,7 @@ async function crearC1(page, nombreCap = 'Capacidad uno') {
     const o = await A.crearElemento({ tipo: 'objetivo', codigo: 'O1', nombre: 'Objetivo' });
     const cs = [];
     for (const n of [nombreCap, 'Capacidad dos', 'Capacidad tres']) cs.push(await A.crearElemento({ tipo: 'capacidad', codigo: 'C' + (cs.length + 1), nombre: n, capaC3: 'Core Enterprise Services' }));
-    for (const c of cs.slice(1)) await A.crearRelacion({ tipo: 'descompone', de: cs[0].id, a: c.id });
+    for (const c of cs) await A.crearRelacion({ tipo: 'descompone', de: o.id, a: c.id });
     const v = await A.crearVista({ codigoNaf: 'C1', nombre: 'Vista C1' });
     await A.guardarVista({ ...v, elementos: [o.id, ...cs.map(c => c.id)] });
     window.__arq.redibujar(v.id);
@@ -114,5 +114,50 @@ test('en L4 la flecha de «contribuye» va de la actividad a la capacidad', asyn
       return { ini: d[1], fin: d[d.length - 1], cajas: [...document.querySelectorAll('g.caja')].map(g => g.getAttribute('transform')) };
     });
     assert.ok(r.ini > r.fin, 'la flecha arranca abajo (actividad) y acaba arriba (capacidad): ' + JSON.stringify(r));
+  } finally { await page.cerrar(); }
+});
+
+test('60 elementos con nombres de 120 caracteres: sin solapes, cortados con «…» y con título completo', async () => {
+  const page = await abrir();
+  try {
+    const largo = Array.from({ length: 12 }, (_, i) => 'palabra' + i).join(' ').padEnd(120, 'x').slice(0, 120);
+    await page.evaluate(async largo => {
+      const A = window.__arq.almacen, ids = [];
+      for (let i = 0; i < 60; i++) ids.push((await A.crearElemento({ tipo: 'capacidad', codigo: 'C' + i, nombre: largo })).id);
+      const v = await A.crearVista({ codigoNaf: 'C1', nombre: 'Grande' });
+      await A.guardarVista({ ...v, elementos: ids });
+      window.__arq.redibujar(v.id);
+    }, largo);
+    await page.waitForFunction(() => document.querySelectorAll('svg g[data-id]').length === 60);
+    const cajas = await page.evaluate(() => [...document.querySelectorAll('svg g[data-id] rect.fondo')].map(r => { const b = r.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }));
+    for (let i = 0; i < cajas.length; i++) for (let j = i + 1; j < cajas.length; j++) {
+      const [a, b] = [cajas[i], cajas[j]];
+      assert.ok(a[2] <= b[0] + 0.01 || b[2] <= a[0] + 0.01 || a[3] <= b[1] + 0.01 || b[3] <= a[1] + 0.01, `solape entre cajas ${i} y ${j}`);
+    }
+    const lineas = await page.locator('svg g[data-id] text.nombre').allTextContents();
+    assert.equal(lineas.filter(t => t.endsWith('…')).length, 60);
+    assert.ok(lineas.every(t => t.length <= 26));
+    const titulos = await page.locator('svg g[data-id] > title').allTextContents();
+    assert.ok(titulos.every(t => t.includes(largo)));
+  } finally { await page.cerrar(); }
+});
+
+test('una vista con un id que ya no existe y una relación hacia él se dibuja sin errores', async () => {
+  const page = await abrir();
+  try {
+    await page.evaluate(async () => {
+      const A = window.__arq.almacen, M = A.modelo();
+      const a = await A.crearElemento({ tipo: 'capacidad', codigo: 'C1', nombre: 'Uno' });
+      const b = await A.crearElemento({ tipo: 'capacidad', codigo: 'C2', nombre: 'Dos' });
+      await A.crearRelacion({ tipo: 'descompone', de: a.id, a: b.id });
+      M.relaciones.set('REL-9999', { id: 'REL-9999', tipo: 'descompone', de: a.id, a: 'CAP-9999' });
+      const v = await A.crearVista({ codigoNaf: 'C1', nombre: 'Rota' });
+      await A.guardarVista({ ...v, elementos: [a.id, b.id, 'CAP-9999'] });
+      window.__arq.redibujar(v.id);
+    });
+    await page.waitForSelector('svg g[data-id]');
+    assert.equal(await page.locator('svg g[data-id]').count(), 2);
+    assert.equal(await page.locator('svg g[data-id="CAP-9999"]').count(), 0);
+    assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });

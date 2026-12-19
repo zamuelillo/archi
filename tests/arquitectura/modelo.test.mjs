@@ -41,6 +41,8 @@ test('relacionPermitida', () => {
   assert.equal(relacionPermitida('soporta', 'actividad', 'servicio'), false);
   assert.equal(relacionPermitida('descompone', 'capacidad', 'capacidad'), true);
   assert.equal(relacionPermitida('descompone', 'capacidad', 'servicio'), false);
+  assert.equal(relacionPermitida('descompone', 'objetivo', 'capacidad'), true);
+  assert.equal(relacionPermitida('descompone', 'capacidad', 'objetivo'), false);
   assert.equal(relacionPermitida('cumple', 'nodo', 'estandar'), true);
   assert.equal(relacionPermitida('cumple', 'nodo', 'nodo'), false);
   assert.equal(relacionPermitida('inventada', 'a', 'b'), false);

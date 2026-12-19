@@ -66,7 +66,7 @@ function pintar() {
   $('#sel-vista').onchange = e => redibujar(e.target.value);
   $('#sel-color').value = X.colorPor;
   $('#sel-color').onchange = e => { X.colorPor = e.target.value; redibujar(); };
-  X.lienzo = null; redibujar();
+  X.lienzo?.destruir(); X.lienzo = null; redibujar();
 }
 
 /* Dibuja la vista pedida (o la actual, o la primera). Si es la misma, conserva el zoom y la selección. */

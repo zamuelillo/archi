@@ -63,12 +63,17 @@ function estiloElemento(e, colorPor) {
 function dibujarCaja(e, caja, estilo, marca) {
   const g = el('g', { 'data-id': e.id, class: 'caja', transform: `translate(${caja.x},${caja.y})`, tabindex: 0 });
   g.append(el('title', {}, `${e.codigo ? e.codigo + ' · ' : ''}${e.nombre || ''} (${TIPOS[e.tipo]?.nombre || e.tipo})`));
+  const clip = el('clipPath', { id: 'clip-' + String(e.id).replace(/[^A-Za-z0-9_-]/g, '_') });
+  clip.append(el('rect', { x: 0, y: 0, width: caja.w - 6, height: caja.h }));
+  g.append(clip);
   g.append(el('rect', { class: 'fondo', width: caja.w, height: caja.h, rx: 6, stroke: estilo.color }));
   g.append(el('rect', { class: 'banda', width: 5, height: caja.h, rx: 2, fill: estilo.color }));
   g.append(el('circle', { cx: 22, cy: 16, r: 10, fill: estilo.color }));
   g.append(el('text', { class: 'letra', x: 22, y: 20, 'text-anchor': 'middle' }, estilo.sigla));
   g.append(el('text', { class: 'codigo', x: 38, y: 20 }, e.codigo || e.id));
-  cortarNombre(e.nombre).forEach((linea, i) => g.append(el('text', { class: 'nombre', x: 14, y: 40 + i * 14 }, linea)));
+  const gNombre = el('g', { 'clip-path': `url(#${clip.id})` });
+  cortarNombre(e.nombre).forEach((linea, i) => gNombre.append(el('text', { class: 'nombre', x: 14, y: 40 + i * 14 }, linea)));
+  g.append(gNombre);
   if (marca) {
     const aviso = marca.cambiado, sin = !aviso && !marca.requisitos;
     const color = aviso ? '#c0392b' : sin ? AMBAR : '#1f9a6a';
