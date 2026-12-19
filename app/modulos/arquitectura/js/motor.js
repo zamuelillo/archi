@@ -1,13 +1,11 @@
-/* Ganchos de Arquitectura para el motor (motor/modulos.js los llama por el manifiesto). Sin dependencias del DOM. */
-import { leer, guardar, FORMATO } from './publico.js';
+/* Ganchos de Arquitectura para el motor (motor/modulos.js los llama por el manifiesto). Sin dependencias del DOM.
+   La colección se crea al guardar el primer elemento: no hace falta preparar nada al crear el proyecto. */
+import { resumen } from './publico.js';
 
-/* Proyecto nuevo: el documento vacío (revisión 1). */
-export async function crear(io, P, ident) { if (!await leer(io, P)) await guardar(io, P, ident, () => { }); return null; }
-export async function info(io, P) { const d = await leer(io, P); return d ? { hay: true, revision: d.revision } : { hay: false }; }
-/* Demostración en el navegador: el documento vacío si falta. */
-export async function sembrarDemo(io, P, usuarios) { if (await leer(io, P)) return false; await guardar(io, P, usuarios[0], () => { }); return true; }
-export function comprobarPaquete(por) {
-  const f = por('arquitectura/arquitectura.json'); let d = null; try { d = f && JSON.parse(f.texto); } catch { }
-  if (f && (!d || d.formato !== FORMATO)) return { problemas: ['arquitectura/arquitectura.json no es un documento de Arquitectura'] };
-  return { problemas: [], texto: d ? `${(d.elementos || []).length} elementos de Arquitectura` : '' };
+export async function crear() { return null; }
+export async function info(io, P) { const r = await resumen(io, P); return { hay: r.elementos + r.vistas > 0, ...r }; }
+export async function sembrarDemo() { return false; }
+export function comprobarPaquete(por, ficheros = []) {
+  const n = ficheros.filter(f => f.ruta.startsWith('arquitectura/vertice/') && f.ruta.endsWith('.json')).length;
+  return { problemas: [], texto: n ? `${n} ficheros de Arquitectura` : '' };
 }

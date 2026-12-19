@@ -1,0 +1,23 @@
+/* Arquitectura: barra de la vista, lienzo y dibujo SVG (colores del tema común). */
+.barra-vista{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end}
+.barra-vista label.f{min-width:160px}
+#lienzo{position:relative;height:calc(100vh - 230px);min-height:360px;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:grab;touch-action:none}
+#lienzo.arrastrando{cursor:grabbing}
+#lienzo svg.vista-svg{display:block;width:100%;height:100%;user-select:none}
+.lienzo-botones{position:absolute;right:10px;top:10px;display:flex;gap:6px}
+.vista-svg .caja{cursor:pointer}
+.vista-svg .caja .fondo{fill:var(--surface2);stroke-width:1.5}
+.vista-svg .caja.sel .fondo{stroke-width:4;fill:var(--accent2)}
+.vista-svg .caja:focus{outline:none}
+.vista-svg .caja:focus-visible .fondo{stroke-width:3}
+.vista-svg text{fill:var(--ink);font-family:var(--body);font-size:12px}
+.vista-svg text.letra{fill:#fff;font-weight:700;font-size:11px}
+.vista-svg text.codigo{font-family:var(--mono);font-size:11px;fill:var(--muted)}
+.vista-svg text.nombre{font-size:12.5px}
+.vista-svg text.marca-txt{fill:#fff;font-weight:700;font-size:11px;text-anchor:middle}
+.vista-svg text.vacio{fill:var(--muted);font-size:14px}
+.vista-svg text.leyenda-txt{fill:var(--muted);font-size:11.5px}
+.vista-svg .arista{fill:none;stroke:var(--muted);stroke-width:1.5}
+.vista-svg .arista.depende,.vista-svg .arista.intercambia,.vista-svg .arista.conecta{stroke:var(--accent)}
+.vista-svg .arista.contribuye{stroke-dasharray:6 3}
+.vista-svg .punta{fill:var(--muted)}
