@@ -107,6 +107,13 @@ test('fusionarVista: une elementos y posiciones, toma mis campos de contenido y 
   assert.equal(f.proposito, 'mío'); assert.equal(f.estado, 'Aprobado'); assert.equal(f.rev, 4);
 });
 
+test('fusionarVista: el último autor es el de mi versión, no el de la actual', async () => {
+  const { fusionarVista } = await import('../../app/modulos/arquitectura/js/modelo.js');
+  const actual = { id: 'V', rev: 4, estado: 'En revisión', porUltimo: 'otro', elementos: [] };
+  assert.equal(fusionarVista(actual, { id: 'V', porUltimo: 'yo', elementos: [] }).porUltimo, 'yo');
+  assert.equal(fusionarVista(actual, { id: 'V', elementos: [] }).porUltimo, 'otro');
+});
+
 test('reabrirSiCambia: solo el contenido de una vista aprobada o en revisión la reabre', async () => {
   const { reabrirSiCambia } = await import('../../app/modulos/arquitectura/js/modelo.js');
   const ap = { estado: 'Aprobado', vistoBueno: { por: 'r' }, elementos: ['A'], supuestos: '' };

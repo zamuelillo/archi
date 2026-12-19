@@ -238,6 +238,10 @@ test('permisos: sin rol solo lectura, el técnico no aprueba, el responsable sí
       assert.equal(await page.locator('#btn-nueva-vista').count(), nueva, usuario + ' nueva vista');
       assert.equal(await page.locator('#v-aprobar').count(), aprobar, usuario + ' aprobar');
       assert.equal(await page.locator('#v-revision').count(), revision, usuario + ' revisión');
+      /* Un conflicto se lista para todos, pero solo quien puede editar lo aplica o lo descarta. */
+      await page.evaluate(() => window.__arq.conflicto({ id: 'x', k: 'elementos/CAP-0001', accion: 'guardar', por: 'otra', ts: 'x', mia: null, suya: {}, suyaPor: 'otra', suyaTs: 'x' }));
+      assert.equal(await page.locator('#lista-conflictos li').count(), 1, usuario + ' conflicto listado');
+      assert.equal(await page.locator('[data-aplicar]').count(), nueva, usuario + ' aplicar conflicto');
     }
   } finally { await page.cerrar(); }
 });

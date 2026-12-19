@@ -13,18 +13,28 @@ const MSG_CONFLICTO_ELEMENTO = 'Otro usuario cambió este elemento; revisa Confl
 const MSG_CONFLICTO_VISTA = 'Otro usuario cambió esta vista; revisa Conflictos';
 const copia = o => JSON.parse(JSON.stringify(o));
 
-/* abrirModelo(io, P, { quien, cliente, alCambio, alConflicto, sondeoMs }) → Promise<Almacen>
+/* Bloqueo de altas: caduca a los `ttl` ms y se espera hasta intentos × espera ms (más que el ttl: un bloqueo
+   abandonado caduca antes de rendirse). Se renueva entre intentos de alta. */
+const BLOQUEO = { ttl: 15000, intentos: 170, espera: 100 };
+const MAX_RECIENTES = 200;
+const MSG_OCUPADO = 'Otro usuario está dando de alta en este proyecto o la carpeta compartida no responde; vuelve a intentarlo en unos segundos';
+
+/* abrirModelo(io, P, { quien, cliente, alCambio, alConflicto, sondeoMs, bloqueo }) → Promise<Almacen>
    Se resuelve cuando la carga inicial de las tres colecciones ha terminado. */
-export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCambio = () => {}, alConflicto = () => {}, sondeoMs = 3000 } = {}) {
+export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCambio = () => {}, alConflicto = () => {}, sondeoMs = 3000, bloqueo = BLOQUEO } = {}) {
   const M = { elementos: new Map(), relaciones: new Map(), vistas: new Map() };
-  const conflictos = [];          // rutas con conflicto desde la última escritura propia (k)
+  /* Conflictos recientes del motor, numerados: una escritura mira solo los llegados desde que empezó. Se acota. */
+  let nConflictos = 0;
+  const recientes = [];
+  const anotar = k => { recientes.push({ n: ++nConflictos, k }); if (recientes.length > MAX_RECIENTES) recientes.splice(0, recientes.length - MAX_RECIENTES); };
+  const hubo = (desde, k) => recientes.some(x => x.n > desde && x.k === k);
   const creando = new Set();      // rutas en alta: su conflicto es una colisión de id, no se avisa
   let parado = false;
 
   const col = abrirColeccion(io, carpetaDatos(P, 'arquitectura'), {
     quien, cliente, sondeoMs,
     alConflicto(r) {
-      conflictos.push(r.k);
+      anotar(r.k);
       if (creando.has(r.k)) { io.borrar(col.base + '/conflictos/' + r.id + '.json').catch(() => {}); return; }
       alConflicto(r);
     },
@@ -53,18 +63,18 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
 
   /* Escribe un documento; devuelve true si se guardó (false si hubo conflicto). */
   async function escribir(nombre, obj) {
-    const p = ruta(nombre, obj.id), antes = conflictos.length;
+    const p = ruta(nombre, obj.id), antes = nConflictos;
     await col.doc(p).set(obj);
-    if (conflictos.slice(antes).includes(p)) return false;
+    if (hubo(antes, p)) return false;
     M[nombre].set(obj.id, copia(obj)); cambio();
     return true;
   }
 
   /* Borra un documento; devuelve true si se borró (false si hubo conflicto). */
   async function borrarDoc(nombre, id) {
-    const p = ruta(nombre, id), antes = conflictos.length;
+    const p = ruta(nombre, id), antes = nConflictos;
     await col.doc(p).delete();
-    if (conflictos.slice(antes).includes(p)) return false;
+    if (hubo(antes, p)) return false;
     M[nombre].delete(id); cambio();
     return true;
   }
@@ -74,24 +84,26 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
     const probados = [];
     /* El motor no escribe de forma atómica: dos equipos que leen «no existe» a la vez se pisarían.
        Se serializan las altas con un bloqueo corto en la carpeta compartida. */
-    const dirBloqueo = col.base + '/altas', bq = await io.bloquear(dirBloqueo, 'alta.lock', quien() || 'arquitectura', cliente, 15000, 100, 30);
-    if (!bq.obtenido) throw new Error('No se pudo asignar un identificador');
+    const dirBloqueo = col.base + '/altas', bq = await io.bloquear(dirBloqueo, 'alta.lock', quien() || 'arquitectura', cliente, bloqueo.ttl, bloqueo.intentos, bloqueo.espera);
+    if (!bq.obtenido) throw new Error(MSG_OCUPADO);
+    const renovar = () => io.renovar(dirBloqueo, 'alta.lock', bq.token).catch(() => false);
     try {
-      return await intentarAlta(nombre, tipoOPrefijo, construir, probados);
+      return await intentarAlta(nombre, tipoOPrefijo, construir, probados, renovar);
     } finally { await io.liberar(dirBloqueo, 'alta.lock', bq.token).catch(() => {}); }
   }
 
-  async function intentarAlta(nombre, tipoOPrefijo, construir, probados) {
+  async function intentarAlta(nombre, tipoOPrefijo, construir, probados, renovar) {
     for (let i = 0; i < MAX_INTENTOS; i++) {
+      if (i) await renovar();
       const id = siguienteId(tipoOPrefijo, [...M[nombre].keys(), ...probados]), p = ruta(nombre, id);
       probados.push(id);
       /* Ocupado si hay cualquier fichero con ese id, aunque esté dañado o a medio sincronizar: no se pisa. */
       if ((await col.doc(p).get()).exists || await io.leer(col.base + '/' + nombre + '/' + nombreFichero(id))) continue;
       const obj = construir(id);
       creando.add(p);
-      const antes = conflictos.length;
+      const antes = nConflictos;
       try { await col.doc(p).set(obj); } finally { creando.delete(p); }
-      if (conflictos.slice(antes).includes(p)) continue;
+      if (hubo(antes, p)) continue;
       M[nombre].set(id, copia(obj)); cambio();
       return copia(obj);
     }
@@ -173,8 +185,15 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
       return { relaciones: usos.relaciones.length, vistas: usos.vistas.length };
     },
 
-    async borrarRelacion(id) { if (!await borrarDoc('relaciones', id)) throw new Error('Otro usuario cambió esta relación; revisa Conflictos'); },
-    async borrarVista(id) { if (!await borrarDoc('vistas', id)) throw new Error('Otro usuario cambió esta vista; revisa Conflictos'); },
+    async borrarRelacion(id) { if (!await borrarDoc('relaciones', id)) throw new Error('Otro usuario cambió esta relación; revisa Conflictos'); return true; },
+    async borrarVista(id) { if (!await borrarDoc('vistas', id)) throw new Error('Otro usuario cambió esta vista; revisa Conflictos'); return true; },
+
+    /* Quita el registro de un conflicto ya resuelto o descartado de <carpeta>/conflictos/. */
+    async olvidarConflicto(c) {
+      const id = String(c?.id || '');
+      if (!id || /[\\/]|\.\./.test(id)) return false;          // solo un nombre de fichero, nunca una ruta
+      try { await io.borrar(col.base + '/conflictos/' + c.id + '.json'); return true; } catch { return false; }
+    },
 
     pollNow: () => col.pollNow(),
     estado: col.estado,

@@ -118,11 +118,13 @@ export function reabrirSiCambia(previa, nueva) {
 }
 
 /** «Aplicar mi versión» de una vista: sobre la actual, une elementos y posiciones y toma de la mía los demás campos de contenido.
-    El estado de aprobación es el de la actual. Nunca quita lo que añadió otro. `existe(id)` filtra elementos borrados. */
+    El estado de aprobación es el de la actual, pero el último autor es el de la mía (quien aplica no puede aprobar su cambio).
+    Nunca quita lo que añadió otro. `existe(id)` filtra elementos borrados. */
 export function fusionarVista(actual, mia, existe = () => true) {
   if (!actual) return { ...mia };
   const out = { ...actual };
   for (const [k, v] of Object.entries(mia)) if (!FLUJO_VISTA.includes(k) && k !== 'elementos' && k !== 'posiciones') out[k] = v;
+  if (mia.porUltimo) out.porUltimo = mia.porUltimo;
   out.elementos = [...new Set([...(actual.elementos || []), ...(mia.elementos || [])])].filter(existe);
   const pos = { ...(actual.posiciones || {}), ...(mia.posiciones || {}) };
   out.posiciones = Object.fromEntries(Object.entries(pos).filter(([id]) => out.elementos.includes(id)));

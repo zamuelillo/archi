@@ -110,3 +110,44 @@ test('alta: no sobrescribe un fichero dañado o a medio sincronizar con el mismo
   assert.equal(c.id, 'CAP-0002');
   assert.equal((await io.leer(f)).texto, '{"k":"elementos/CAP-00');
 });
+
+test('«Aplicar mi versión» de una vista me deja como último autor (no puedo aprobarla yo)', async () => {
+  const kv = new KvMemoria();
+  const a = await abrir(kv, 'A'), b = await abrir(kv, 'B');
+  const v = await a.crearVista({ codigoNaf: 'C1' });
+  await a.guardarVista({ ...a.modelo().vistas.get(v.id), estado: 'En revisión', porUltimo: 'A' });
+  await sondear(b);
+  await b.aplicarMiVersion({ k: 'vistas/' + v.id, mia: { ...b.modelo().vistas.get(v.id), proposito: 'De B', porUltimo: 'B' } });
+  await sondear(a);
+  assert.equal(a.modelo().vistas.get(v.id).porUltimo, 'B');
+});
+
+test('olvidarConflicto borra su registro de la carpeta compartida', async () => {
+  const kv = new KvMemoria(), io = new IoSimulado(kv), avisos = [];
+  const a = await abrir(kv, 'A'), b = await abrir(kv, 'B', { alConflicto: r => avisos.push(r) });
+  const c = await a.crearElemento({ tipo: 'capacidad', nombre: 'x' });
+  await sondear(b); const form = { ...b.modelo().elementos.get(c.id) };
+  await a.guardarElemento({ ...a.modelo().elementos.get(c.id), nombre: 'A' }); await sondear(b);
+  await assert.rejects(b.guardarElemento({ ...form, nombre: 'B' }), /Otro usuario/);
+  const f = carpetaDatos(P, 'arquitectura') + '/vertice/conflictos/' + avisos[0].id + '.json';
+  assert.ok(await io.leer(f));
+  await b.olvidarConflicto(avisos[0]);
+  assert.equal(await io.leer(f), null);
+});
+
+test('alta con la carpeta bloqueada por otro: error claro tras esperar', async () => {
+  const kv = new KvMemoria(), io = new IoSimulado(kv);
+  const a = await abrir(kv, 'A', { bloqueo: { ttl: 60000, intentos: 3, espera: 10 } });
+  const dir = carpetaDatos(P, 'arquitectura') + '/vertice/altas';
+  assert.ok((await io.bloquear(dir, 'alta.lock', 'X', 'X', 60000, 1, 10)).obtenido);
+  await assert.rejects(a.crearElemento({ tipo: 'capacidad', nombre: 'n' }), /Otro usuario está dando de alta/);
+});
+
+test('borrarVista y borrarRelacion devuelven true al borrar', async () => {
+  const a = await abrir(new KvMemoria(), 'A');
+  const v = await a.crearVista({ codigoNaf: 'C1' });
+  const x = await a.crearElemento({ tipo: 'capacidad', nombre: 'x' }), y = await a.crearElemento({ tipo: 'capacidad', nombre: 'y' });
+  const r = await a.crearRelacion({ tipo: 'descompone', de: x.id, a: y.id });
+  assert.equal(await a.borrarRelacion(r.id), true);
+  assert.equal(await a.borrarVista(v.id), true);
+});

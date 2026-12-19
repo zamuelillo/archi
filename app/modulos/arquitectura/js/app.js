@@ -31,6 +31,9 @@ const FILAS = [['C', 'Capacidades (C)'], ['L', 'Lógica (L)'], ['S', 'Servicios 
 
 const roles = () => PR.rolesEn(X.R, X.ident.cuenta, ID);
 const puedeEditar = () => roles().some(r => ['tec', 'resp', 'admin'].includes(r));
+/* Cada acción comprueba el rol al ejecutarse, no solo al pintar su botón. */
+const exige = ok => { if (!ok) toast('No tienes permiso para esta acción en este módulo', true); return !!ok; };
+const tieneRol = r => roles().includes(r);
 const modelo = () => X.almacen.modelo();
 const vistaActual = () => X.vista && modelo().vistas.get(X.vista);
 const nombreVista = v => `${v.codigoNaf ? v.codigoNaf + ' · ' : ''}${v.nombre || VISTAS[v.codigoNaf]?.nombre || v.id}`;
@@ -82,13 +85,20 @@ async function cargar() {
 }
 
 /* Marcas de requisitos de cada caja: se recalculan desde las trazas del motor (forzar = releer sin caché). */
-const marcasDe = () => new Map([...modelo().elementos.values()].filter(e => TIPOS[e.tipo]?.trazable)
+/* Sin trazas legibles y sin ninguna lectura previa, no se sabe qué está trazado: la validación no avisa «sin requisito». */
+const requisitosParaValidar = () => X.trazasOk === false && !X.reqs.size ? () => [null] : id => X.reqs.get(id)?.refs || [];
+const marcasDe = () => X.trazasOk === false && !X.reqs.size ? new Map() : new Map([...modelo().elementos.values()].filter(e => TIPOS[e.tipo]?.trazable)
   .map(e => [e.id, { requisitos: X.reqs.get(e.id)?.refs.length || 0, cambiado: !!X.reqs.get(e.id)?.cambiado }]));
+/* Si no se pueden leer las trazas se conservan las últimas leídas y no se avisa de «sin requisito» (no se sabe). */
 async function recargarMarcas(forzar = true, repintar = true) {
   try {
     const C = await datosTrazas(X.io, X.P, forzar);
-    X.reqs = requisitosPorElemento(C.enlaces || [], C.objetos);
-  } catch { X.reqs = new Map(); }
+    X.reqs = requisitosPorElemento(C.enlaces || [], C.objetos); X.trazasOk = true;
+  } catch (e) {
+    console.error(e);
+    if (X.trazasOk !== false) toast('No se pudieron leer las trazas a requisitos; se muestran las últimas leídas', true);
+    X.trazasOk = false;
+  }
   X.marcas = marcasDe();
   if (repintar) redibujar();
 }
@@ -147,42 +157,52 @@ function pintarCabecera() {
   const on = (id, f) => { const e = $('#' + id); if (e) e.onclick = f; };
   on('btn-exp-svg', () => exportarVista('svg')); on('btn-exp-png', () => exportarVista('png')); on('btn-exp-md', () => exportarVista('md'));
   on('btn-nuevo-elem', elementoNuevo); on('btn-existente', elementoExistente); on('btn-borrar-vista', borrarVista);
-  on('v-revision', () => cambiarEstado(v => ({ ...v, estado: 'En revisión', vistoBueno: null })));
-  on('v-visto', () => cambiarEstado(v => ({ ...v, vistoBueno: { por: X.ident.cuenta, ts: new Date().toISOString() } })));
-  on('v-aprobar', () => { if (vistaActual()?.porUltimo === X.ident.cuenta) return toast('No puedes aprobar una vista que editaste por último', true); cambiarEstado(v => ({ ...v, estado: 'Aprobado' })); });
+  on('v-revision', () => exige(puedeEditar()) && cambiarEstado(v => ({ ...v, estado: 'En revisión', vistoBueno: null })));
+  on('v-visto', () => exige(tieneRol('rev')) && cambiarEstado(v => ({ ...v, vistoBueno: { por: X.ident.cuenta, ts: new Date().toISOString() } })));
+  on('v-aprobar', () => {
+    const v = vistaActual(); if (!v || !exige(tieneRol('resp'))) return;
+    if (v.estado !== 'En revisión') return toast('Primero debe estar en revisión', true);
+    if (v.porUltimo === X.ident.cuenta) return toast('No puedes aprobar una vista que editaste por último', true);
+    cambiarEstado(x => ({ ...x, estado: 'Aprobado' }));
+  });
 }
 /* Toda escritura de la vista anota quién fue el último. */
 const guardarVista = v => X.almacen.guardarVista({ ...v, porUltimo: X.ident.cuenta });
 const cambiarEstado = f => intentar(() => guardarVista(f(vistaActual())));
-/* Añadir o quitar cajas es un cambio sobre la lista de elementos: si otro cambió la vista a la vez, se relee la carpeta
-   y se aplica una vez más sobre la versión nueva, sin pisar lo que añadió el otro. El conflicto ya resuelto no se lista. */
+/* Añadir o quitar cajas es un cambio sobre la lista de elementos: si otro cambió la vista a la vez (conflicto), se relee
+   la carpeta y se aplica una vez más sobre la versión nueva, sin pisar lo que añadió el otro. Los conflictos de esta
+   vista que dejó el primer intento ya están resueltos: se quitan de la lista y de la carpeta. Otros errores no se reintentan. */
+const esConflicto = e => /Otro usuario/.test(e?.message || '');
 async function cambiarElementosVista(f) {
-  const id = X.vista, antes = X.conflictos.length;
+  const id = X.vista, k = 'vistas/' + id, previos = new Set(X.conflictos);
   const una = () => { const v = modelo().vistas.get(id); if (!v) throw new Error('La vista ya no existe'); return guardarVista({ ...v, elementos: f(v.elementos || []) }); };
-  try { return await una(); } catch {
+  try { return await una(); } catch (e) {
+    if (!esConflicto(e)) throw e;
     await new Promise(r => setTimeout(r, 300)); await X.almacen.pollNow();
     const r = await una();
-    if (X.conflictos.length > antes) { X.conflictos.splice(antes); pintarAvisosActual(); }
+    const resueltos = X.conflictos.filter(c => !previos.has(c) && c.k === k);
+    if (resueltos.length) { X.conflictos = X.conflictos.filter(c => !resueltos.includes(c)); resueltos.forEach(c => X.almacen.olvidarConflicto(c)); pintarAvisosActual(); }
     return r;
   }
 }
 
 async function nuevaVista() {
+  if (!exige(puedeEditar())) return;
   const d = await formularioVista(); if (!d) return;
   const v = await intentar(async () => { const n = await X.almacen.crearVista(d); await guardarVista(n); return n; }, 'Vista creada');
   if (v) { X.seleccion = null; redibujar(v.id); }
 }
 async function borrarVista() {
-  const v = vistaActual(); if (!v || !await confirmar('Borrar vista', `Se borrará la vista «${nombreVista(v)}». Los elementos no se borran del modelo. ¿Borrar?`, { boton: 'Borrar', peligro: true })) return;
+  const v = vistaActual(); if (!v || !exige(puedeEditar()) || !await confirmar('Borrar vista', `Se borrará la vista «${nombreVista(v)}». Los elementos no se borran del modelo. ¿Borrar?`, { boton: 'Borrar', peligro: true })) return;
   if (await intentar(() => X.almacen.borrarVista(v.id), 'Vista borrada') !== undefined) X.vista = null;
 }
 async function elementoNuevo() {
-  const v = vistaActual(), def = v && VISTAS[v.codigoNaf]; if (!def) return;
+  const v = vistaActual(), def = v && VISTAS[v.codigoNaf]; if (!def || !exige(puedeEditar())) return;
   const d = await formularioElemento(null, { tiposPermitidos: def.tipos }); if (!d) return;
   await intentar(async () => { const e = await X.almacen.crearElemento(d); await cambiarElementosVista(l => [...l, e.id]); }, 'Elemento creado');
 }
 function elementoExistente() {
-  const v = vistaActual(), def = v && VISTAS[v.codigoNaf]; if (!def) return;
+  const v = vistaActual(), def = v && VISTAS[v.codigoNaf]; if (!def || !exige(puedeEditar())) return;
   const libres = q => buscar(q).filter(r => { const e = modelo().elementos.get(r.id); return def.tipos.includes(e.tipo) && !(v.elementos || []).includes(e.id); })
     .map(r => ({ ...r, abrir: () => intentar(() => cambiarElementosVista(l => l.includes(r.id) ? l : [...l, r.id]), 'Añadido a la vista') }));
   abrirBuscador({ placeholder: 'Añadir un elemento existente…', buscar: libres, vacio: 'No hay más elementos de los tipos de esta vista' });
@@ -190,12 +210,13 @@ function elementoExistente() {
 
 const accionesPanel = {
   seleccionar: id => { X.ficha = !(vistaActual()?.elementos || []).includes(id); if (X.ficha) { X.lienzo?.seleccionar(null); seleccionado(id); } else X.lienzo?.seleccionar(id); },
-  async editar(e) { const d = await formularioElemento(e, { tiposPermitidos: [e.tipo] }); if (d) await intentar(() => X.almacen.guardarElemento(d), 'Elemento guardado'); },
-  async relacion(e) { const d = await formularioRelacion({ de: e, M: modelo() }); if (d) await intentar(() => X.almacen.crearRelacion(d), 'Relación creada'); },
-  async borrarRelacion(id) { if (await confirmar('Borrar relación', 'Se borrará la relación ' + id + '. ¿Borrar?', { boton: 'Borrar', peligro: true })) await intentar(() => X.almacen.borrarRelacion(id), 'Relación borrada'); },
+  async editar(e) { if (!exige(puedeEditar())) return; const d = await formularioElemento(e, { tiposPermitidos: [e.tipo] }); if (d) await intentar(() => X.almacen.guardarElemento(d), 'Elemento guardado'); },
+  async relacion(e) { if (!exige(puedeEditar())) return; const d = await formularioRelacion({ de: e, M: modelo() }); if (d) await intentar(() => X.almacen.crearRelacion(d), 'Relación creada'); },
+  async borrarRelacion(id) { if (exige(puedeEditar()) && await confirmar('Borrar relación', 'Se borrará la relación ' + id + '. ¿Borrar?', { boton: 'Borrar', peligro: true })) await intentar(() => X.almacen.borrarRelacion(id), 'Relación borrada'); },
   impacto: e => { X.impacto = X.impacto ? null : impactoDe(modelo(), e.id); redibujar(); },
-  async quitar(e) { await intentar(() => cambiarElementosVista(l => l.filter(x => x !== e.id)), 'Quitado de la vista'); },
+  async quitar(e) { if (exige(puedeEditar())) await intentar(() => cambiarElementosVista(l => l.filter(x => x !== e.id)), 'Quitado de la vista'); },
   async borrar(e) {
+    if (!exige(puedeEditar())) return;
     const u = usosDe(modelo(), e.id);
     if (!await confirmar('Borrar elemento', `Se usa en ${u.relaciones.length} relaciones y ${u.vistas.length} vistas. ¿Borrar?`, { boton: 'Borrar', peligro: true })) return;
     if (await intentar(() => X.almacen.borrarElemento(e.id), 'Elemento borrado') !== undefined) { X.seleccion = null; X.ficha = false; X.impacto = null; }
@@ -222,14 +243,14 @@ function marcarImpacto() {
 function alConflicto(r) { X.conflictos.push(r); toast('Conflicto en ' + r.k + ': revisa Avisos', true); pintarAvisosActual(); }
 function pintarAvisosActual() {
   const a = $('#avisos'); if (!a || !X.almacen) return;
-  pintarAvisos(a, { M: modelo(), avisos: validar(modelo(), { requisitosDe: id => X.reqs.get(id)?.refs || [] }), conflictos: X.conflictos, copias: X.almacen.estado?.copias || [], acciones: {
+  pintarAvisos(a, { M: modelo(), avisos: validar(modelo(), { requisitosDe: requisitosParaValidar() }), conflictos: X.conflictos, copias: X.almacen.estado?.copias || [], puede: puedeEditar(), acciones: {
     seleccionar: accionesPanel.seleccionar,
-    descartar: i => { X.conflictos.splice(i, 1); pintarAvisosActual(); },
+    descartar: i => { const c = X.conflictos[i]; if (!c || !exige(puedeEditar())) return; X.conflictos.splice(i, 1); X.almacen.olvidarConflicto(c); pintarAvisosActual(); },
     async aplicar(i) {
-      const c = X.conflictos[i]; if (!c) return;
+      const c = X.conflictos[i]; if (!c || !exige(puedeEditar())) return;
       /* Elemento: la mía sobre la actual. Vista: se une con la actual (no se quita lo que añadió otro). */
       const mia = c.mia && String(c.k).startsWith('vistas/') ? { ...c.mia, porUltimo: X.ident.cuenta } : c.mia;
-      if (await intentar(() => X.almacen.aplicarMiVersion({ ...c, mia }), 'Tu versión se ha vuelto a guardar') !== undefined) { X.conflictos.splice(X.conflictos.indexOf(c), 1); pintarAvisosActual(); }
+      if (await intentar(() => X.almacen.aplicarMiVersion({ ...c, mia }), 'Tu versión se ha vuelto a guardar') !== undefined) { X.conflictos = X.conflictos.filter(x => x !== c); X.almacen.olvidarConflicto(c); pintarAvisosActual(); }
     } } });
 }
 
