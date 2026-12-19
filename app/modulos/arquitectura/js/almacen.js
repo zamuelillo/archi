@@ -9,6 +9,7 @@ import { siguienteId, relacionPermitida, usosDe } from './modelo.js';
 
 const COLECCIONES = { elementos: 'elementos', relaciones: 'relaciones', vistas: 'vistas' };
 const MAX_INTENTOS = 5;
+const MSG_CONFLICTO_ELEMENTO = 'Otro usuario cambió este elemento; revisa Conflictos';
 const copia = o => JSON.parse(JSON.stringify(o));
 
 /* abrirModelo(io, P, { quien, cliente, alCambio, alConflicto, sondeoMs }) → Promise<Almacen>
@@ -58,6 +59,15 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
     return true;
   }
 
+  /* Borra un documento; devuelve true si se borró (false si hubo conflicto). */
+  async function borrarDoc(nombre, id) {
+    const p = ruta(nombre, id), antes = conflictos.length;
+    await col.doc(p).delete();
+    if (conflictos.slice(antes).includes(p)) return false;
+    M[nombre].delete(id); cambio();
+    return true;
+  }
+
   /* Alta con id libre: prueba el siguiente número si el id ya existe o si otro equipo lo escribió a la vez. */
   async function crear(nombre, tipoOPrefijo, construir) {
     const probados = [];
@@ -95,8 +105,8 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
     async guardarElemento(el) {
       const previo = M.elementos.get(el.id), rev = Math.max(previo?.rev || 0, el.rev || 0) + 1;
       const obj = { ...copia(el), rev };
-      await escribir('elementos', obj);
-      return copia(M.elementos.get(el.id) || obj);
+      if (!await escribir('elementos', obj)) throw new Error(MSG_CONFLICTO_ELEMENTO);
+      return copia(obj);
     },
 
     async crearRelacion({ tipo, de, a, descripcion = '' }) {
@@ -109,24 +119,26 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
     crearVista: ({ codigoNaf, nombre = '', proposito = '' }) =>
       crear('vistas', 'VIS', id => ({ id, codigoNaf, nombre, proposito, elementos: [], posiciones: {}, supuestos: '', estado: 'Propuesto' })),
 
-    async guardarVista(v) { await escribir('vistas', copia(v)); return copia(M.vistas.get(v.id) || v); },
+    async guardarVista(v) {
+      if (!await escribir('vistas', copia(v))) throw new Error('Otro usuario cambió esta vista; revisa Conflictos');
+      return copia(v);
+    },
 
     /* Borra el elemento y sus relaciones, y lo quita de las vistas. Devuelve cuántas relaciones y vistas afectó. */
     async borrarElemento(id) {
-      const usos = usosDe(M, id);
-      for (const r of usos.relaciones) { await col.doc(ruta('relaciones', r.id)).delete(); M.relaciones.delete(r.id); }
+      const usos = usosDe(M, id), parada = () => new Error('Borrado detenido: otro usuario cambió datos relacionados; revisa Conflictos y vuelve a intentarlo');
+      for (const r of usos.relaciones) { if (!await borrarDoc('relaciones', r.id)) throw parada(); }
       for (const v of usos.vistas) {
         const nueva = { ...copia(v), elementos: v.elementos.filter(x => x !== id) };
         if (nueva.posiciones) delete nueva.posiciones[id];
-        await col.doc(ruta('vistas', v.id)).set(nueva); M.vistas.set(v.id, nueva);
+        if (!await escribir('vistas', nueva)) throw parada();
       }
-      await col.doc(ruta('elementos', id)).delete(); M.elementos.delete(id);
-      cambio();
+      if (!await borrarDoc('elementos', id)) throw parada();
       return { relaciones: usos.relaciones.length, vistas: usos.vistas.length };
     },
 
-    async borrarRelacion(id) { await col.doc(ruta('relaciones', id)).delete(); M.relaciones.delete(id); cambio(); },
-    async borrarVista(id) { await col.doc(ruta('vistas', id)).delete(); M.vistas.delete(id); cambio(); },
+    async borrarRelacion(id) { if (!await borrarDoc('relaciones', id)) throw new Error('Otro usuario cambió esta relación; revisa Conflictos'); },
+    async borrarVista(id) { if (!await borrarDoc('vistas', id)) throw new Error('Otro usuario cambió esta vista; revisa Conflictos'); },
 
     pollNow: () => col.pollNow(),
     estado: col.estado,

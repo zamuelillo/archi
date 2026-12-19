@@ -61,7 +61,7 @@ test('conflicto: la segunda versión no pisa la primera', async () => {
   let avisos = 0;
   const b = await abrir(kv, 'B', { alConflicto: () => avisos++ });
   await a.guardarElemento({ ...el, nombre: 'De A' });
-  await b.guardarElemento({ ...b.modelo().elementos.get(el.id), nombre: 'De B' });
+  await assert.rejects(b.guardarElemento({ ...b.modelo().elementos.get(el.id), nombre: 'De B' }), /Otro usuario/);
   assert.equal(avisos, 1);
   const f = (await ficheros(kv, 'elementos'))[0];
   assert.equal(JSON.parse((await kv.get(f)).texto).d.nombre, 'De A');
@@ -75,5 +75,36 @@ test('alCambio se dispara con cambios ajenos', async () => {
   await a.pollNow();
   assert.equal(a.modelo().elementos.size, 1);
   assert.ok(n >= 1);
+  a.parar(); b.parar();
+});
+
+test('guardar elemento o vista con conflicto lanza error', async () => {
+  const kv = new KvMemoria(), a = await abrir(kv, 'A');
+  const el = await a.crearElemento({ tipo: 'capacidad', nombre: 'O' });
+  const v = await a.crearVista({ codigoNaf: 'C1', nombre: 'V' });
+  const b = await abrir(kv, 'B');
+  await a.guardarElemento({ ...el, nombre: 'A' });
+  await a.guardarVista({ ...v, nombre: 'A' });
+  await assert.rejects(b.guardarElemento({ ...el, nombre: 'B' }), /Otro usuario/);
+  await assert.rejects(b.guardarVista({ ...v, nombre: 'B' }), /Otro usuario/);
+  assert.equal(b.modelo().elementos.get(el.id).nombre, 'O');
+  a.parar(); b.parar();
+});
+
+test('borrar elemento con vista cambiada por otro: se detiene y no deja huérfanos', async () => {
+  const kv = new KvMemoria(), a = await abrir(kv, 'A');
+  const c1 = await a.crearElemento({ tipo: 'capacidad', nombre: 'C1' });
+  const c2 = await a.crearElemento({ tipo: 'capacidad', nombre: 'C2' });
+  const rel = await a.crearRelacion({ tipo: 'descompone', de: c1.id, a: c2.id });
+  const v = await a.crearVista({ codigoNaf: 'C1', nombre: 'V' });
+  await a.guardarVista({ ...v, elementos: [c1.id, c2.id] });
+  const b = await abrir(kv, 'B');
+  const va = a.modelo().vistas.get(v.id);
+  await a.guardarVista({ ...va, nombre: 'Cambiada por A' });   // b queda desfasado
+  await assert.rejects(b.borrarElemento(c1.id), /Borrado detenido/);
+  assert.equal((await ficheros(kv, 'elementos')).length, 2);
+  assert.equal(b.modelo().elementos.has(c1.id), true);
+  assert.equal(b.modelo().relaciones.has(rel.id), false);   // la relación sí se borró de verdad
+  assert.equal((await ficheros(kv, 'relaciones')).length, 0);
   a.parar(); b.parar();
 });
