@@ -118,17 +118,32 @@ function leyenda(elementos, colorPor, ancho) {
 
 function trazado(puntos) { return puntos.map((p, i) => (i ? 'L' : 'M') + p.x + ' ' + p.y).join(' '); }
 
+/* Aristas para disponer: en el árbol el padre es `de` (en L4, `contribuye` tiene la capacidad como padre). */
+function aristasDisposicion(rels, def) {
+  return rels.map(r => {
+    if (r.tipo === 'contribuye' && def?.disposicion === 'arbol') return { id: r.id, de: r.a, a: r.de, jerarquia: true, real: r };
+    return { id: r.id, de: r.de, a: r.a, jerarquia: r.tipo === 'descompone', real: r };
+  });
+}
+
+/** Lo que necesitan colocarVista, disponer y recolocarSeleccion para una vista: { nodos, aristas, modo, posiciones }. */
+export function entradaDisposicion(M, vistaId) {
+  const vista = M.vistas.get(vistaId), def = vista && VISTAS[vista.codigoNaf];
+  return {
+    nodos: elementosDeVista(M, vistaId).map(e => ({ id: e.id })),
+    aristas: aristasDisposicion(relacionesDeVista(M, vistaId), def).map(({ id, de, a, jerarquia }) => ({ id, de, a, jerarquia })),
+    modo: def?.disposicion || 'arbol',
+    posiciones: vista?.posiciones || {},
+  };
+}
+
 /* dibujarVista(M, vistaId, { colorPor, marcas }) → SVGSVGElement */
 export function dibujarVista(M, vistaId, { colorPor = 'tipo', marcas } = {}) {
   const vista = M.vistas.get(vistaId);
   const def = vista && VISTAS[vista.codigoNaf];
   const elementos = elementosDeVista(M, vistaId), rels = relacionesDeVista(M, vistaId);
-  /* Aristas para disponer: en el árbol el padre es `de` (en L4, `contribuye` tiene la capacidad como padre). */
-  const aristas = rels.map(r => {
-    if (r.tipo === 'contribuye' && def?.disposicion === 'arbol') return { id: r.id, de: r.a, a: r.de, jerarquia: true, real: r };
-    return { id: r.id, de: r.de, a: r.a, jerarquia: r.tipo === 'descompone', real: r };
-  });
-  const dis = colocarVista({ nodos: elementos.map(e => ({ id: e.id })), aristas: aristas.map(({ id, de, a, jerarquia }) => ({ id, de, a, jerarquia })), modo: def?.disposicion || 'arbol', posiciones: vista?.posiciones || {} });
+  const aristas = aristasDisposicion(rels, def);
+  const dis = colocarVista(entradaDisposicion(M, vistaId));
 
   const ley = leyenda(elementos, colorPor, Math.max(dis.ancho, 480));
   const ancho = Math.max(dis.ancho, 480) + 2 * MARGEN;

@@ -667,3 +667,125 @@ test('arrastrar sin rol de edición no cambia posiciones', async () => {
     assert.deepEqual(await page.evaluate(v => window.__arq.almacen.modelo().vistas.get(v).posiciones, vista), {});
   } finally { await page.cerrar(); }
 });
+
+/* ---- Fase 2: barra de disposición, deshacer y redibujo diferido ---- */
+const posiciones = (page, vista) => page.evaluate(v => window.__arq.almacen.modelo().vistas.get(v).posiciones || {}, vista);
+const xy = p => p && { x: p.x, y: p.y };
+const desordenar = (page, vista, pos) => page.evaluate(async ([v, pos]) => { const ts = new Date().toISOString(); await window.__arq.almacen.moverCajas(v, Object.fromEntries(Object.entries(pos).map(([id, p]) => [id, { ...p, ts }]))); window.__arq.redibujar(v); }, [vista, pos]);
+const shiftClic = async (page, ids) => { for (const id of ids) { const c = await centroCaja(page, id); await page.keyboard.down('Shift'); await page.mouse.click(c.x, c.y); await page.keyboard.up('Shift'); } };
+
+test('disposición: el primer arrastre guarda todas las cajas de la vista', async () => {
+  const page = await abrir();
+  try {
+    const { vista, ids } = await crearC1(page);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${ids[1]}"]`);
+    await arrastrarRaton(page, await centroCaja(page, ids[1]), 80, 40);
+    await page.waitForFunction(([v, n]) => Object.keys(window.__arq.almacen.modelo().vistas.get(v).posiciones || {}).length === n, [vista, ids.length]);
+  } finally { await page.cerrar(); }
+});
+
+test('disposición: «Recolocar vista», deshacer y rehacer', async () => {
+  const page = await abrir();
+  try {
+    const { vista, ids } = await crearC1(page);
+    const auto = await page.evaluate(async v => { const { entradaDisposicion } = await import('./js/dibujo.js'), { disponer } = await import('./js/disposicion.js'); return Object.fromEntries([...disponer(entradaDisposicion(window.__arq.almacen.modelo(), v)).nodos].map(([id, c]) => [id, { x: c.x, y: c.y }])); }, vista);
+    const raro = Object.fromEntries(ids.map((id, i) => [id, { x: 600 - i * 160, y: 16 * i }]));
+    await desordenar(page, vista, raro);
+    await page.locator('#btn-recolocar').click();
+    await page.waitForFunction(([v, id, x]) => window.__arq.almacen.modelo().vistas.get(v).posiciones[id].x === x, [vista, ids[0], auto[ids[0]].x]);
+    for (const id of ids) assert.deepEqual(xy((await posiciones(page, vista))[id]), auto[id]);
+    await page.locator('#btn-deshacer').click();
+    await page.waitForFunction(([v, id, x]) => window.__arq.almacen.modelo().vistas.get(v).posiciones[id].x === x, [vista, ids[0], raro[ids[0]].x]);
+    for (const id of ids) assert.deepEqual(xy((await posiciones(page, vista))[id]), raro[id]);
+    await page.locator('#btn-rehacer').click();
+    await page.waitForFunction(([v, id, x]) => window.__arq.almacen.modelo().vistas.get(v).posiciones[id].x === x, [vista, ids[0], auto[ids[0]].x]);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('disposición: alinear y distribuir la selección', async () => {
+  const page = await abrir();
+  try {
+    const { vista, ids } = await crearC1(page);
+    const tres = ids.slice(1);
+    await desordenar(page, vista, { [tres[0]]: { x: 0, y: 0 }, [tres[1]]: { x: 200, y: 96 }, [tres[2]]: { x: 640, y: 192 } });
+    await page.waitForSelector(`#lienzo g.caja[data-id="${tres[2]}"][data-x="640"]`);
+    await shiftClic(page, tres);
+    await page.locator('#sel-distribuir').selectOption('horizontal');
+    await page.waitForFunction(([v, id]) => window.__arq.almacen.modelo().vistas.get(v).posiciones[id].x !== 200, [vista, tres[1]]);
+    let p = await posiciones(page, vista);
+    assert.equal(p[tres[1]].x - (p[tres[0]].x + 180), p[tres[2]].x - (p[tres[1]].x + 180));
+    await page.locator('#sel-alinear').selectOption('izquierda');
+    await page.waitForFunction(([v, id]) => window.__arq.almacen.modelo().vistas.get(v).posiciones[id].x === 0, [vista, tres[2]]);
+    p = await posiciones(page, vista);
+    assert.deepEqual(tres.map(id => p[id].x), [0, 0, 0]);
+  } finally { await page.cerrar(); }
+});
+
+test('disposición: deshacer no pisa la caja que otro movió después, pero sí deshace si el otro movió otra', async () => {
+  const page = await abrir();
+  try {
+    const { vista, ids } = await crearC1(page);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${ids[1]}"]`);
+    await arrastrarRaton(page, await centroCaja(page, ids[1]), 80, 0);
+    await page.waitForFunction(([v, id]) => window.__arq.almacen.modelo().vistas.get(v).posiciones?.[id], [vista, ids[1]]);
+    /* Otro usuario mueve la misma caja más tarde. */
+    await desordenar(page, vista, { [ids[1]]: { x: 904, y: 504 } });
+    await page.locator('#btn-deshacer').click();
+    await page.waitForFunction(() => /No se puede deshacer/.test(document.querySelector('#toast').textContent));
+    assert.deepEqual(xy((await posiciones(page, vista))[ids[1]]), { x: 904, y: 504 });
+    /* Ahora muevo otra caja y el otro mueve una distinta: deshacer funciona. */
+    await page.waitForSelector(`#lienzo g.caja[data-id="${ids[2]}"]`);
+    const antes = xy((await posiciones(page, vista))[ids[2]]);
+    await arrastrarRaton(page, await centroCaja(page, ids[2]), 0, 96);
+    await page.waitForFunction(([v, id, y]) => window.__arq.almacen.modelo().vistas.get(v).posiciones[id].y !== y, [vista, ids[2], antes.y]);
+    await desordenar(page, vista, { [ids[3]]: { x: 1200, y: 600 } });
+    await page.locator('#btn-deshacer').click();
+    await page.waitForFunction(([v, id, y]) => window.__arq.almacen.modelo().vistas.get(v).posiciones[id].y === y, [vista, ids[2], antes.y]);
+    assert.deepEqual(xy((await posiciones(page, vista))[ids[3]]), { x: 1200, y: 600 });
+  } finally { await page.cerrar(); }
+});
+
+test('disposición: mover cajas en una vista aprobada la deja aprobada', async () => {
+  const page = await abrir();
+  try {
+    const { vista, ids } = await crearC1(page);
+    await page.evaluate(async v => { const A = window.__arq.almacen; await A.guardarVista({ ...A.modelo().vistas.get(v), estado: 'Aprobado', porUltimo: 'DEMO\\otra' }); window.__arq.redibujar(v); }, vista);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${ids[1]}"]`);
+    await arrastrarRaton(page, await centroCaja(page, ids[1]), 80, 0);
+    await page.waitForFunction(([v, id]) => window.__arq.almacen.modelo().vistas.get(v).posiciones?.[id], [vista, ids[1]]);
+    const v = await page.evaluate(v => window.__arq.almacen.modelo().vistas.get(v), vista);
+    assert.equal(v.estado, 'Aprobado'); assert.equal(v.porUltimo, 'DEMO\\otra');
+    await page.waitForFunction(() => /Aprobado/.test(document.querySelector('#v-estado').textContent));
+  } finally { await page.cerrar(); }
+});
+
+test('disposición: un cambio ajeno durante el arrastre no redibuja hasta soltar', async () => {
+  const page = await abrir();
+  try {
+    const { ids } = await crearC1(page);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${ids[1]}"]`);
+    const c = await centroCaja(page, ids[1]);
+    await page.mouse.move(c.x, c.y); await page.mouse.down(); await page.mouse.move(c.x + 30, c.y + 10); await page.mouse.move(c.x + 60, c.y + 20);
+    await page.evaluate(async id => {
+      window.__svgAntes = document.querySelector('#lienzo svg');
+      const A = window.__arq.almacen; await A.guardarElemento({ ...A.modelo().elementos.get(id), nombre: 'Cambio ajeno' }); await A.pollNow();
+    }, ids[2]);
+    await new Promise(r => setTimeout(r, 300));
+    assert.equal(await page.evaluate(() => document.querySelector('#lienzo svg') === window.__svgAntes), true);
+    await page.mouse.up();
+    await page.waitForFunction(() => document.querySelector('#lienzo svg') !== window.__svgAntes && /Cambio ajeno/.test(document.querySelector('#lienzo svg').textContent));
+  } finally { await page.cerrar(); }
+});
+
+test('disposición: sin rol de edición no hay barra', async () => {
+  const page = await abrir();
+  try {
+    const { ids } = await crearC1(page);
+    assert.equal(await page.locator('#btn-recolocar').count(), 1);
+    await page.goto(page.url().split('?')[0] + '?usuario=' + encodeURIComponent('DEMO\\marta'));
+    await page.waitForFunction(() => window.__arq && window.__arq.almacen);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${ids[1]}"]`);
+    assert.equal(await page.locator('#btn-recolocar, #btn-deshacer, #sel-alinear').count(), 0);
+  } finally { await page.cerrar(); }
+});

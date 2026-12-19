@@ -12,7 +12,10 @@ import { impacto as impactoDe, usosDe } from './modelo.js';
 import { validar } from './validacion.js';
 import { formularioElemento, formularioRelacion, formularioVista, confirmar, esc } from './formularios.js';
 import { pintarPanel, pintarAvisos } from './panel.js';
-import { dibujarVista } from './dibujo.js';
+import { dibujarVista, entradaDisposicion } from './dibujo.js';
+import { colocarVista, disponer, recolocarSeleccion } from './disposicion.js';
+import { alinear as alinearCajas, distribuir as distribuirCajas } from './edicion.js';
+import { crearDisposicion, pintarBarra } from './barra.js';
 import { montarLienzo } from './lienzo.js';
 import { montarTrazas, datosTrazas, olvidarCache } from '../../../motor/interfaz/trazas.js';
 import { refPedida } from '../../../motor/modulos.js';
@@ -24,7 +27,7 @@ import { vistaMarkdown, proyectoMarkdown, svgABlob, svgAPng, nombreFichero } fro
 const ID = 'arquitectura', NOMBRE = "Arquitectura";
 const $ = s => document.querySelector(s);
 const toast = (m, err) => { const t = $('#toast'); t.textContent = m; t.className = err ? 'err' : ''; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, err ? 6000 : 3500); };
-const X = { io: null, ident: null, P: '', R: null, almacen: null, mensajes: [], vista: null, colorPor: 'tipo', lienzo: null, marcas: undefined, seleccion: null, ficha: false, impacto: null, conflictos: [], reqs: new Map(), resaltar: false, matriz: false };
+const X = { disp: null, rejilla: localStorage.getItem('arq-rejilla') !== '0', io: null, ident: null, P: '', R: null, almacen: null, mensajes: [], vista: null, colorPor: 'tipo', lienzo: null, marcas: undefined, seleccion: null, ficha: false, impacto: null, conflictos: [], reqs: new Map(), resaltar: false, matriz: false };
 const INICIO = '../../inicio.html?elegir';
 const IR_A = [{ titulo: 'Pantalla inicial', sub: 'Proyecto, usuario y módulos', href: INICIO }, { titulo: 'Usuarios y roles', sub: 'Registro de usuarios del proyecto', href: '../../usuarios.html?volver=modulos/' + ID + '/index.html' }];
 const FILAS = [['C', 'Capacidades (C)'], ['L', 'Lógica (L)'], ['S', 'Servicios (S)'], ['P', 'Recursos (P)']];
@@ -71,6 +74,8 @@ async function iniciar() {
     conRol: () => roles().length > 0, recargar: cargar, toast, claseBoton: 'btn sm' });
   cab.ponerBuzon(buzon.boton);
   X.almacen = await abrirModelo(X.io, X.P, { quien: () => X.ident.cuenta, cliente: X.ident.equipo || '', alCambio: () => programar(), alConflicto });
+  X.disp = crearDisposicion({ almacen: X.almacen, colocacion: v => colocarVista(entradaDisposicion(modelo(), v)), avisar: m => toast(m, true), alCambiar: pintarBarraActual });
+  document.addEventListener('keydown', tecladoDisposicion);
   if (!PR.ESCRITORIO) window.__arq = { almacen: X.almacen, redibujar, recargarMarcas, conflicto: alConflicto, lienzo: () => X.lienzo };      // solo para las pruebas
   X.vista = new URLSearchParams(location.search).get('vista');
   await recargarMarcas(false);
@@ -107,7 +112,14 @@ async function recargarMarcas(forzar = true, repintar = true) {
 
 /* El almacén avisa de cada cambio; se agrupan en un solo redibujado. */
 let pendiente = 0;
-function programar() { if (pendiente || !$('#lienzo')) return; pendiente = requestAnimationFrame(() => { pendiente = 0; redibujar(); }); }
+/* Mientras se arrastran cajas no se redibuja (se perdería el arrastre): se espera a soltar. */
+function programar() {
+  if (pendiente || !$('#lienzo')) return;
+  pendiente = requestAnimationFrame(function paso() {
+    if (X.lienzo?.ocupado()) { pendiente = requestAnimationFrame(paso); return; }
+    pendiente = 0; redibujar();
+  });
+}
 
 function pintar() {
   const rs = roles(), ed = puedeEditar();
@@ -116,6 +128,7 @@ function pintar() {
       <label class="f"><input type="checkbox" id="chk-resaltar"> Resaltar sin requisito</label>
       <label class="f">Color por<select class="inp" id="sel-color"><option value="tipo">Tipo</option><option value="capa">Capa C3</option></select></label>
       <div class="row" id="acc-vista"></div>
+      <div class="row barra-disp" id="barra-disp" role="toolbar" aria-label="Disposición de la vista" hidden></div>
       <div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div>
     </div>
     <div id="disposicion">
@@ -306,13 +319,34 @@ async function exportarProyecto() {
   } catch (e) { falla(e); }
 }
 
-/* Posiciones de cajas movidas en el lienzo: se guardan con su hora (la más reciente gana por caja). */
-const conTs = pos => { const ts = new Date().toISOString(); return Object.fromEntries(Object.entries(pos).map(([id, p]) => [id, p && { x: p.x, y: p.y, ts }])); };
-async function moverCajas(pos) {
+async function moverCajas(pos, etiqueta = 'mover cajas') {
   if (!exige(puedeEditar()) || !X.vista) return;
-  try { await X.almacen.moverCajas(X.vista, conTs(pos)); }
+  try { await X.disp.guardar(X.vista, pos, etiqueta); }
   catch (e) { toast(e.message, true); }
   programar();
+}
+/* Barra de disposición: recolocar, alinear, distribuir, rejilla, deshacer y rehacer. */
+const entrada = () => entradaDisposicion(modelo(), X.vista);
+const seleccionLienzo = () => X.lienzo ? X.lienzo.seleccion() : [];
+const accionesBarra = {
+  recolocarVista: () => moverCajas(Object.fromEntries([...disponer(entrada()).nodos].map(([id, c]) => [id, { x: c.x, y: c.y }])), 'recolocar vista'),
+  recolocarSeleccion: () => { const e = entrada(); moverCajas(recolocarSeleccion({ ...e, cajas: colocarVista(e).nodos, seleccion: seleccionLienzo() }), 'recolocar selección'); },
+  alinear: m => moverCajas(alinearCajas(colocarVista(entrada()).nodos, seleccionLienzo(), m), 'alinear'),
+  distribuir: m => moverCajas(distribuirCajas(colocarVista(entrada()).nodos, seleccionLienzo(), m), 'distribuir'),
+  rejilla: on => { X.rejilla = on; try { localStorage.setItem('arq-rejilla', on ? '1' : '0'); } catch { } },
+  deshacer: () => exige(puedeEditar()) && X.disp.deshacer().then(programar),
+  rehacer: () => exige(puedeEditar()) && X.disp.rehacer().then(programar),
+};
+function pintarBarraActual() {
+  pintarBarra($('#barra-disp'), { puede: puedeEditar() && !!X.vista && !X.matriz && !!X.lienzo, nSel: seleccionLienzo().length, rejilla: X.rejilla, estado: X.disp ? X.disp.estado() : {}, acciones: accionesBarra });
+}
+/* Ctrl+Z / Ctrl+Y (y Ctrl+Mayús+Z) deshacen y rehacen la disposición, fuera de los campos de texto y de los diálogos. */
+function tecladoDisposicion(ev) {
+  if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !X.lienzo || X.matriz || !puedeEditar()) return;
+  if (ev.target?.closest?.('input, textarea, select, [contenteditable], dialog')) return;
+  const k = ev.key.toLowerCase();
+  if (k === 'z' && !ev.shiftKey) { ev.preventDefault(); accionesBarra.deshacer(); }
+  else if (k === 'y' || (k === 'z' && ev.shiftKey)) { ev.preventDefault(); accionesBarra.rehacer(); }
 }
 
 /* Dibuja la vista pedida (o la actual, o la primera). Si es la misma, conserva el zoom y la selección. */
@@ -320,23 +354,24 @@ function redibujar(vistaId) {
   if (!X.almacen || !$('#lienzo')) return;
   X.marcas = marcasDe();
   const vs = vistasOrdenadas(), mismo = !vistaId || vistaId === X.vista;
+  if (vistaId && vistaId !== X.vista) X.disp?.vaciar();      // la pila de deshacer es de la vista abierta
   if (vistaId) { X.vista = vistaId; X.matriz = false; }
   if (!modelo().vistas.has(X.vista)) X.vista = vs[0]?.id || null;
   pintarLista(); pintarCabecera();
-  if (X.matriz) { X.lienzo?.destruir(); X.lienzo = null; X.seleccion = null; pintarMatriz(); pintarPanelActual(); pintarAvisosActual(); return; }
+  if (X.matriz) { X.lienzo?.destruir(); X.lienzo = null; X.seleccion = null; pintarMatriz(); pintarPanelActual(); pintarAvisosActual(); pintarBarraActual(); return; }
   const cont = $('#lienzo'), estado = mismo && X.lienzo ? X.lienzo.estado() : undefined, previa = mismo ? X.seleccion : null, ficha = X.ficha, imp = X.impacto;
   /* La selección múltiple se conserva al redibujar la misma vista; la principal (la última) es la del panel. */
   const previas = mismo && X.lienzo ? X.lienzo.seleccion() : [];
   X.lienzo?.destruir();
-  if (!X.vista) { cont.innerHTML = '<p class="muted" style="padding:16px">Todavía no hay vistas en este proyecto.</p>'; X.lienzo = null; X.seleccion = null; pintarPanelActual(); pintarAvisosActual(); return; }
+  if (!X.vista) { cont.innerHTML = '<p class="muted" style="padding:16px">Todavía no hay vistas en este proyecto.</p>'; X.lienzo = null; X.seleccion = null; pintarPanelActual(); pintarAvisosActual(); pintarBarraActual(); return; }
   X.lienzo = montarLienzo(cont, dibujarVista(modelo(), X.vista, { colorPor: X.colorPor, marcas: X.marcas }), {
-    estado, alSeleccionar: id => { if (id || !X.ficha) seleccionado(id); },
-    editable: puedeEditar(), rejilla: () => true, alMover: moverCajas,
+    estado, alSeleccionar: id => { if (id || !X.ficha) seleccionado(id); pintarBarraActual(); },
+    editable: puedeEditar(), rejilla: () => X.rejilla, alMover: pos => moverCajas(pos),
   });
   cont.classList.toggle('editable', puedeEditar());
   X.seleccion = null;
   if (previa) { X.ficha = false; X.lienzo.seleccionar(previas.includes(previa) ? [...previas.filter(x => x !== previa), previa] : previa); if (!X.seleccion && ficha && modelo().elementos.has(previa)) { X.ficha = true; X.seleccion = previa; } }
   X.impacto = imp && X.seleccion && modelo().elementos.has(X.seleccion) ? impactoDe(modelo(), X.seleccion) : null;
-  pintarPanelActual(); marcarImpacto(); marcarResaltado(); pintarAvisosActual();
+  pintarPanelActual(); marcarImpacto(); marcarResaltado(); pintarAvisosActual(); pintarBarraActual();
 }
 iniciar().catch(e => { console.error(e); $('#main').innerHTML = `<div class="note err">No se pudo iniciar: ${esc(e.message)}</div>`; });
