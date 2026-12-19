@@ -1,0 +1,61 @@
+/* =====================================================================
+   Vértice · Arquitectura — catálogo NAFv4 + C3 (solo datos, sin DOM).
+   Tipos de elemento, relaciones admitidas, capas C3, vistas y estados.
+   ===================================================================== */
+
+const t = (prefijo, nombre, nombreNaf, fila, trazable, letra) => ({ prefijo, nombre, nombreNaf, fila, trazable, letra });
+
+export const TIPOS = {
+  objetivo:    t('OBJ', 'Objetivo', 'Enterprise Goal', 'C', null, 'O'),
+  capacidad:   t('CAP', 'Capacidad', 'Capability', 'C', 'capacidad', 'C'),
+  fase:        t('FAS', 'Fase', 'Enterprise Phase', 'C', null, 'F'),
+  servicio:    t('SRV', 'Servicio', 'Service', 'S', 'servicio', 'S'),
+  interfaz:    t('SIF', 'Interfaz de servicio', 'Service Interface', 'S', null, 'I'),
+  nodo:        t('NOD', 'Nodo', 'Node', 'L', 'nodo', 'N'),
+  actividad:   t('ACT', 'Actividad', 'Logical Activity', 'L', 'actividad', 'A'),
+  informacion: t('INF', 'Intercambio de información', 'Information Exchange', 'L', null, 'X'),
+  recurso:     t('REC', 'Recurso', 'Resource', 'P', 'recurso', 'R'),
+  software:    t('SW', 'Software', 'Software', 'P', 'recurso', 'W'),
+  plataforma:  t('PLT', 'Plataforma', 'Platform', 'P', 'recurso', 'P'),
+  rol:         t('ROL', 'Rol / Personal', 'Role/Personnel', 'P', 'recurso', 'L'),
+  conexion:    t('CNX', 'Conexión física', 'Physical Connection', 'P', null, 'K'),
+  estandar:    t('EST', 'Estándar', 'Standard', 'A', null, 'E'),
+};
+
+// Marcadores en `permitidas`: '=' (mismo tipo en ambos extremos) y '*' (cualquier tipo).
+const rl = (nombre, permitidas) => ({ nombre, permitidas });
+const PARES_REC = ['recurso', 'software', 'plataforma'];
+const aPares = (de, a) => de.flatMap(d => a.map(x => [d, x]));
+
+export const RELACIONES = {
+  descompone: rl('descompone', [['=', '=']]),
+  depende:    rl('depende de', [['capacidad', 'capacidad']]),
+  contribuye: rl('contribuye a', [['actividad', 'capacidad']]),
+  soporta:    rl('soporta', [['servicio', 'actividad']]),
+  implementa: rl('implementa', aPares(PARES_REC, ['servicio'])),
+  realiza:    rl('realiza', aPares([...PARES_REC, 'rol'], ['actividad'])),
+  intercambia: rl('intercambia con', [['nodo', 'nodo']]),
+  conecta:    rl('se conecta con', aPares(['recurso', 'plataforma'], ['recurso', 'plataforma'])),
+  cumple:     rl('cumple', [['*', 'estandar']]),
+};
+
+export const CAPAS_C3 = [
+  'Operational Context', 'Operational Capabilities', 'User Applications', 'COI Services',
+  'Core Enterprise Services', 'Communications Services', 'Information Assurance', 'SMC',
+];
+
+const vt = (nombre, nombreNaf, tipos, relaciones, disposicion) => ({ nombre, nombreNaf, tipos, relaciones, disposicion });
+
+export const VISTAS = {
+  C1: vt('Taxonomía de Capacidades', 'C1 Capability Taxonomy', ['objetivo', 'capacidad'], ['descompone'], 'arbol'),
+  C3: vt('Dependencias de Capacidades', 'C3 Enterprise Capability Dependencies', ['capacidad'], ['depende'], 'capas'),
+  L2: vt('Nodos Lógicos', 'L2 Logical Scenario', ['nodo'], ['intercambia'], 'capas'),
+  L3: vt('Conectividad de Nodos', 'L3 Node Types', ['nodo'], ['intercambia'], 'capas'),
+  L4: vt('Actividades Lógicas', 'L4 Logical Activities', ['actividad', 'capacidad'], ['descompone', 'contribuye'], 'arbol'),
+  S1: vt('Taxonomía de Servicios', 'S1 Service Taxonomy', ['servicio'], ['descompone'], 'arbol'),
+  P1: vt('Taxonomía de Recursos', 'P1 Resource Types', ['recurso', 'software', 'plataforma', 'rol'], ['descompone'], 'arbol'),
+  P2: vt('Estructura de Recursos', 'P2 Resource Structure', ['recurso', 'software', 'plataforma', 'rol'], ['descompone'], 'arbol'),
+  P3: vt('Conectividad de Recursos', 'P3 Resource Connectivity', ['recurso', 'plataforma'], ['conecta'], 'capas'),
+};
+
+export const ESTADOS = ['Propuesto', 'En revisión', 'Aprobado', 'Retirado'];

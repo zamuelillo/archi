@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { TIPOS, RELACIONES, VISTAS, CAPAS_C3, ESTADOS } from '../../app/modulos/arquitectura/js/catalogo.js';
+import { siguienteId, relacionPermitida, elementosDeVista, relacionesDeVista, usosDe, cadena, impacto }
+  from '../../app/modulos/arquitectura/js/modelo.js';
+
+const el = (id, tipo) => ({ id, tipo, codigo: id, nombre: id, descripcion: '', capaC3: '', estado: 'Propuesto' });
+const rel = (id, tipo, de, a) => ({ id, tipo, de, a, descripcion: '' });
+function modelo(els, rels, vistas = []) {
+  return {
+    elementos: new Map(els.map(e => [e.id, e])),
+    relaciones: new Map(rels.map(r => [r.id, r])),
+    vistas: new Map(vistas.map(v => [v.id, v])),
+  };
+}
+const vista = (id, codigoNaf, elementos) => ({ id, codigoNaf, nombre: id, proposito: '', elementos, posiciones: {}, supuestos: '', estado: 'Propuesto' });
+
+test('catálogo coherente', () => {
+  assert.equal(CAPAS_C3.length, 8);
+  assert.deepEqual(ESTADOS, ['Propuesto', 'En revisión', 'Aprobado', 'Retirado']);
+  assert.equal(TIPOS.capacidad.prefijo, 'CAP');
+  assert.equal(TIPOS.software.trazable, 'recurso');
+  for (const v of Object.values(VISTAS)) {
+    for (const t of v.tipos) assert.ok(TIPOS[t], t);
+    for (const r of v.relaciones) assert.ok(RELACIONES[r], r);
+  }
+  for (const r of Object.values(RELACIONES)) assert.ok(r.nombre && Array.isArray(r.permitidas));
+});
+
+test('siguienteId', () => {
+  assert.equal(siguienteId('capacidad', ['CAP-0001', 'CAP-0007', 'SRV-0009']), 'CAP-0008');
+  assert.equal(siguienteId('capacidad', []), 'CAP-0001');
+  assert.equal(siguienteId('REL', ['REL-0003', 'CAP-0100']), 'REL-0004');
+  assert.equal(siguienteId('VIS', new Set()), 'VIS-0001');
+  assert.equal(siguienteId('CAP', ['CAP-9999']), 'CAP-10000');
+  assert.equal(siguienteId('SW', ['SW-0002', 'SWX-0050']), 'SW-0003');
+});
+
+test('relacionPermitida', () => {
+  assert.equal(relacionPermitida('soporta', 'servicio', 'actividad'), true);
+  assert.equal(relacionPermitida('soporta', 'actividad', 'servicio'), false);
+  assert.equal(relacionPermitida('descompone', 'capacidad', 'capacidad'), true);
+  assert.equal(relacionPermitida('descompone', 'capacidad', 'servicio'), false);
+  assert.equal(relacionPermitida('cumple', 'nodo', 'estandar'), true);
+  assert.equal(relacionPermitida('cumple', 'nodo', 'nodo'), false);
+  assert.equal(relacionPermitida('inventada', 'a', 'b'), false);
+});
+
+test('vistas: elementos y relaciones', () => {
+  const M = modelo(
+    [el('CAP-0001', 'capacidad'), el('CAP-0002', 'capacidad'), el('SRV-0001', 'servicio')],
+    [rel('REL-0001', 'descompone', 'CAP-0001', 'CAP-0002'), rel('REL-0002', 'soporta', 'SRV-0001', 'CAP-0001')],
+    [vista('VIS-0001', 'C1', ['CAP-0001', 'CAP-0002', 'SRV-0001', 'CAP-9999'])]);
+  assert.deepEqual(elementosDeVista(M, 'VIS-0001').map(e => e.id), ['CAP-0001', 'CAP-0002', 'SRV-0001']);
+  assert.deepEqual(relacionesDeVista(M, 'VIS-0001').map(r => r.id), ['REL-0001']);
+  assert.deepEqual(elementosDeVista(M, 'nada'), []);
+});
+
+test('usosDe', () => {
+  const M = modelo(
+    [el('CAP-0001', 'capacidad'), el('CAP-0002', 'capacidad'), el('CAP-0003', 'capacidad')],
+    [rel('REL-0001', 'descompone', 'CAP-0001', 'CAP-0002'), rel('REL-0002', 'depende', 'CAP-0003', 'CAP-0001'),
+     rel('REL-0003', 'depende', 'CAP-0003', 'CAP-0002')],
+    [vista('VIS-0001', 'C1', ['CAP-0001']), vista('VIS-0002', 'C1', ['CAP-0002'])]);
+  const u = usosDe(M, 'CAP-0001');
+  assert.equal(u.relaciones.length, 2);
+  assert.equal(u.vistas.length, 1);
+});
+
+test('cadena', () => {
+  const M = modelo(
+    [el('REC-0001', 'recurso'), el('SRV-0001', 'servicio'), el('ACT-0001', 'actividad'), el('CAP-0001', 'capacidad'), el('CAP-0002', 'capacidad')],
+    [rel('REL-0001', 'implementa', 'REC-0001', 'SRV-0001'), rel('REL-0002', 'soporta', 'SRV-0001', 'ACT-0001'),
+     rel('REL-0003', 'contribuye', 'ACT-0001', 'CAP-0001'), rel('REL-0004', 'descompone', 'CAP-0001', 'CAP-0002'),
+     rel('REL-0005', 'descompone', 'CAP-0002', 'CAP-0001')]);
+  const c = cadena(M, 'SRV-0001');
+  assert.deepEqual(c.arriba.map(e => e.id), ['ACT-0001', 'CAP-0001']);
+  assert.deepEqual(c.abajo.map(e => e.id), ['REC-0001']);
+});
+
+test('cadena tolera ciclos y no repite', () => {
+  const M = modelo(
+    [el('ACT-0001', 'actividad'), el('CAP-0001', 'capacidad')],
+    [rel('REL-0001', 'contribuye', 'ACT-0001', 'CAP-0001'), rel('REL-0002', 'contribuye', 'CAP-0001', 'ACT-0001')]);
+  const c = cadena(M, 'ACT-0001');
+  assert.deepEqual(c.arriba.map(e => e.id), ['CAP-0001']);
+  assert.deepEqual(c.abajo.map(e => e.id), ['CAP-0001']);
+});
+
+test('impacto', () => {
+  const M = modelo(
+    [el('A-1', 'nodo'), el('B-1', 'nodo'), el('C-1', 'nodo'), el('D-1', 'nodo')],
+    [rel('REL-0001', 'intercambia', 'A-1', 'B-1'), rel('REL-0002', 'intercambia', 'C-1', 'B-1'),
+     rel('REL-0003', 'intercambia', 'B-1', 'A-1')]);
+  assert.deepEqual(impacto(M, 'A-1').map(e => e.id).sort(), ['B-1', 'C-1']);
+});
