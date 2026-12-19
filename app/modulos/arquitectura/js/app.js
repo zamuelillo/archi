@@ -17,12 +17,11 @@ import { colocarVista, disponerCajas, recolocarSeleccion } from './disposicion.j
 import { alinear as alinearCajas, distribuir as distribuirCajas } from './edicion.js';
 import { crearDisposicion, pintarBarra } from './barra.js';
 import { montarLienzo } from './lienzo.js';
+import { crearSalidas } from './salidas.js';
 import { montarTrazas, datosTrazas, olvidarCache } from '../../../motor/interfaz/trazas.js';
 import { refPedida } from '../../../motor/modulos.js';
 import { TIPOS } from './catalogo.js';
 import { requisitosPorElemento } from './trazas.js';
-import { filasMatriz, celdasDeFila, COLUMNAS } from './matriz.js';
-import { vistaMarkdown, proyectoMarkdown, svgABlob, svgAPng, nombreFichero } from './exportar.js';
 
 const ID = 'arquitectura', NOMBRE = "Arquitectura";
 const $ = s => document.querySelector(s);
@@ -51,6 +50,8 @@ function irAElemento(id) {
 }
 const falla = e => toast((e && e.message) || String(e), true);
 async function intentar(f, ok) { try { const r = await f(); if (ok) toast(ok); return r; } catch (e) { falla(e); } }
+
+const { pintarMatriz, exportarVista, exportarProyecto } = crearSalidas({ $, modelo, vistaActual, reqs: () => X.reqs, colorPor: () => X.colorPor, io: () => X.io, P: () => X.P, falla });
 
 let tutorial = null;
 const ITINERARIOS = [{ id: 'basico', titulo: 'Primeros pasos', desc: 'Vistas, lienzo, panel, trazas a requisitos, avisos y exportar.', pasos: [
@@ -290,51 +291,6 @@ function pintarAvisosActual() {
       const mia = c.mia && String(c.k).startsWith('vistas/') ? { ...c.mia, porUltimo: X.ident.cuenta } : c.mia;
       if (await intentar(() => X.almacen.aplicarMiVersion({ ...c, mia }), 'Tu versión se ha vuelto a guardar') !== undefined) { X.conflictos = X.conflictos.filter(x => x !== c); X.almacen.olvidarConflicto(c); pintarAvisosActual(); }
     } } });
-}
-
-/* Matriz de trazabilidad: sustituye al lienzo; las celdas vacías van en ámbar y con «—». */
-function pintarMatriz() {
-  const cont = $('#lienzo'), filas = filasMatriz(modelo(), X.reqs);
-  $('#cab-vista').innerHTML = '<strong>Matriz de trazabilidad</strong>'; $('#acc-vista').innerHTML = '';
-  cont.innerHTML = `<div class="matriz"><div class="row"><button type="button" class="btn sm" id="btn-excel">Exportar a Excel</button><span class="muted small">${filas.length} filas · servicios y recursos con su actividad, capacidad y requisitos.</span></div>
-    <div class="matriz-tabla"><table id="tabla-matriz"><thead><tr>${COLUMNAS.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${filas.map(f => `<tr data-id="${esc(f.elemento.id)}">${celdasDeFila(f).map(c => c ? `<td>${esc(c)}</td>` : '<td class="vacia" title="Sin dato">—</td>').join('')}</tr>`).join('') || `<tr><td colspan="${COLUMNAS.length}" class="muted">No hay servicios ni recursos.</td></tr>`}</tbody></table></div></div>`;
-  $('#btn-excel').onclick = exportarExcel;
-}
-function cargarXlsx() {
-  if (window.XLSX) return Promise.resolve(window.XLSX);
-  return new Promise((ok, no) => { const s = document.createElement('script'); s.src = '../../vendor/xlsx.full.min.js';
-    s.onload = () => window.XLSX ? ok(window.XLSX) : no(new Error('No se pudo cargar el generador de Excel.')); s.onerror = () => { s.remove(); no(new Error('No se pudo cargar el generador de Excel.')); }; document.head.appendChild(s); });
-}
-/* Descarga un Blob con un <a download>; lo comparten Excel y las exportaciones de vistas. */
-function descargar(blob, nombre) {
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-}
-const codigoProyecto = async () => { const ficha = await PR.leerFicha(X.io, X.P).catch(() => null); return nombreFichero(ficha?.codigo || X.P.split(/[\\/]/).filter(Boolean).pop()); };
-const opcionesMd = () => ({ requisitosDe: id => X.reqs.get(id)?.refs || [] });
-async function exportarExcel() {
-  try {
-    const XL = await cargarXlsx(), filas = filasMatriz(modelo(), X.reqs), wb = XL.utils.book_new();
-    XL.utils.book_append_sheet(wb, XL.utils.aoa_to_sheet([COLUMNAS, ...filas.map(celdasDeFila)]), 'Matriz');
-    descargar(new Blob([XL.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `matriz-trazabilidad-${await codigoProyecto()}.xlsx`);
-  } catch (e) { falla(e); }
-}
-/* Exporta la vista actual: SVG autónomo, PNG a 2× o Markdown. */
-async function exportarVista(formato) {
-  const v = vistaActual(); if (!v) return;
-  const nombre = `vista-${nombreFichero(v.codigoNaf, 'X')}-${nombreFichero(v.id, 'vista')}.${formato}`;
-  try {
-    if (formato === 'md') return descargar(new Blob([vistaMarkdown(modelo(), v.id, opcionesMd())], { type: 'text/markdown;charset=utf-8' }), nombre);
-    const svg = dibujarVista(modelo(), v.id, { colorPor: X.colorPor });
-    descargar(formato === 'svg' ? svgABlob(svg) : await svgAPng(svg, 2), nombre);
-  } catch (e) { falla(e); }
-}
-async function exportarProyecto() {
-  try {
-    const ficha = await PR.leerFicha(X.io, X.P).catch(() => null), codigo = await codigoProyecto();
-    const titulo = [ficha?.codigo, ficha?.nombre].filter(Boolean).join(' · ') || codigo;
-    descargar(new Blob([proyectoMarkdown(modelo(), { ...opcionesMd(), proyecto: titulo })], { type: 'text/markdown;charset=utf-8' }), `arquitectura-${codigo}.md`);
-  } catch (e) { falla(e); }
 }
 
 async function moverCajas(pos, etiqueta = 'mover cajas', vista = X.vista) {

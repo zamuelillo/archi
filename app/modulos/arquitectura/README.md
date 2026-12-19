@@ -48,7 +48,7 @@ Las referencias de traza usan el id estable (`arq:CAP-0001`), nunca el código v
 
 El panel de trazas de Requisitos pide `con: ['planificacion', 'calificacion:requisito']`; para ver en la ficha del requisito las capacidades y servicios que lo cubren hay que añadir `'arquitectura'` a su `con`. Mientras tanto la traza se ve en los dos sentidos solo desde Arquitectura.
 
-Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en Modular deben usar la ruta de guardado del escritorio (`saveFile` de V&V), porque en la aplicación de escritorio un `<a download>` puede no guardar nada. Solo hay que cambiar `descargar()` en `js/app.js`.
+Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en Modular deben usar la ruta de guardado del escritorio (`saveFile` de V&V), porque en la aplicación de escritorio un `<a download>` puede no guardar nada. Solo hay que cambiar `descargar()` en `js/salidas.js`.
 
 ## Editor del lienzo (fase 2)
 
