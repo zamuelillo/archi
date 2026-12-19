@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filasMatriz } from '../../app/modulos/arquitectura/js/matriz.js';
+import { filasMatriz, celdasDeFila, COLUMNAS } from '../../app/modulos/arquitectura/js/matriz.js';
 
 const el = (id, tipo, codigo, extra = {}) => ({ id, tipo, codigo, nombre: id, estado: 'Propuesto', ...extra });
 const rel = (id, tipo, de, a) => ({ id, tipo, de, a });
@@ -26,4 +26,12 @@ test('filasMatriz: servicios y recursos, ordenados por código con colación num
   const r = f[1];
   assert.deepEqual(r.capacidades.map(a => a.id), ['CAP-0001']);
   assert.deepEqual(r.requisitos, []);
+});
+
+test('celdasDeFila: una celda por columna, sin el prefijo req: y listas unidas con «; »', () => {
+  const f = filasMatriz(M, new Map([['SRV-0001', { refs: ['req:EPS-L1-001', 'req:EPS-L1-002'] }]]));
+  const c = celdasDeFila(f[2]);
+  assert.equal(c.length, COLUMNAS.length);
+  assert.deepEqual(c, ['S1 · SRV-0001', 'Servicio', 'Core Enterprise Services', 'A1 · ACT-0001', 'C1 · CAP-0001', 'EPS-L1-001; EPS-L1-002']);
+  assert.equal(celdasDeFila(f[0])[2], '');
 });

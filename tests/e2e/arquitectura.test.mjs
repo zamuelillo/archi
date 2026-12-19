@@ -294,20 +294,24 @@ test('trazas a requisitos: añadir, marca, enlace inverso, cambio del requisito 
     const { ids } = await crearC1(page);
     await page.waitForSelector('svg g[data-id]');
     const cap = ids[1];
-    // sin requisito: marca 0 y aviso
+    // sin requisito: marca 0, no se atenúa al resaltar y aviso
+    await page.waitForFunction(id => document.querySelector(`svg g[data-id="${id}"] .marca-txt`)?.textContent === '0', cap, { timeout: 15000 });
+    await page.locator('#chk-resaltar').check();
+    assert.equal(await page.locator(`svg g.atenuada[data-id="${cap}"]`).count(), 0, 'sin requisito no se atenúa');
     await page.locator('#avisos summary').click();
     await page.waitForFunction(() => /capacidad-sin-requisito|no está trazada a ningún requisito/.test(document.querySelector('#avisos')?.textContent || ''), null, { timeout: 10000 });
     await page.locator(`svg g[data-id="${cap}"]`).click();
     await page.waitForSelector('#vx-trazas [data-trz-anadir]', { timeout: 15000 });
     await page.locator('#vx-trazas [data-trz-anadir]').click();
     await page.keyboard.type('EPS-L1-001');
-    await page.waitForTimeout(500);
+    await page.waitForFunction(() => document.querySelector('.vx-lista .vx-fila.on .id')?.textContent === 'EPS-L1-001', null, { timeout: 10000 });
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => /EPS-L1-001/.test(document.querySelector('#vx-trazas')?.textContent || ''), null, { timeout: 15000 });
     await page.waitForFunction(id => document.querySelector(`svg g[data-id="${id}"] .marca-txt`)?.textContent === '1', cap, { timeout: 15000 });
+    await page.waitForFunction(id => document.querySelector(`svg g[data-id="${id}"]`)?.classList.contains('atenuada'), cap, { timeout: 5000 });   // con requisito, se atenúa al resaltar
     // la traza queda en los enlaces del motor en los dos sentidos (el panel de Requisitos aún no pide 'arquitectura': ver MOTOR-ORIGEN.md)
     const hay = await page.evaluate(async cap => { const { datosTrazas } = await import('../../motor/interfaz/trazas.js'); const { trazasDe } = await import('../../motor/enlaces.js');
-      const P = window.__arq.almacen && (await import('../../motor/proyecto.js')); const C = await datosTrazas((await P.abrirIo(P.identidadDemo())), await P.carpetaProyecto(await P.abrirIo(P.identidadDemo())), true);
+      const P = await import('../../motor/proyecto.js'), io = await P.abrirIo(P.identidadDemo()); const C = await datosTrazas(io, await P.carpetaProyecto(io), true);
       return { arq: trazasDe(C.enlaces, 'arq:' + cap).map(t => t.otro), req: trazasDe(C.enlaces, 'req:EPS-L1-001').map(t => t.otro) }; }, cap);
     assert.deepEqual(hay.arq, ['req:EPS-L1-001']); assert.deepEqual(hay.req, ['arq:' + cap]);
     await page.ir('modulos/requisitos/index.html?ir=req:EPS-L1-001', 3000);
@@ -317,7 +321,7 @@ test('trazas a requisitos: añadir, marca, enlace inverso, cambio del requisito 
     await page.locator('#guardar').click();
     await page.waitForSelector('#btnPub', { timeout: 10000 });
     await page.locator('#btnPub').click();          // el requisito se publica en la carpeta compartida
-    await page.waitForTimeout(2500);
+    await page.waitForFunction(() => !/Sin publicar|Sin guardar/.test(document.querySelector('main')?.textContent || document.body.textContent), null, { timeout: 15000 });
     // volver a Arquitectura: aviso de cambio y marca «!»
     await page.ir('modulos/arquitectura/index.html?ir=arq:' + cap, 2000);
     await page.waitForFunction(() => window.__arq && window.__arq.almacen, null, { timeout: 20000 });

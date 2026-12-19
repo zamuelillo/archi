@@ -93,3 +93,18 @@ test('árbol: nodo solo con arista no jerárquica va a la fila final y su arista
   assert.equal(r.aristas.length, 3);
   sinSolapes(r);
 });
+
+test('el orden de entrada no cambia la disposición (árbol y capas, 60 nodos)', () => {
+  let s = 777;
+  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  const nodos = Array.from({ length: 60 }, (_, i) => ({ id: 'N' + String(i).padStart(2, '0') }));
+  const arbol = nodos.slice(1).map((x, i) => e('T' + i, nodos[Math.floor(rnd() * (i + 1))].id, x.id));
+  const capas = Array.from({ length: 90 }, (_, i) => e('E' + i, nodos[Math.floor(rnd() * 60)].id, nodos[Math.floor(rnd() * 60)].id, false));
+  const barajar = l => { const c = l.slice(); for (let i = c.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [c[i], c[j]] = [c[j], c[i]]; } return c; };
+  const firma = r => JSON.stringify([...r.nodos].sort(([a], [b]) => a < b ? -1 : 1));
+  for (const [modo, aristas] of [['arbol', arbol], ['capas', capas]]) {
+    const r = disponer({ nodos, aristas, modo });
+    sinSolapes(r);
+    assert.equal(firma(disponer({ nodos: barajar(nodos), aristas: barajar(aristas), modo })), firma(r), modo);
+  }
+});
