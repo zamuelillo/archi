@@ -47,8 +47,9 @@ function disponerArbol(ids, validas, m) {
   for (const [h, p] of padre) hijos.get(p).push(h);
   for (const l of hijos.values()) l.sort(porId);
 
+  // Solo cuentan las aristas jerárquicas (sin bucles propios): lo demás va a la fila final.
   const conAristas = new Set();
-  for (const ar of validas) { conAristas.add(ar.de); conAristas.add(ar.a); }
+  for (const ar of validas) if (ar.jerarquia && ar.de !== ar.a) { conAristas.add(ar.de); conAristas.add(ar.a); }
   const aislados = ids.filter((id) => !conAristas.has(id));
   const raices = ids.filter((id) => !padre.has(id) && conAristas.has(id)).sort(porId);
 

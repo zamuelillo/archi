@@ -84,3 +84,12 @@ test('determinista', () => {
   assert.equal(JSON.stringify(disponer(entrada), (k, v) => (v instanceof Map ? [...v] : v)),
     JSON.stringify(disponer(entrada), (k, v) => (v instanceof Map ? [...v] : v)));
 });
+
+test('árbol: nodo solo con arista no jerárquica va a la fila final y su arista se dibuja', () => {
+  const r = disponer({ nodos: n('R', 'A', 'X', 'S'), aristas: [e('1', 'R', 'A'), e('2', 'X', 'A', false), e('3', 'S', 'S')], modo: 'arbol' });
+  const prof = Math.max(r.nodos.get('R').y, r.nodos.get('A').y);
+  assert.ok(r.nodos.get('X').y > prof);
+  assert.equal(r.nodos.get('S').y, r.nodos.get('X').y);
+  assert.equal(r.aristas.length, 3);
+  sinSolapes(r);
+});
