@@ -1,19 +1,25 @@
 /* =====================================================================
    Vértice · Arquitectura — lienzo navegable: zoom con rueda, desplazar arrastrando el fondo,
    seleccionar con clic (Esc deselecciona) y «Ajustar». Editable: arrastrar cajas, selección múltiple (Mayús+clic,
-   Mayús+arrastre en el fondo) y mover con las flechas.
+   Mayús+arrastre en el fondo) y mover con las flechas. Con una sola caja seleccionada, su punto de conexión se arrastra
+   hasta otra caja para relacionarlas; y se pueden soltar tipos de la paleta (arrastrar y soltar HTML).
    ===================================================================== */
 import { moverSeleccion, ajustarARejilla } from './edicion.js';
 
 const ZOOM_MIN = 0.2, ZOOM_MAX = 4, UMBRAL_ARRASTRE = 4;
 const ESCALA_LEGIBLE = 0.75;   // «Ajustar» no reduce por debajo de esto (píxeles por unidad del dibujo): se desplaza en su lugar
 
-/* montarLienzo(contenedor, svg, { alSeleccionar(id|null), estado, editable, rejilla() → bool, alMover({id: {x, y}}) })
-     → { ajustar, zoom, seleccionar(id|[id]|null), seleccion() → [id], ocupado(), estado, destruir }
+/* montarLienzo(contenedor, svg, { alSeleccionar(id|null), estado, editable, rejilla() → bool, alMover({id: {x, y}}),
+     alEnlazar(deId, aId), alSoltarTipo(tipo, {x, y}) })
+     → { ajustar, zoom, seleccionar(id|[id]|null), seleccion() → [id], ocupado(), estado, aModelo(cx, cy), centroVisible(), destruir }
+   Las coordenadas de aModelo y centroVisible son las de las cajas (sin el desplazamiento de g.mundo).
    alSeleccionar recibe la última caja pulsada (la principal de la selección).
    `estado` (el devuelto por estado()) restaura zoom y desplazamiento; si el dibujo cambió de tamaño, solo cuando el usuario
    había acercado, alejado o desplazado (si no, se vuelve a ajustar). */
-export function montarLienzo(contenedor, svg, { alSeleccionar = () => {}, estado: previo, editable = false, rejilla = () => true, alMover = () => {} } = {}) {
+export const TIPO_ARRASTRE = 'application/x-arq-tipo';
+const SVGNS = 'http://www.w3.org/2000/svg';
+
+export function montarLienzo(contenedor, svg, { alSeleccionar = () => {}, estado: previo, editable = false, rejilla = () => true, alMover = () => {}, alEnlazar = () => {}, alSoltarTipo = () => {} } = {}) {
   contenedor.replaceChildren(svg);
   const [, , cw, ch] = svg.getAttribute('viewBox').split(' ').map(Number);
   const contenido = { w: cw, h: ch };
@@ -48,9 +54,18 @@ export function montarLienzo(contenedor, svg, { alSeleccionar = () => {}, estado
     vb = { x: cx - (cx - vb.x) * w / vb.w, y: cy - (cy - vb.y) * h / vb.h, w, h }; aplicar(); tocado = true;
   }
   const grupo = id => [...svg.querySelectorAll('g[data-id]')].find(x => x.getAttribute('data-id') === id);
+  /* Marca la selección; con edición y una sola caja, le pone el punto de conexión en el borde derecho. */
   function marcar() {
     svg.querySelectorAll('g.sel').forEach(g => g.classList.remove('sel'));
+    svg.querySelectorAll('circle.conector').forEach(c => c.remove());
     for (const id of sel) grupo(id)?.classList.add('sel');
+    const g = editable && sel.length === 1 && grupo(sel[0]);
+    if (g && g.matches('g.caja')) {
+      const c = cajaDe(g), k = document.createElementNS(SVGNS, 'circle');
+      k.setAttribute('class', 'conector'); k.setAttribute('cx', c.w); k.setAttribute('cy', c.h / 2); k.setAttribute('r', 6);
+      const t = document.createElementNS(SVGNS, 'title'); t.textContent = 'Arrastra hasta otra caja para relacionarlas'; k.append(t);
+      g.append(k);
+    }
   }
   /* Selecciona una caja, varias (la última es la principal) o ninguna. */
   function seleccionar(ids) {
@@ -88,13 +103,13 @@ export function montarLienzo(contenedor, svg, { alSeleccionar = () => {}, estado
   let arrastre = null;
   svg.addEventListener('pointerdown', ev => {
     if (ev.button !== 0) return;
-    const g = ev.target.closest('g.caja[data-id]');
-    const modo = !editable ? 'fondo' : g ? 'cajas' : ev.shiftKey ? 'rect' : 'fondo';
+    const g = ev.target.closest('g.caja[data-id]'), conector = editable && ev.target.closest('circle.conector');
+    const modo = !editable ? 'fondo' : conector ? 'enlace' : g ? 'cajas' : ev.shiftKey ? 'rect' : 'fondo';
     arrastre = { modo, x: ev.clientX, y: ev.clientY, vb: { ...vb }, mov: false, id: g?.dataset.id, inicio: puntoSvg(ev) };
   });
   svg.addEventListener('pointermove', ev => {
     /* Un arrastre terminado (pendiente de limpiar tras el clic) o sin botón pulsado no mueve nada. */
-    if (!arrastre || arrastre.fin) return;
+    if (!arrastre || arrastre.fin || arrastre.modo === 'cancelado') return;
     if (!(ev.buttons & 1)) { if (arrastre.mov) soltar(); else arrastre = null; return; }
     const dx = ev.clientX - arrastre.x, dy = ev.clientY - arrastre.y;
     if (!arrastre.mov && Math.hypot(dx, dy) < UMBRAL_ARRASTRE) return;
@@ -104,6 +119,11 @@ export function montarLienzo(contenedor, svg, { alSeleccionar = () => {}, estado
       if (arrastre.modo === 'cajas') {
         if (!sel.includes(arrastre.id)) seleccionar(ev.shiftKey ? [...sel, arrastre.id] : arrastre.id);
         arrastre.ids = sel.slice(); arrastre.cajas = cajas();
+      } else if (arrastre.modo === 'enlace') {
+        const c = cajas().get(arrastre.id);
+        arrastre.linea = document.createElementNS(SVGNS, 'line'); arrastre.linea.setAttribute('class', 'enlace-prov');
+        arrastre.linea.setAttribute('x1', c.x + c.w + ox); arrastre.linea.setAttribute('y1', c.y + c.h / 2 + oy);
+        svg.append(arrastre.linea);
       } else if (arrastre.modo === 'rect') {
         arrastre.rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
         arrastre.rect.setAttribute('class', 'rect-sel'); svg.append(arrastre.rect);
@@ -111,6 +131,7 @@ export function montarLienzo(contenedor, svg, { alSeleccionar = () => {}, estado
     }
     const r = caja(), ux = dx * vb.w / r.width, uy = dy * vb.h / r.height;
     if (arrastre.modo === 'fondo') { vb = { ...vb, x: arrastre.vb.x - ux, y: arrastre.vb.y - uy }; aplicar(); tocado = true; }
+    else if (arrastre.modo === 'enlace') { const q = puntoSvg(ev); arrastre.linea.setAttribute('x2', q.x); arrastre.linea.setAttribute('y2', q.y); }
     else if (arrastre.modo === 'cajas') {
       /* Con rejilla se ajusta la caja arrastrada y las demás se mueven lo mismo: la selección conserva su forma. */
       let mx = ux, my = uy;
@@ -124,9 +145,17 @@ export function montarLienzo(contenedor, svg, { alSeleccionar = () => {}, estado
       for (const [k, v] of Object.entries(arrastre.zona)) arrastre.rect.setAttribute(k === 'w' ? 'width' : k === 'h' ? 'height' : k, v);
     }
   });
-  const soltar = () => {
+  const soltar = ev => {
     contenedor.classList.remove('arrastrando');
     const a = arrastre;
+    if (a?.modo === 'enlace') {
+      a.linea?.remove();
+      /* Solo sobre otra caja: en el fondo o en la misma no se crea nada. */
+      const dest = a.mov && ev?.clientX !== undefined && document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.('g.caja[data-id]');
+      const id = dest && svg.contains(dest) ? dest.dataset.id : null;
+      if (id && id !== a.id) Promise.resolve().then(() => alEnlazar(a.id, id)).catch(() => {});
+      a.modo = 'hecho';
+    }
     if (a?.mov && a.modo === 'cajas' && a.pos) { a.modo = 'hecho'; guardar(a.pos); }
     if (a?.mov && a.modo === 'rect') {
       a.rect.remove();
@@ -166,6 +195,7 @@ export function montarLienzo(contenedor, svg, { alSeleccionar = () => {}, estado
   const FLECHAS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   const alTeclado = ev => {
     if (hayDialogo()) return;
+    if (ev.key === 'Escape' && arrastre?.modo === 'enlace' && arrastre.mov && !arrastre.fin) { arrastre.linea?.remove(); arrastre.modo = 'cancelado'; return; }
     if (ev.key === 'Escape' && sel.length) { seleccionar(null); return; }
     if (!editable || !sel.length || !FLECHAS[ev.key] || arrastrando()) return;
     if (ev.target?.closest?.('input, textarea, select, [contenteditable]')) return;
@@ -176,6 +206,18 @@ export function montarLienzo(contenedor, svg, { alSeleccionar = () => {}, estado
     Object.assign(flechas.pos, pos); clearTimeout(flechas.t); flechas.t = setTimeout(guardarFlechas, ESPERA_FLECHAS);
   };
   document.addEventListener('keydown', alTeclado);
+
+  /* Tipos soltados desde la paleta. */
+  const aModelo = (clientX, clientY) => { const p = puntoSvg({ clientX, clientY }); return { x: p.x - ox, y: p.y - oy }; };
+  const centroVisible = () => ({ x: vb.x + vb.w / 2 - ox, y: vb.y + vb.h / 2 - oy });
+  const conTipo = ev => editable && [...(ev.dataTransfer?.types || [])].includes(TIPO_ARRASTRE);
+  svg.addEventListener('dragover', ev => { if (conTipo(ev)) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; } });
+  svg.addEventListener('drop', ev => {
+    if (!conTipo(ev)) return;
+    ev.preventDefault();
+    const tipo = ev.dataTransfer.getData(TIPO_ARRASTRE);
+    if (tipo) alSoltarTipo(tipo, aModelo(ev.clientX, ev.clientY));
+  });
 
   const botones = document.createElement('div');
   botones.className = 'lienzo-botones';
@@ -188,7 +230,7 @@ export function montarLienzo(contenedor, svg, { alSeleccionar = () => {}, estado
   if (previo && (previo.tocado || (previo.w === cw && previo.h === ch))) { base = { ...previo.base }; vb = { ...previo.vb }; tocado = !!previo.tocado; aplicar(); }
   return {
     ajustar, zoom, seleccionar, seleccion: () => sel.slice(),
-    ocupado,
+    ocupado, aModelo, centroVisible,
     estado: () => ({ w: cw, h: ch, base: { ...base }, vb: { ...vb }, tocado }),
     destruir: () => { guardarFlechas(); document.removeEventListener('keydown', alTeclado); },
   };

@@ -56,3 +56,6 @@
 .barra-disp{gap:6px;align-items:center}
 .barra-disp select.inp.sm{width:auto;padding:2px 6px}
 .barra-disp .f-inline{display:inline-flex;align-items:center;gap:4px;font-size:.85em}
+/* Fase 3: punto de conexión, línea provisional y paleta */
+.vista-svg circle.conector{fill:var(--accent,#2563eb);stroke:#fff;stroke-width:2;cursor:crosshair}
+.vista-svg line.enlace-prov{stroke:var(--accent,#2563eb);stroke-width:2;stroke-dasharray:6 4;pointer-events:none}

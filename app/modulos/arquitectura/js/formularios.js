@@ -11,7 +11,7 @@ const nombreTipo = t => `${TIPOS[t].nombre} (${TIPOS[t].nombreNaf})`;
 
 /* Diálogo genérico: html del cuerpo; alMontar(box, cerrar, ok) puede añadir comportamiento; `leer(box)` da el valor al aceptar
    (devuelve un texto de error para no cerrar). */
-function dialogo({ titulo, cuerpo, boton = 'Aceptar', peligro = false, leer = () => true, alMontar }) {
+export function dialogo({ titulo, cuerpo, boton = 'Aceptar', peligro = false, leer = () => true, alMontar }) {
   return new Promise(res => {
     const fondo = document.createElement('div'); fondo.className = 'scrim';
     fondo.innerHTML = `<form class="modal" role="dialog" aria-modal="true" aria-label="${esc(titulo)}"><h2>${esc(titulo)}</h2>${cuerpo}
@@ -99,3 +99,13 @@ export function formularioVista() {
 /* confirmar(titulo, texto, { boton, peligro }) → Promise<boolean>. */
 export const confirmar = (titulo, texto, { boton = 'Confirmar', peligro = false } = {}) =>
   dialogo({ titulo, cuerpo: `<p id="f-texto">${esc(texto)}</p>`, boton, peligro, leer: () => true }).then(v => v === true);
+
+/* elegirRelacion(opciones [{tipo, nombre, de, a}], M) → Promise<opción|null>: cuando al unir dos cajas cabe más de una relación. */
+export function elegirRelacion(opciones, M) {
+  const nom = id => { const e = M.elementos.get(id); return e ? (e.codigo ? e.codigo + ' · ' : '') + e.nombre : id; };
+  return dialogo({
+    titulo: 'Elegir la relación', boton: 'Crear',
+    cuerpo: `<label class="f"><span>Relación</span><select class="inp" name="opcion">${opciones.map((o, i) => `<option value="${i}">${esc(`${nom(o.de)} · ${o.nombre} · ${nom(o.a)}`)}</option>`).join('')}</select></label>`,
+    leer: f => opciones[+f.opcion.value] || 'Elige una relación.',
+  });
+}

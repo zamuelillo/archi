@@ -957,3 +957,111 @@ test('el responsable que solo movió cajas puede aprobar la vista', async () => 
     await page.waitForFunction(v => window.__arq.almacen.modelo().vistas.get(v).estado === 'Aprobado', vista);
   } finally { await page.cerrar(); }
 });
+
+/* ---- Fase 3: modelado desde el lienzo ---- */
+/* Crea una vista con esos elementos (sin relaciones) y la dibuja; devuelve { vista, ids }. */
+const vistaCon = (page, codigoNaf, elementos) => page.evaluate(async ([codigoNaf, elementos]) => {
+  const A = window.__arq.almacen, ids = [];
+  for (const [tipo, nombre] of elementos) ids.push((await A.crearElemento({ tipo, nombre })).id);
+  const v = await A.crearVista({ codigoNaf });
+  await A.guardarVista({ ...v, elementos: ids });
+  window.__arq.redibujar(v.id);
+  return { vista: v.id, ids };
+}, [codigoNaf, elementos]);
+const relaciones = page => page.evaluate(() => [...window.__arq.almacen.modelo().relaciones.values()].map(r => ({ id: r.id, tipo: r.tipo, de: r.de, a: r.a })));
+/* Selecciona la caja `de` y arrastra su punto de conexión hasta `hasta` ({x, y} de pantalla). */
+async function tirarLinea(page, de, hasta) {
+  await page.click(`#lienzo g.caja[data-id="${de}"]`);
+  const b = await page.locator('#lienzo circle.conector').boundingBox();
+  const p = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  await page.mouse.move(p.x, p.y); await page.mouse.down();
+  for (let i = 1; i <= 6; i++) await page.mouse.move(p.x + (hasta.x - p.x) * i / 6, p.y + (hasta.y - p.y) * i / 6);
+  await page.mouse.up();
+}
+
+test('relación arrastrando el punto de conexión: se crea, se deshace y se rehace con el mismo id', async () => {
+  const page = await abrir();
+  try {
+    const { ids: [o, c] } = await vistaCon(page, 'C1', [['objetivo', 'Obj'], ['capacidad', 'Cap']]);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${c}"]`);
+    await tirarLinea(page, o, await centroCaja(page, c));
+    await page.waitForFunction(() => document.querySelectorAll('#lienzo path.arista').length === 1);
+    const [r] = await relaciones(page);
+    assert.deepEqual([r.tipo, r.de, r.a], ['descompone', o, c]);
+    await page.click('#lienzo'); await page.keyboard.press('Control+z');
+    await page.waitForFunction(() => window.__arq.almacen.modelo().relaciones.size === 0);
+    await page.keyboard.press('Control+y');
+    await page.waitForFunction(() => window.__arq.almacen.modelo().relaciones.size === 1);
+    assert.equal((await relaciones(page))[0].id, r.id);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('relación en L4 dibujada de la capacidad a la actividad: «contribuye» de la actividad a la capacidad', async () => {
+  const page = await abrir();
+  try {
+    const { ids: [act, cap] } = await vistaCon(page, 'L4', [['actividad', 'Act'], ['capacidad', 'Cap']]);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${act}"]`);
+    await tirarLinea(page, cap, await centroCaja(page, act));
+    await page.waitForFunction(() => window.__arq.almacen.modelo().relaciones.size === 1);
+    const [r] = await relaciones(page);
+    assert.deepEqual([r.tipo, r.de, r.a], ['contribuye', act, cap]);
+  } finally { await page.cerrar(); }
+});
+
+test('relación con dos opciones: un diálogo deja elegir el sentido', async () => {
+  const page = await abrir();
+  try {
+    const { ids: [c1, c2] } = await vistaCon(page, 'C1', [['capacidad', 'Uno'], ['capacidad', 'Dos']]);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${c2}"]`);
+    await tirarLinea(page, c1, await centroCaja(page, c2));
+    await page.waitForSelector('select[name=opcion]');
+    assert.equal(await page.locator('select[name=opcion] option').count(), 2);
+    await page.selectOption('select[name=opcion]', { index: 1 });
+    await page.click('#f-ok');
+    await page.waitForFunction(() => window.__arq.almacen.modelo().relaciones.size === 1);
+    const [r] = await relaciones(page);
+    assert.deepEqual([r.tipo, r.de, r.a], ['descompone', c2, c1]);
+  } finally { await page.cerrar(); }
+});
+
+test('soltar la línea en el fondo o en la misma caja no crea nada', async () => {
+  const page = await abrir();
+  try {
+    const { ids: [o, c] } = await vistaCon(page, 'C1', [['objetivo', 'Obj'], ['capacidad', 'Cap']]);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${c}"]`);
+    const l = await page.locator('#lienzo').boundingBox();
+    await tirarLinea(page, o, { x: l.x + l.width - 30, y: l.y + l.height - 30 });
+    await tirarLinea(page, o, await centroCaja(page, o));
+    await page.waitForTimeout(500);
+    assert.deepEqual(await relaciones(page), []);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('sin rol de edición no hay punto de conexión', async () => {
+  const page = await abrir();
+  try {
+    const { ids: [o] } = await vistaCon(page, 'C1', [['objetivo', 'Obj'], ['capacidad', 'Cap']]);
+    await page.goto(page.url().split('?')[0] + '?usuario=' + encodeURIComponent('DEMO\\marta'));
+    await page.waitForSelector(`#lienzo g.caja[data-id="${o}"]`);
+    await page.click(`#lienzo g.caja[data-id="${o}"]`);
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator('#lienzo circle.conector').count(), 0);
+  } finally { await page.cerrar(); }
+});
+
+test('el destino se borra con el diálogo de elegir abierto: aviso y nada creado', async () => {
+  const page = await abrir();
+  try {
+    const { ids: [c1, c2] } = await vistaCon(page, 'C1', [['capacidad', 'Uno'], ['capacidad', 'Dos']]);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${c2}"]`);
+    await tirarLinea(page, c1, await centroCaja(page, c2));
+    await page.waitForSelector('select[name=opcion]');
+    await page.evaluate(id => window.__arq.almacen.borrarElemento(id), c2);
+    await page.click('#f-ok');
+    await page.waitForFunction(() => /no existe/.test(document.querySelector('#toast').textContent));
+    assert.deepEqual(await relaciones(page), []);
+    assert.equal(await page.locator('#btn-deshacer').isDisabled(), true);
+  } finally { await page.cerrar(); }
+});

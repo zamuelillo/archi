@@ -10,7 +10,7 @@ import { abrirModelo } from './almacen.js';
 import { VISTAS } from './catalogo.js';
 import { impacto as impactoDe, usosDe, cambiaContenidoVista } from './modelo.js';
 import { validar } from './validacion.js';
-import { formularioElemento, formularioRelacion, formularioVista, confirmar, esc } from './formularios.js';
+import { formularioElemento, formularioVista, confirmar, esc } from './formularios.js';
 import { pintarPanel, pintarAvisos } from './panel.js';
 import { dibujarVista, entradaDisposicion } from './dibujo.js';
 import { colocarVista, disponerCajas, recolocarSeleccion } from './disposicion.js';
@@ -18,6 +18,7 @@ import { alinear as alinearCajas, distribuir as distribuirCajas } from './edicio
 import { crearDisposicion, pintarBarra } from './barra.js';
 import { montarLienzo } from './lienzo.js';
 import { crearSalidas } from './salidas.js';
+import { crearModelado } from './modelado.js';
 import { montarTrazas, datosTrazas, olvidarCache } from '../../../motor/interfaz/trazas.js';
 import { refPedida } from '../../../motor/modulos.js';
 import { TIPOS } from './catalogo.js';
@@ -76,7 +77,7 @@ async function iniciar() {
     conRol: () => roles().length > 0, recargar: cargar, toast, claseBoton: 'btn sm' });
   cab.ponerBuzon(buzon.boton);
   X.almacen = await abrirModelo(X.io, X.P, { quien: () => X.ident.cuenta, cliente: X.ident.equipo || '', alCambio: () => programar(), alConflicto });
-  X.disp = crearDisposicion({ almacen: X.almacen, colocacion: v => colocarVista({ ...entradaDisposicion(modelo(), v), rutas: false }), avisar: m => toast(m, true), alCambiar: pintarBarraActual });
+  X.disp = crearDisposicion({ almacen: X.almacen, colocacion: v => colocarVista({ ...entradaDisposicion(modelo(), v), rutas: false }), avisar: m => toast(m, true), alCambiar: pintarBarraActual, quien: () => X.ident.cuenta });
   document.addEventListener('keydown', tecladoDisposicion);
   if (!PR.ESCRITORIO) window.__arq = { almacen: X.almacen, redibujar, recargarMarcas, conflicto: alConflicto, lienzo: () => X.lienzo };      // solo para las pruebas
   X.vista = new URLSearchParams(location.search).get('vista');
@@ -219,6 +220,8 @@ async function cambiarElementosVista(f) {
   }
 }
 
+const MOD = crearModelado({ modelo, vistaActual, puedeEditar, exige, toast, intentar, almacen: () => X.almacen, disp: () => X.disp });
+
 async function nuevaVista() {
   if (!exige(puedeEditar())) return;
   const d = await formularioVista(); if (!d) return;
@@ -244,7 +247,7 @@ function elementoExistente() {
 const accionesPanel = {
   seleccionar: id => { X.ficha = !(vistaActual()?.elementos || []).includes(id); if (X.ficha) { X.lienzo?.seleccionar(null); seleccionado(id); } else X.lienzo?.seleccionar(id); },
   async editar(e) { if (!exige(puedeEditar())) return; const d = await formularioElemento(e, { tiposPermitidos: [e.tipo] }); if (d) await intentar(() => X.almacen.guardarElemento(d), 'Elemento guardado'); },
-  async relacion(e) { if (!exige(puedeEditar())) return; const d = await formularioRelacion({ de: e, M: modelo() }); if (d) await intentar(() => X.almacen.crearRelacion(d), 'Relación creada'); },
+  relacion: e => MOD.relacionPanel(e),
   async borrarRelacion(id) { if (exige(puedeEditar()) && await confirmar('Borrar relación', 'Se borrará la relación ' + id + '. ¿Borrar?', { boton: 'Borrar', peligro: true })) await intentar(() => X.almacen.borrarRelacion(id), 'Relación borrada'); },
   impacto: e => { X.impacto = X.impacto ? null : impactoDe(modelo(), e.id); redibujar(); },
   async quitar(e) { if (exige(puedeEditar())) await intentar(() => cambiarElementosVista(l => l.filter(x => x !== e.id)), 'Quitado de la vista'); },
@@ -345,6 +348,7 @@ function redibujar(vistaId) {
     estado, alSeleccionar: id => { if (id || !X.ficha) seleccionado(id); pintarBarraActual(); },
     /* La vista va fijada: unas flechas pendientes se guardan en su vista aunque se cambie de vista antes. */
     editable: puedeEditar(), rejilla: () => X.rejilla, alMover: (vista => pos => moverCajas(pos, undefined, vista))(X.vista),
+    alEnlazar: (de, a) => MOD.enlazar(de, a),
   });
   cont.classList.toggle('editable', puedeEditar());
   X.seleccion = null;
