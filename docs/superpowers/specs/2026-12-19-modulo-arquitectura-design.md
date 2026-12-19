@@ -1,6 +1,6 @@
 # Módulo Arquitectura (NAFv4 + Taxonomía C3) para Vértice — Diseño
 
-Fecha: 2026-12-19 · Estado: borrador para aprobación
+Fecha: 2026-12-19 · Estado: borrador para aprobación (rev. 2: vistas iniciales confirmadas y trazas a requisitos de Vértice)
 
 ## 1. Intención y porqué
 
@@ -17,11 +17,12 @@ El módulo será un módulo más de Vértice (Modular), porque Vértice ya resue
 3. Trazabilidad interna consultable: capacidad (C) ← actividad lógica (L) ← servicio (S) ← recurso (P), con matriz y avisos de huecos.
 4. Clasificación de servicios, aplicaciones y recursos en las capas de la Taxonomía C3.
 5. Exportar cada vista: SVG/PNG, y Markdown con tablas y Mermaid en el formato de la skill `arquitecto-nafv4-c3`; matriz de trazabilidad a Excel.
-6. Al terminar, el módulo se integra en Modular copiando su carpeta, sin reescribirlo.
+6. **Trazar elementos de arquitectura a los requisitos del módulo Requisitos de Vértice** (`arq:CAP-0007` ↔ `req:EPS-L1-001`), con las trazas del motor: aviso cuando el requisito cambia y regla de validación de capacidades sin requisito.
+7. Al terminar, el módulo se integra en Modular copiando su carpeta, sin reescribirlo.
 
 ## 3. No objetivos (por ahora)
 
-- Conexión con los demás módulos de Vértice. Se deja preparada (prefijo de traza `arq:` y API pública), pero no se enlaza con Requisitos ni Roadmap en esta fase.
+- Conexión con Roadmap, V&V, Planificación y Calificación. Se deja preparada (prefijo de traza `arq:` y API pública) pero no se implementa en esta fase. **La única conexión que sí entra es la traza a Requisitos.**
 - UML, SysML, UAF completos, simulación o generación de código.
 - Importar/exportar XMI desde EA o Cameo.
 - Cargar el catálogo completo oficial de la Taxonomía C3 (se usan las capas; el catálogo detallado se podrá importar después).
@@ -39,6 +40,7 @@ El módulo será un módulo más de Vértice (Modular), porque Vértice ya resue
 - **Contrato de módulo de Vértice (`modulo.json` versión 3)**: carpeta `app/modulos/arquitectura/`, `js/motor.js` (ganchos), `js/publico.js` (API de solo lectura), cabecera, buscador y tutorial comunes, roles estándar (Administrador, Responsable, Técnico, Revisor).
 - **Política de seguridad de contenido de Vértice**: sin scripts, estilos ni conexiones externas. Cualquier librería va copiada en `app/vendor/` con su licencia. El editor de diagramas no usa librerías externas.
 - **Escrituras simultáneas**: se guarda con las primitivas del motor. Este módulo usa la **colección** (`abrirColeccion`, un sobre JSON por elemento, con versión y conflictos a `conflictos/`).
+- **Módulo Requisitos replicado sin cambios**, igual que el motor y por el mismo motivo: es la fuente real de los requisitos contra los que se traza; Arquitectura nunca lee sus carpetas, solo usa las trazas del motor y, si hace falta, `requisitos/js/publico.js`.
 - **Motor replicado sin cambios**: `app/motor/` se copia de Modular en la versión 2.0.54 (commit `07aaee0b`), anotando el origen en `archi/MOTOR-ORIGEN.md`. Si el módulo necesita algo del motor, se apunta en ese fichero como cambio pendiente para Modular; no se toca la copia.
 - Interfaz y textos en español; nombres oficiales NAF en inglés entre paréntesis.
 
@@ -64,8 +66,9 @@ archi/
     motor/                   copia exacta de Modular
     vendor/                  copia exacta de Modular (jsPDF, xlsx…)
     modulos/
-      indice.js              generado solo con «arquitectura»
+      indice.js              generado con «arquitectura» y «requisitos»
       arquitectura/          EL MÓDULO (lo único que se integra después)
+      requisitos/            copia exacta de Modular, sin cambios: fuente de requisitos para trazar y probar
   herramientas/              indice-modulos.py, nuevo-modulo.py, aplicar-csp.py, empaquetar-demo.py (copiados)
   tests/motor/               copiados (deben seguir pasando)
   tests/arquitectura/        pruebas de lógica del módulo
@@ -154,29 +157,41 @@ Separado en dos piezas: **disposición** (lógica pura, sin DOM, probada con `no
   - Relaciones solo entre tipos permitidos.
 - **Análisis de impacto**: desde un elemento, todo lo que depende de él hacia arriba y hacia abajo.
 
-### 7.5 Trabajo en equipo
+### 7.5 Trazas a requisitos de Vértice
+
+Se usan las trazas del motor (`motor/enlaces.js` y `motor/interfaz/trazas.js`), las mismas que ya enlazan Requisitos, V&V, Planificación y Calificación; Arquitectura no crea un mecanismo propio.
+
+- `modulo.json` declara el prefijo `arq` y sus objetos trazables (capacidad, actividad, servicio, recurso, nodo); el gancho `objetosTrazables` los publica para que el motor los muestre a los demás módulos.
+- En el panel lateral de un elemento se monta el panel de trazas común (`montarTrazas`), filtrado a Requisitos: se ven los requisitos enlazados, se añaden buscándolos y se retiran. Cada traza guarda la versión del requisito al crearla (`crearTraza` con `versiones`); si el requisito cambia después, el elemento muestra el aviso «requisito cambiado, revisar» y se marca como revisada desde ahí.
+- Un requisito rechazado en Requisitos deja de contar como cobertura (el motor ya lo hace en `conexiones.js`).
+- Validación: aviso de **capacidades sin ningún requisito** y, opcional por configuración, de servicios sin requisito.
+- Matriz de trazabilidad con una columna más: requisitos de cada elemento. Exportable a Excel.
+- En el diagrama: indicador en la caja (número de requisitos enlazados, o aviso si no tiene ninguno o tiene uno cambiado) y filtro «resaltar elementos sin requisito». Los requisitos no se dibujan como cajas de la vista: no son elementos NAF.
+- La misma traza se ve desde Requisitos, porque el panel de trazas del motor es común: un requisito muestra qué elementos de arquitectura lo cumplen sin cambiar el módulo Requisitos.
+
+### 7.6 Trabajo en equipo
 
 - Guardado con la colección del motor: un sobre por elemento, relación y vista. Dos arquitectos que editan elementos distintos no chocan.
 - Si dos personas editan la misma vista (posiciones), la segunda ve el conflicto en **Conflictos** (como en V&V) para aplicar o descartar su versión.
 - Aviso visible "X está editando esta vista" a partir de un fichero de presencia con caducidad (sin bloquear a nadie).
 - Roles: Técnico crea y edita; Revisor revisa y da visto bueno sin editar; Responsable aprueba vistas (el estado de la vista pasa a Aprobada); Administrador configura catálogos (tipos, capas C3, vistas).
 
-### 7.6 Exportación
+### 7.7 Exportación
 
 - Por vista: SVG, PNG, y Markdown en el formato de la skill (cabecera `[Vista XN]`, propósito, tabla de elementos con capa C3, diagrama Mermaid, tabla de trazabilidad, supuestos y huecos).
 - Proyecto completo: documento Markdown con todas las vistas aprobadas; matriz de trazabilidad en Excel.
 
-### 7.7 Preparado para integrar (sin conectar todavía)
+### 7.8 Preparado para integrar
 
 - `modulo.json` con prefijo de traza `arq` y objetos trazables (`capacidad`, `actividad`, `servicio`, `recurso`).
 - `js/publico.js` expone en solo lectura las capacidades (para que Roadmap las tome más adelante) y los elementos trazables.
-- Integración futura: copiar `app/modulos/arquitectura/` a Modular, regenerar el índice, pasar las pruebas. Las trazas con Requisitos (`arq:` ↔ `req:`) y que Roadmap consuma las capacidades de Arquitectura son trabajo posterior.
+- Integración futura: copiar `app/modulos/arquitectura/` a Modular, regenerar el índice, pasar las pruebas. Las trazas a Requisitos funcionan ya en `archi` y siguen funcionando igual dentro de Modular. Que Roadmap consuma las capacidades de Arquitectura es trabajo posterior.
 
 ## 8. Pruebas
 
 - `tests/motor/` copiados de Modular siguen pasando sin cambios.
 - `tests/arquitectura/`: modelo (crear, relacionar, validar reglas, impacto), disposición automática (sin solapes, orden por capas, estabilidad ante cambios pequeños), exportación Markdown.
-- `tests/e2e/` (Playwright): abrir el módulo en modo demostración, crear una C1 con tres niveles, ver el diagrama, exportar SVG/Markdown; dos sesiones editando el mismo elemento acaban en un guardado y un conflicto.
+- `tests/e2e/` (Playwright): abrir el módulo en modo demostración, crear una C1 con tres niveles, ver el diagrama, exportar SVG/Markdown; dos sesiones editando el mismo elemento acaban en un guardado y un conflicto; trazar una capacidad a un requisito de la demo, cambiar el requisito en Requisitos y ver el aviso en Arquitectura.
 - Datos de demostración: la C1 de ejemplo de `examples/` cargada como proyecto demo.
 
 ## 9. Decisiones tomadas en la conversación
@@ -186,17 +201,22 @@ Separado en dos piezas: **disposición** (lógica pura, sin DOM, probada con `no
 - La PBS de Planificación se queda separada (orientada a ejecución), sin fusionarla con las vistas P.
 - Desarrollo en `archi` con réplica del motor, módulo aislado de los demás.
 - Editor propio en SVG, por fases.
+- Vistas iniciales: C1, C3, L2/L3, L4, S1, P1/P2 y P3. Sin vistas de secuencia ni de estados por ahora.
+- Los elementos de arquitectura se trazan a los requisitos del módulo Requisitos de Vértice.
 
 ## 10. Decisiones del diseñador (revisables)
 
 - Identificador estable (`CAP-0007`) separado del código visible (`C1-1.2`), para que renombrar no rompa trazas.
 - Un sobre por elemento/relación/vista (colección) en vez de un documento único con bloqueo.
 - Posiciones guardadas en la vista (conflicto por vista, no por caja).
+- Copiar también el módulo Requisitos sin cambios a `archi`, para trazar y probar contra requisitos reales.
+- Los requisitos se ven como indicador y en el panel del elemento, no como cajas en los diagramas NAF.
+- Regla obligatoria «capacidad sin requisito»; la de servicios, opcional.
 - Orden de fases 1 → 2 → 3 y conjunto inicial de vistas de la tabla 7.2.
 - Desarrollo y pruebas en modo navegador; escritorio al integrar en Modular.
 
 ## 11. Para quien lo construya
 
-- Comprobar al copiar el motor que arranca con un único módulo en el índice: `proyecto.js` y `conflictos.js` nombran `requisitos` y `vv`; si fallan sin esos módulos, anotarlo en `MOTOR-ORIGEN.md` y resolverlo con el mínimo cambio en el índice o la demo, nunca editando el motor.
+- Comprobar al copiar el motor que arranca sin V&V en el índice: `proyecto.js` y `conflictos.js` nombran `vv`; si falla sin ese módulo, anotarlo en `MOTOR-ORIGEN.md` y resolverlo con el mínimo cambio en el índice o la demo, nunca editando el motor.
 - Algoritmo concreto de disposición, estilo visual (siguiendo `comun.css`), estructura interna de ficheros JS del módulo.
 - Formato exacto del fichero de configuración de tipos, relaciones y vistas.
