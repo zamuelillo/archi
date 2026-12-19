@@ -3,7 +3,7 @@
    Todo texto del modelo entra con textContent: nunca se interpreta como HTML.
    ===================================================================== */
 import { TIPOS, VISTAS, CAPAS_C3 } from './catalogo.js';
-import { disponer } from './disposicion.js';
+import { colocarVista } from './disposicion.js';
 import { elementosDeVista, relacionesDeVista } from './modelo.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -62,7 +62,7 @@ function estiloElemento(e, colorPor) {
 }
 
 function dibujarCaja(e, caja, estilo, marca, prefijo) {
-  const g = el('g', { 'data-id': e.id, class: 'caja', transform: `translate(${caja.x},${caja.y})`, tabindex: 0 });
+  const g = el('g', { 'data-id': e.id, class: 'caja', 'data-x': caja.x, 'data-y': caja.y, transform: `translate(${caja.x},${caja.y})`, tabindex: 0 });
   g.append(el('title', {}, `${e.codigo ? e.codigo + ' · ' : ''}${e.nombre || ''} (${TIPOS[e.tipo]?.nombre || e.tipo})`));
   const clip = el('clipPath', { id: prefijo + 'clip-' + String(e.id).replace(/[^A-Za-z0-9_-]/g, '_') });
   clip.append(el('rect', { x: 0, y: 0, width: caja.w - 6, height: caja.h }));
@@ -128,7 +128,7 @@ export function dibujarVista(M, vistaId, { colorPor = 'tipo', marcas } = {}) {
     if (r.tipo === 'contribuye' && def?.disposicion === 'arbol') return { id: r.id, de: r.a, a: r.de, jerarquia: true, real: r };
     return { id: r.id, de: r.de, a: r.a, jerarquia: r.tipo === 'descompone', real: r };
   });
-  const dis = disponer({ nodos: elementos.map(e => ({ id: e.id })), aristas: aristas.map(({ id, de, a, jerarquia }) => ({ id, de, a, jerarquia })), modo: def?.disposicion || 'arbol' });
+  const dis = colocarVista({ nodos: elementos.map(e => ({ id: e.id })), aristas: aristas.map(({ id, de, a, jerarquia }) => ({ id, de, a, jerarquia })), modo: def?.disposicion || 'arbol', posiciones: vista?.posiciones || {} });
 
   const ley = leyenda(elementos, colorPor, Math.max(dis.ancho, 480));
   const ancho = Math.max(dis.ancho, 480) + 2 * MARGEN;
@@ -143,7 +143,8 @@ export function dibujarVista(M, vistaId, { colorPor = 'tipo', marcas } = {}) {
   svg.firstChild.append(marcador);
   if (!elementos.length) svg.append(el('text', { class: 'vacio', x: ancho / 2, y: 60, 'text-anchor': 'middle' }, 'La vista no tiene elementos todavía'));
 
-  const mundo = el('g', { class: 'mundo', transform: `translate(${MARGEN},${MARGEN})` });
+  /* Las posiciones guardadas pueden ser negativas: el mundo se traslada para que todo quede dentro del viewBox. */
+  const mundo = el('g', { class: 'mundo', transform: `translate(${MARGEN - dis.minX},${MARGEN - dis.minY})` });
   const gAristas = el('g', { class: 'aristas' }), gCajas = el('g', { class: 'cajas' });
   const trazaDe = new Map(aristas.map(a => [a.id, a.real]));
   for (const ar of dis.aristas) {
@@ -151,7 +152,7 @@ export function dibujarVista(M, vistaId, { colorPor = 'tipo', marcas } = {}) {
     /* La flecha va siempre en el sentido real de→a, aunque la disposición use otro padre. */
     const puntos = ar.de === real.de ? ar.puntos : [...ar.puntos].reverse();
     /* «descompone» es la línea del árbol (todo–parte), sin punta; el resto lleva flecha en el sentido de→a. */
-    const p = el('path', { d: trazado(puntos), class: 'arista ' + real.tipo, ...(real.tipo === 'descompone' ? {} : { 'marker-end': `url(#${prefijo}flecha)` }), 'data-rel': real.id });
+    const p = el('path', { d: trazado(puntos), class: 'arista ' + real.tipo, ...(real.tipo === 'descompone' ? {} : { 'marker-end': `url(#${prefijo}flecha)` }), 'data-rel': real.id, 'data-de': real.de, 'data-a': real.a });
     p.append(el('title', {}, real.tipo + (real.descripcion ? ': ' + real.descripcion : '')));
     gAristas.append(p);
   }

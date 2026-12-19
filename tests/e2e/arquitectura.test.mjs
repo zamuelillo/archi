@@ -508,3 +508,78 @@ test('dibujo: marcas dentro de la caja, ids de recorte únicos entre dos dibujos
     assert.ok(r.desc > 0 && r.conPunta === 0, 'descompone sin punta: ' + JSON.stringify(r));
   } finally { await page.cerrar(); }
 });
+
+/* ---- Fase 2: posiciones guardadas y rutas ---- */
+/* Dibuja la vista con dibujarVista (sin el lienzo, que cambia el viewBox) y devuelve cajas, rutas y viewBox. */
+const dibujoDe = (page, vista) => page.evaluate(async vista => {
+  const { dibujarVista } = await import('./js/dibujo.js');
+  const svg = dibujarVista(window.__arq.almacen.modelo(), vista);
+  const tr = (svg.querySelector('g.mundo').getAttribute('transform').match(/translate\(([-\d.]+),([-\d.]+)\)/) || []).slice(1).map(Number);
+  return {
+    viewBox: svg.getAttribute('viewBox').split(/\s+/).map(Number), mundo: tr,
+    cajas: [...svg.querySelectorAll('g.caja')].map(g => ({ id: g.dataset.id, x: +g.dataset.x, y: +g.dataset.y, w: +g.querySelector('rect.fondo').getAttribute('width'), h: +g.querySelector('rect.fondo').getAttribute('height') })),
+    aristas: [...svg.querySelectorAll('path.arista')].map(p => ({ de: p.dataset.de, a: p.dataset.a, d: p.getAttribute('d') })),
+  };
+}, vista);
+
+test('posiciones: una caja en x -400 queda dentro del dibujo y del SVG exportado', async () => {
+  const page = await abrir();
+  try {
+    const { vista, ids } = await crearC1(page);
+    await page.evaluate(async ([vista, id]) => { await window.__arq.almacen.moverCajas(vista, { [id]: { x: -400, y: 600, ts: new Date().toISOString() } }); window.__arq.redibujar(vista); }, [vista, ids[1]]);
+    await page.waitForSelector(`svg g.caja[data-id="${ids[1]}"][data-x="-400"]`);
+    const d = await dibujoDe(page, vista);
+    const c = d.cajas.find(c => c.id === ids[1]), [vx, vy, vw, vh] = d.viewBox;
+    const x = c.x + d.mundo[0], y = c.y + d.mundo[1];
+    assert.ok(x >= vx && x + c.w <= vx + vw, `x ${x} fuera de ${d.viewBox}`);
+    assert.ok(y >= vy && y + c.h <= vy + vh, `y ${y} fuera de ${d.viewBox}`);
+    const fs = await import('node:fs');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('#btn-exp-svg').click()]);
+    assert.match(fs.readFileSync(await dl.path()).toString(), /data-x="-400"/);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('posiciones: un elemento añadido sin posición queda debajo de los colocados', async () => {
+  const page = await abrir();
+  try {
+    const { vista, ids } = await crearC1(page);
+    const nuevo = await page.evaluate(async ([vista, ids]) => {
+      const A = window.__arq.almacen, ts = new Date().toISOString();
+      await A.moverCajas(vista, Object.fromEntries(ids.map((id, i) => [id, { x: i * 200, y: 40 * i, ts }])));
+      const e = await A.crearElemento({ tipo: 'capacidad', codigo: 'C9', nombre: 'Nueva' });
+      const v = A.modelo().vistas.get(vista);
+      await A.guardarVista({ ...v, elementos: [...v.elementos, e.id] });
+      window.__arq.redibujar(vista);
+      return e.id;
+    }, [vista, ids]);
+    const d = await dibujoDe(page, vista);
+    const fondo = Math.max(...d.cajas.filter(c => c.id !== nuevo).map(c => c.y + c.h));
+    assert.ok(d.cajas.find(c => c.id === nuevo).y >= fondo);
+  } finally { await page.cerrar(); }
+});
+
+test('posiciones: ninguna arista atraviesa una caja ajena', async () => {
+  const page = await abrir();
+  try {
+    const { vista, ids } = await crearC1(page);
+    /* El objetivo a la izquierda, una capacidad en medio y otra a la derecha a la misma altura. */
+    await page.evaluate(async ([vista, ids]) => {
+      const ts = new Date().toISOString();
+      await window.__arq.almacen.moverCajas(vista, { [ids[0]]: { x: 0, y: 0, ts }, [ids[1]]: { x: 240, y: 0, ts }, [ids[2]]: { x: 480, y: 0, ts }, [ids[3]]: { x: 240, y: 200, ts } });
+    }, [vista, ids]);
+    const d = await dibujoDe(page, vista);
+    assert.equal(d.aristas.length, 3);
+    for (const a of d.aristas) {
+      assert.ok(a.de && a.a, 'data-de y data-a');
+      const pts = [...a.d.matchAll(/[ML]([-\d.]+) ([-\d.]+)/g)].map(m => ({ x: +m[1], y: +m[2] }));
+      for (const c of d.cajas.filter(c => c.id !== a.de && c.id !== a.a)) {
+        for (let i = 1; i < pts.length; i++) {
+          const p = pts[i - 1], q = pts[i];
+          const cruza = Math.min(p.x, q.x) < c.x + c.w && Math.max(p.x, q.x) > c.x && Math.min(p.y, q.y) < c.y + c.h && Math.max(p.y, q.y) > c.y;
+          assert.ok(!cruza, `la arista ${a.de}→${a.a} cruza ${c.id}`);
+        }
+      }
+    }
+  } finally { await page.cerrar(); }
+});
