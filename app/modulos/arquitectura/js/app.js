@@ -14,11 +14,15 @@ import { formularioElemento, formularioRelacion, formularioVista, confirmar, esc
 import { pintarPanel, pintarAvisos } from './panel.js';
 import { dibujarVista } from './dibujo.js';
 import { montarLienzo } from './lienzo.js';
+import { montarTrazas, datosTrazas, olvidarCache } from '../../../motor/interfaz/trazas.js';
+import { refPedida } from '../../../motor/modulos.js';
+import { TIPOS } from './catalogo.js';
+import { requisitosPorElemento } from './trazas.js';
 
 const ID = 'arquitectura', NOMBRE = "Arquitectura";
 const $ = s => document.querySelector(s);
 const toast = (m, err) => { const t = $('#toast'); t.textContent = m; t.className = err ? 'err' : ''; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, err ? 6000 : 3500); };
-const X = { io: null, ident: null, P: '', R: null, almacen: null, mensajes: [], vista: null, colorPor: 'tipo', lienzo: null, marcas: undefined, seleccion: null, ficha: false, impacto: null, conflictos: [] };
+const X = { io: null, ident: null, P: '', R: null, almacen: null, mensajes: [], vista: null, colorPor: 'tipo', lienzo: null, marcas: undefined, seleccion: null, ficha: false, impacto: null, conflictos: [], reqs: new Map(), resaltar: false };
 const INICIO = '../../inicio.html?elegir';
 const IR_A = [{ titulo: 'Pantalla inicial', sub: 'Proyecto, usuario y módulos', href: INICIO }, { titulo: 'Usuarios y roles', sub: 'Registro de usuarios del proyecto', href: '../../usuarios.html?volver=modulos/' + ID + '/index.html' }];
 const FILAS = [['C', 'Capacidades (C)'], ['L', 'Lógica (L)'], ['S', 'Servicios (S)'], ['P', 'Recursos (P)']];
@@ -56,14 +60,30 @@ async function iniciar() {
     conRol: () => roles().length > 0, recargar: cargar, toast, claseBoton: 'btn sm' });
   cab.ponerBuzon(buzon.boton);
   X.almacen = await abrirModelo(X.io, X.P, { quien: () => X.ident.cuenta, cliente: X.ident.equipo || '', alCambio: () => programar(), alConflicto });
-  if (!PR.ESCRITORIO) window.__arq = { almacen: X.almacen, redibujar, conflicto: alConflicto };      // solo para las pruebas
+  if (!PR.ESCRITORIO) window.__arq = { almacen: X.almacen, redibujar, recargarMarcas, conflicto: alConflicto };      // solo para las pruebas
   X.vista = new URLSearchParams(location.search).get('vista');
+  await recargarMarcas(false);
+  const ir = refPedida(ID);
+  if (ir) { const id = ir.objeto, vs = vistasOrdenadas().find(v => (v.elementos || []).includes(id)); if (vs) X.vista = vs.id; X.irA = id; }
   await cargar(); buzon.actualizar();
+  if (X.irA) { const id = X.irA; X.irA = null; if (modelo().elementos.has(id)) irAElemento(id); else toast(`El elemento ${id} no existe en este proyecto`, true); }
 }
 async function cargar() {
   X.R = await PR.leerRegistro(X.io, X.P).catch(() => null);
   X.mensajes = await MEN.leerMensajes(X.io, X.P).catch(() => []);
   pintar();
+}
+
+/* Marcas de requisitos de cada caja: se recalculan desde las trazas del motor (forzar = releer sin caché). */
+const marcasDe = () => new Map([...modelo().elementos.values()].filter(e => TIPOS[e.tipo]?.trazable)
+  .map(e => [e.id, { requisitos: X.reqs.get(e.id)?.refs.length || 0, cambiado: !!X.reqs.get(e.id)?.cambiado }]));
+async function recargarMarcas(forzar = true, repintar = true) {
+  try {
+    const C = await datosTrazas(X.io, X.P, forzar);
+    X.reqs = requisitosPorElemento(C.enlaces || [], C.objetos);
+  } catch { X.reqs = new Map(); }
+  X.marcas = marcasDe();
+  if (repintar) redibujar();
 }
 
 /* El almacén avisa de cada cambio; se agrupan en un solo redibujado. */
@@ -74,6 +94,7 @@ function pintar() {
   const rs = roles(), ed = puedeEditar();
   $('#main').innerHTML = `<div class="barra-vista">
       <div id="cab-vista" class="row"></div>
+      <label class="f"><input type="checkbox" id="chk-resaltar"> Resaltar sin requisito</label>
       <label class="f">Color por<select class="inp" id="sel-color"><option value="tipo">Tipo</option><option value="capa">Capa C3</option></select></label>
       <div class="row" id="acc-vista"></div>
       <div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div>
@@ -85,6 +106,7 @@ function pintar() {
     </div>
     <details id="avisos"><summary>Avisos (0)</summary><div class="cuerpo-avisos"></div></details>`;
   if ($('#btn-nueva-vista')) $('#btn-nueva-vista').onclick = nuevaVista;
+  $('#chk-resaltar').checked = X.resaltar; $('#chk-resaltar').onchange = e => { X.resaltar = e.target.checked; marcarResaltado(); };
   $('#sel-color').value = X.colorPor;
   $('#sel-color').onchange = e => { X.colorPor = e.target.value; redibujar(); };
   X.lienzo?.destruir(); X.lienzo = null; redibujar();
@@ -155,11 +177,17 @@ const accionesPanel = {
     if (await intentar(() => X.almacen.borrarElemento(e.id), 'Elemento borrado') !== undefined) { X.seleccion = null; X.ficha = false; X.impacto = null; }
   },
 };
+function marcarResaltado() {
+  document.querySelectorAll('#lienzo g[data-id]').forEach(g => g.classList.toggle('atenuada', X.resaltar && (X.marcas?.get(g.getAttribute('data-id'))?.requisitos || 0) > 0));
+}
 function seleccionado(id) { if (id !== X.seleccion) X.impacto = null; X.seleccion = id; pintarPanelActual(); marcarImpacto(); }
 function pintarPanelActual() {
   const p = $('#panel'); if (!p) return;
   if (X.seleccion && !modelo().elementos.has(X.seleccion)) { X.seleccion = null; X.ficha = false; X.impacto = null; }
   pintarPanel(p, { M: modelo(), id: X.seleccion, vista: vistaActual(), puede: puedeEditar(), impacto: X.impacto, acciones: accionesPanel });
+  const e = X.seleccion && modelo().elementos.get(X.seleccion);
+  if (e && TIPOS[e.tipo]?.trazable) montarTrazas($('#vx-trazas'), { io: X.io, P: X.P, ref: 'arq:' + e.id, con: ['requisitos'], puedeEditar: puedeEditar(), perfil: ID, base: '../../', titulo: 'Requisitos',
+    autor: { nombre: PR.nombreDe(X.R, X.ident.cuenta, X.ident.usuario), cuenta: X.ident.cuenta }, alCambiar: () => { olvidarCache(); recargarMarcas(true); } });
 }
 function marcarImpacto() {
   const ids = new Set((X.impacto || []).map(e => e.id));
@@ -170,7 +198,7 @@ function marcarImpacto() {
 function alConflicto(r) { X.conflictos.push(r); toast('Conflicto en ' + r.k + ': revisa Avisos', true); pintarAvisosActual(); }
 function pintarAvisosActual() {
   const a = $('#avisos'); if (!a || !X.almacen) return;
-  pintarAvisos(a, { M: modelo(), avisos: validar(modelo(), {}), conflictos: X.conflictos, copias: X.almacen.estado?.copias || [], acciones: {
+  pintarAvisos(a, { M: modelo(), avisos: validar(modelo(), { requisitosDe: id => X.reqs.get(id)?.refs || [] }), conflictos: X.conflictos, copias: X.almacen.estado?.copias || [], acciones: {
     seleccionar: accionesPanel.seleccionar,
     descartar: i => { X.conflictos.splice(i, 1); pintarAvisosActual(); },
     async aplicar(i) {
@@ -184,6 +212,7 @@ function pintarAvisosActual() {
 /* Dibuja la vista pedida (o la actual, o la primera). Si es la misma, conserva el zoom y la selección. */
 function redibujar(vistaId) {
   if (!X.almacen || !$('#lienzo')) return;
+  X.marcas = marcasDe();
   const vs = vistasOrdenadas(), mismo = !vistaId || vistaId === X.vista;
   if (vistaId) X.vista = vistaId;
   if (!modelo().vistas.has(X.vista)) X.vista = vs[0]?.id || null;
@@ -195,6 +224,6 @@ function redibujar(vistaId) {
   X.seleccion = null;
   if (previa) { X.ficha = false; X.lienzo.seleccionar(previa); if (!X.seleccion && ficha && modelo().elementos.has(previa)) { X.ficha = true; X.seleccion = previa; } }
   X.impacto = imp && X.seleccion && modelo().elementos.has(X.seleccion) ? impactoDe(modelo(), X.seleccion) : null;
-  pintarPanelActual(); marcarImpacto(); pintarAvisosActual();
+  pintarPanelActual(); marcarImpacto(); marcarResaltado(); pintarAvisosActual();
 }
 iniciar().catch(e => { console.error(e); $('#main').innerHTML = `<div class="note err">No se pudo iniciar: ${esc(e.message)}</div>`; });

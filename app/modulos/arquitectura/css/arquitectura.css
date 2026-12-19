@@ -40,3 +40,5 @@
 #avisos .nivel{font-weight:600;font-size:12px}#avisos .nivel.error{color:var(--fail)}
 .vista-svg .caja.impacto .fondo{stroke:#e0a100;stroke-width:4;stroke-dasharray:6 3}
 @media (max-width:1000px){#disposicion{grid-template-columns:1fr}#lista-vistas,#panel{max-height:none}}
+
+.vista-svg g.atenuada{opacity:.3}

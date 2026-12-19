@@ -58,4 +58,4 @@ Las pruebas de `tests/requisitos/` pasan todas. Estado de `npm run pruebas`: 134
 
 ## Cambios pendientes para Modular
 
-(ninguno por ahora)
+- `app/modulos/requisitos/js/v-requisitos.js` (`enlazar`): el panel de trazas del requisito pide `con: ['planificacion', 'calificacion:requisito']`; para ver en la ficha del requisito las capacidades y servicios de Arquitectura que lo cubren (`arq:`) habría que añadir `'arquitectura'` a `con`. Mientras tanto la traza se ve en los dos sentidos solo desde Arquitectura (y en los enlaces del motor).
