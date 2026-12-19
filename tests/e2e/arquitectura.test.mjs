@@ -790,6 +790,41 @@ test('disposición: sin rol de edición no hay barra', async () => {
   } finally { await page.cerrar(); }
 });
 
+test('rendimiento: 60 cajas y 90 relaciones con posiciones se dibujan en menos de 600 ms', async t => {
+  const page = await abrir();
+  try {
+    const { vista, ids } = await page.evaluate(async () => {
+      const A = window.__arq.almacen, ids = [];
+      for (let i = 0; i < 60; i++) ids.push((await A.crearElemento({ tipo: 'capacidad', codigo: 'K' + i, nombre: 'Capacidad ' + i })).id);
+      let s = 12345; const azar = n => { s = (s * 1103515245 + 12345) % 2147483648; return s % n; };
+      const vistos = new Set();
+      while (vistos.size < 90) { const de = ids[azar(60)], a = ids[azar(60)], k = de + a; if (de !== a && !vistos.has(k)) { vistos.add(k); await A.crearRelacion({ tipo: 'depende', de, a }); } }
+      const v = await A.crearVista({ codigoNaf: 'C3', nombre: 'Grande' });
+      await A.guardarVista({ ...v, elementos: ids });
+      const ts = new Date().toISOString();
+      await A.moverCajas(v.id, Object.fromEntries(ids.map((id, i) => [id, { x: (i % 10) * 240, y: Math.floor(i / 10) * 144, ts }])));
+      window.__arq.redibujar(v.id);
+      return { vista: v.id, ids };
+    });
+    await page.waitForFunction(() => document.querySelectorAll('#lienzo g.caja').length === 60);
+    const ms = await page.evaluate(async v => {
+      const { dibujarVista } = await import('./js/dibujo.js'), M = window.__arq.almacen.modelo(), t = [];
+      for (let i = 0; i < 5; i++) { const t0 = performance.now(); dibujarVista(M, v); t.push(performance.now() - t0); }
+      return t.sort((a, b) => a - b)[2];
+    }, vista);
+    t.diagnostic(`dibujarVista con 60 cajas y 90 relaciones: ${ms.toFixed(0)} ms (mediana de 5)`);
+    assert.ok(ms < 600, `dibujo en ${ms.toFixed(0)} ms`);
+    assert.equal(await page.locator('#lienzo path.arista').count(), 90);
+    /* Arrastrar una caja sigue funcionando con la vista grande. */
+    const t0 = Date.now();
+    /* Una caja del centro: la vista ancha se abre legible y centrada, sin las columnas de los extremos. */
+    await arrastrarRaton(page, await centroCaja(page, ids[5]), 40, 40);
+    await page.waitForFunction(([v, id]) => window.__arq.almacen.modelo().vistas.get(v).posiciones[id].y > 0, [vista, ids[5]]);
+    t.diagnostic(`arrastrar y guardar una caja: ${Date.now() - t0} ms`);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
 test('arrastrar: mover el ratón sin botón justo después de un clic no arrastra la caja', async () => {
   const page = await abrir();
   try {

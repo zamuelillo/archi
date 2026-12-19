@@ -30,9 +30,11 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4 + Taxonomía C3 d
 <proyecto>/arquitectura/vertice/
   elementos/<id>.json    CAP-0001, SRV-0001, NOD-0001…  (un fichero por elemento)
   relaciones/<id>.json   REL-0001…
-  vistas/<id>.json       VIS-0001…  (elementos de la vista, propósito, supuestos, estado)
+  vistas/<id>.json       VIS-0001…  (elementos de la vista, propósito, supuestos, estado, posiciones)
   conflictos/            copias de escrituras simultáneas, para revisar
 ```
+
+`posiciones` de una vista es `{ <id del elemento>: { x, y, ts } }` (esquina superior izquierda de la caja, en unidades del dibujo, y hora ISO del movimiento). Es disposición, no contenido revisable: mover cajas no cambia el estado ni el visto bueno de la vista, ni su último autor. Si dos personas mueven cajas a la vez, por caja gana el movimiento más reciente (`ts`). Una vista sin posiciones se dispone sola; el primer movimiento fija todas sus cajas donde se ven, y las cajas que se añadan después sin posición se colocan en un bloque debajo.
 
 Las referencias de traza usan el id estable (`arq:CAP-0001`), nunca el código visible.
 
@@ -48,11 +50,17 @@ El panel de trazas de Requisitos pide `con: ['planificacion', 'calificacion:requ
 
 Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en Modular deben usar la ruta de guardado del escritorio (`saveFile` de V&V), porque en la aplicación de escritorio un `<a download>` puede no guardar nada. Solo hay que cambiar `descargar()` en `js/app.js`.
 
-## Pendiente para la fase 2 del editor
+## Editor del lienzo (fase 2)
 
-- Rutas de aristas: una relación de un elemento consigo mismo atraviesa su caja; las que saltan varias capas cruzan cajas intermedias; en `capas`, un nodo con solo un lazo propio va a la capa 0.
-- Al aplicar mi versión de una vista, mis posiciones prevalecen sobre las de la versión actual (`fusionarVista`): importará cuando las cajas se muevan a mano.
-- Dividir `js/app.js` (lista de vistas, cabecera, avisos, matriz y exportación) cuando crezca con el editor.
+- Arrastrar una caja la mueve (con «Rejilla», a múltiplos de 8 px); Mayús+clic o Mayús+arrastre en el fondo seleccionan varias; las flechas mueven la selección 8 px (Alt: 1 px).
+- Barra: «Recolocar vista», «Recolocar selección», «Alinear», «Distribuir», «Rejilla», «Deshacer» y «Rehacer» (Ctrl+Z, Ctrl+Y). Deshacer guarda 20 pasos de la vista abierta y no pisa una caja que otro usuario movió después.
+- Las líneas son ortogonales y rodean las cajas (`js/rutas.js`); si no hay camino, se dibuja la ruta simple de 4 puntos.
+- No se cambia el tamaño de las cajas ni se editan las rutas a mano.
+
+## Pendiente
+
+- En `capas`, un nodo con solo un lazo propio va a la capa 0.
+- Dividir `js/app.js` (lista de vistas, cabecera, avisos, matriz y exportación); la barra y el deshacer de la disposición ya están en `js/barra.js`.
 
 ## Límites asumidos
 
