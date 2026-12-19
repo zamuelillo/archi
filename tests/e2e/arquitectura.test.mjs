@@ -341,3 +341,28 @@ test('matriz de trazabilidad: tabla con servicio y recurso y exportación a Exce
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
+
+test('exportación: SVG, PNG (firma PNG) y Markdown de la vista, y Markdown del proyecto', async () => {
+  const page = await abrir();
+  try {
+    const { vista } = await crearC1(page, 'Cap "con" comillas');
+    await page.waitForSelector('svg g[data-id]');
+    const fs = await import('node:fs');
+    const bajar = async sel => { const [d] = await Promise.all([page.waitForEvent('download'), page.locator(sel).click()]); return { nombre: d.suggestedFilename(), datos: fs.readFileSync(await d.path()) }; };
+    const png = await bajar('#btn-exp-png');
+    assert.equal(png.nombre, `vista-C1-${vista}.png`);
+    assert.deepEqual([...png.datos.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const svg = await bajar('#btn-exp-svg');
+    assert.equal(svg.nombre, `vista-C1-${vista}.svg`);
+    assert.match(svg.datos.toString(), /<style>[\s\S]*<\/style>/);
+    const md = await bajar('#btn-exp-md');
+    assert.equal(md.nombre, `vista-C1-${vista}.md`);
+    assert.ok(md.datos.toString().startsWith('## [Vista C1] Capability Taxonomy ('));
+    assert.match(md.datos.toString(), /#quot;con#quot;/);
+    await page.evaluate(async id => { const A = window.__arq.almacen; await A.guardarVista({ ...A.modelo().vistas.get(id), estado: 'Aprobado' }); window.__arq.redibujar(); }, vista);
+    const pr = await bajar('#btn-exp-proyecto');
+    assert.match(pr.nombre, /^arquitectura-.+\.md$/);
+    assert.match(pr.datos.toString(), /^# Arquitectura — [\s\S]*## \[Vista C1\]/);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});

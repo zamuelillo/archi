@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { vistaMarkdown, proyectoMarkdown, escaparMermaid } from '../../app/modulos/arquitectura/js/exportar.js';
+
+const el = (id, tipo, codigo, nombre, extra = {}) => ({ id, tipo, codigo, nombre, estado: 'Propuesto', ...extra });
+const rel = (id, tipo, de, a) => ({ id, tipo, de, a });
+const M = {
+  elementos: new Map([
+    el('OBJ-0001', 'objetivo', 'O1', 'Misión "A"|B', { capaC3: 'Operational Context', descripcion: 'línea1\nlínea2 | x' }),
+    el('CAP-0001', 'capacidad', 'C1', 'Mando'), el('ACT-0001', 'actividad', 'A1', 'Planear'),
+    el('SRV-0001', 'servicio', 'S1', 'Mensajería', { capaC3: 'Core Enterprise Services' }),
+    el('SRV-0002', 'servicio', 'S2', 'Sin cadena'),
+  ].map(e => [e.id, e])),
+  relaciones: new Map([
+    rel('R1', 'descompone', 'OBJ-0001', 'CAP-0001'), rel('R2', 'contribuye', 'ACT-0001', 'CAP-0001'), rel('R3', 'soporta', 'SRV-0001', 'ACT-0001'),
+  ].map(r => [r.id, r])),
+  vistas: new Map([
+    ['VIS-1', { id: 'VIS-1', codigoNaf: 'C1', nombre: 'C1', proposito: 'Qué capacidades', elementos: ['OBJ-0001', 'CAP-0001'], supuestos: '', estado: 'Aprobado' }],
+    ['VIS-2', { id: 'VIS-2', codigoNaf: 'S1', nombre: 'S1', proposito: 'Servicios', elementos: ['SRV-0001', 'SRV-0002'], supuestos: 'Se asume X.', estado: 'Aprobado' }],
+    ['VIS-3', { id: 'VIS-3', codigoNaf: 'L4', nombre: 'L4', elementos: [], estado: 'Propuesto' }],
+  ]),
+};
+const opts = { requisitosDe: id => id === 'SRV-0001' ? ['req:EPS-L1-001', 'req:EPS-L1-002'] : [] };
+
+test('escaparMermaid', () => assert.equal(escaparMermaid('a"b\nc'), 'a#quot;b c'));
+
+test('C1: cabecera, tabla, mermaid con comillas escapadas y sin trazabilidad', () => {
+  const t = vistaMarkdown(M, 'VIS-1', opts);
+  assert.ok(t.startsWith('## [Vista C1] Capability Taxonomy (Taxonomía de Capacidades)\n'));
+  assert.match(t, /\*\*Propósito:\*\* Qué capacidades/);
+  assert.match(t, /\| ID \| Nombre \| Tipo NAF \| Capa C3 \| Descripción \|/);
+  assert.match(t, /\| O1 \| Misión "A"\\\|B \| Enterprise Goal \| Operational Context \| línea1 línea2 \\\| x \|/);
+  assert.match(t, /```mermaid\nflowchart TB\n/);
+  assert.match(t, /n1\["O1 Misión #quot;A#quot;\|B"\]/);
+  assert.match(t, /n1 -->\|descompone\| n0/);
+  assert.ok(!t.includes('### Trazabilidad'));
+  assert.match(t, /### Supuestos y huecos\n\nNinguno\./);
+  assert.match(t, /- La capacidad C1 «Mando» no está trazada a ningún requisito\./);
+});
+
+test('S1: tabla de trazabilidad con cadena y requisitos, y supuestos', () => {
+  const t = vistaMarkdown(M, 'VIS-2', opts);
+  assert.match(t, /\| Elemento \(S\/P\) \| Capa C3 \| Actividad soportada \(L4\) \| Capacidad \(C1\) \| Requisitos \|/);
+  assert.match(t, /\| S1 Mensajería \| Core Enterprise Services \| A1 \| C1 \| EPS-L1-001, EPS-L1-002 \|/);
+  assert.match(t, /\| S2 Sin cadena \| — \| — \| — \| — \|/);
+  assert.match(t, /Se asume X\./);
+  assert.match(t, /- El servicio S2 «Sin cadena» no soporta ninguna actividad\./);
+  writeFileSync(new URL('../../.superpowers/sdd/2026-12-19-modulo-arquitectura-fase1/task-11-s1.md', import.meta.url), t);
+});
+
+test('proyectoMarkdown: solo aprobadas, título y orden C, S', () => {
+  const t = proyectoMarkdown(M, { ...opts, proyecto: 'DEMO' });
+  assert.ok(t.startsWith('# Arquitectura — DEMO\n'));
+  assert.ok(t.indexOf('[Vista C1]') < t.indexOf('[Vista S1]'));
+  assert.ok(!t.includes('[Vista L4]'));
+});

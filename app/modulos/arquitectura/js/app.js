@@ -19,6 +19,7 @@ import { refPedida } from '../../../motor/modulos.js';
 import { TIPOS } from './catalogo.js';
 import { requisitosPorElemento } from './trazas.js';
 import { filasMatriz, celdasDeFila, COLUMNAS } from './matriz.js';
+import { vistaMarkdown, proyectoMarkdown, svgABlob, svgAPng } from './exportar.js';
 
 const ID = 'arquitectura', NOMBRE = "Arquitectura";
 const $ = s => document.querySelector(s);
@@ -101,12 +102,13 @@ function pintar() {
       <div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div>
     </div>
     <div id="disposicion">
-      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><div id="vistas-grupos"></div></nav>
+      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><button type="button" class="btn sm vista-item" id="btn-exp-proyecto" title="Todas las vistas aprobadas en un solo Markdown">Exportar proyecto (Markdown)</button><div id="vistas-grupos"></div></nav>
       <div id="lienzo" aria-label="Lienzo de la vista"></div>
       <aside id="panel" aria-label="Elemento seleccionado"></aside>
     </div>
     <details id="avisos"><summary>Avisos (0)</summary><div class="cuerpo-avisos"></div></details>`;
   if ($('#btn-nueva-vista')) $('#btn-nueva-vista').onclick = nuevaVista;
+  $('#btn-exp-proyecto').onclick = exportarProyecto;
   $('#btn-matriz').onclick = () => { X.matriz = true; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(); };
   $('#chk-resaltar').checked = X.resaltar; $('#chk-resaltar').onchange = e => { X.resaltar = e.target.checked; marcarResaltado(); };
   $('#sel-color').value = X.colorPor;
@@ -135,8 +137,10 @@ function pintarCabecera() {
     ed && v.estado !== 'En revisión' && v.estado !== 'Aprobado' && b('v-revision', 'Enviar a revisión'),
     rs.includes('rev') && v.estado === 'En revisión' && b('v-visto', 'Visto bueno'),
     rs.includes('resp') && v.estado !== 'Aprobado' && b('v-aprobar', 'Aprobar', v.estado !== 'En revisión' || propia ? ` disabled title="${propia ? 'No puedes aprobar una vista que editaste por último' : 'Primero debe estar en revisión'}"` : ''),
-    ed && b('btn-borrar-vista', 'Borrar vista')].filter(Boolean).join('');
+    ed && b('btn-borrar-vista', 'Borrar vista'),
+    b('btn-exp-svg', 'SVG', ' title="Exportar la vista como SVG"'), b('btn-exp-png', 'PNG', ' title="Exportar la vista como imagen PNG"'), b('btn-exp-md', 'Markdown', ' title="Exportar la vista como Markdown"')].filter(Boolean).join('');
   const on = (id, f) => { const e = $('#' + id); if (e) e.onclick = f; };
+  on('btn-exp-svg', () => exportarVista('svg')); on('btn-exp-png', () => exportarVista('png')); on('btn-exp-md', () => exportarVista('md'));
   on('btn-nuevo-elem', elementoNuevo); on('btn-existente', elementoExistente); on('btn-borrar-vista', borrarVista);
   on('v-revision', () => cambiarEstado(v => ({ ...v, estado: 'En revisión', vistoBueno: null })));
   on('v-visto', () => cambiarEstado(v => ({ ...v, vistoBueno: { por: X.ident.cuenta, ts: new Date().toISOString() } })));
@@ -225,15 +229,35 @@ function cargarXlsx() {
   return new Promise((ok, no) => { const s = document.createElement('script'); s.src = '../../vendor/xlsx.full.min.js';
     s.onload = () => window.XLSX ? ok(window.XLSX) : no(new Error('No se pudo cargar el generador de Excel.')); s.onerror = () => { s.remove(); no(new Error('No se pudo cargar el generador de Excel.')); }; document.head.appendChild(s); });
 }
+/* Descarga un Blob con un <a download>; lo comparten Excel y las exportaciones de vistas. */
+function descargar(blob, nombre) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const codigoProyecto = async () => { const ficha = await PR.leerFicha(X.io, X.P).catch(() => null); return String(ficha?.codigo || X.P.split(/[\\/]/).filter(Boolean).pop() || 'proyecto').replace(/[^A-Za-z0-9._-]+/g, '_'); };
+const opcionesMd = () => ({ requisitosDe: id => X.reqs.get(id)?.refs || [] });
 async function exportarExcel() {
   try {
-    const XL = await cargarXlsx(), ficha = await PR.leerFicha(X.io, X.P).catch(() => null);
-    const filas = filasMatriz(modelo(), X.reqs), wb = XL.utils.book_new();
+    const XL = await cargarXlsx(), filas = filasMatriz(modelo(), X.reqs), wb = XL.utils.book_new();
     XL.utils.book_append_sheet(wb, XL.utils.aoa_to_sheet([COLUMNAS, ...filas.map(celdasDeFila)]), 'Matriz');
-    const base = String(ficha?.codigo || X.P.split(/[\\/]/).filter(Boolean).pop() || 'proyecto').replace(/[^A-Za-z0-9._-]+/g, '_');
-    const blob = new Blob([XL.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `matriz-trazabilidad-${base}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    descargar(new Blob([XL.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `matriz-trazabilidad-${await codigoProyecto()}.xlsx`);
+  } catch (e) { falla(e); }
+}
+/* Exporta la vista actual: SVG autónomo, PNG a 2× o Markdown. */
+async function exportarVista(formato) {
+  const v = vistaActual(); if (!v) return;
+  const nombre = `vista-${v.codigoNaf}-${v.id}.${formato}`;
+  try {
+    if (formato === 'md') return descargar(new Blob([vistaMarkdown(modelo(), v.id, opcionesMd())], { type: 'text/markdown;charset=utf-8' }), nombre);
+    const svg = dibujarVista(modelo(), v.id, { colorPor: X.colorPor });
+    descargar(formato === 'svg' ? svgABlob(svg) : await svgAPng(svg, 2), nombre);
+  } catch (e) { falla(e); }
+}
+async function exportarProyecto() {
+  try {
+    const ficha = await PR.leerFicha(X.io, X.P).catch(() => null), codigo = await codigoProyecto();
+    const titulo = [ficha?.codigo, ficha?.nombre].filter(Boolean).join(' · ') || codigo;
+    descargar(new Blob([proyectoMarkdown(modelo(), { ...opcionesMd(), proyecto: titulo })], { type: 'text/markdown;charset=utf-8' }), `arquitectura-${codigo}.md`);
   } catch (e) { falla(e); }
 }
 

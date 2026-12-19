@@ -1,0 +1,109 @@
+/* =====================================================================
+   Vértice · Arquitectura — exportación de vistas a Markdown (puro), SVG y PNG (DOM solo al llamarlas).
+   Todo texto del modelo se escapa: en las tablas (| y saltos de línea) y en Mermaid (comillas).
+   ===================================================================== */
+import { TIPOS, RELACIONES, VISTAS } from './catalogo.js';
+import { elementosDeVista, relacionesDeVista, cadena } from './modelo.js';
+import { validar } from './validacion.js';
+
+const orden = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+const celda = s => String(s ?? '').replace(/\r?\n|\r/g, ' ').replace(/\|/g, '\\|').trim() || '—';
+const texto = s => String(s ?? '').replace(/\r?\n|\r/g, ' ').trim();
+const cod = e => e.codigo || e.id;
+
+/* Comillas → #quot; (Mermaid las entiende como entidad) y saltos de línea → espacio. */
+export function escaparMermaid(s) { return String(s ?? '').replace(/"/g, '#quot;').replace(/\r?\n|\r/g, ' '); }
+
+/* «C1 Capability Taxonomy» → «Capability Taxonomy». */
+const nombreNafSinCodigo = (def, codigo) => String(def.nombreNaf).replace(new RegExp('^' + codigo + '\\s+'), '');
+
+export function vistaMarkdown(M, vistaId, { requisitosDe = () => [] } = {}) {
+  const v = M.vistas.get(vistaId);
+  if (!v) return '';
+  const def = VISTAS[v.codigoNaf] || { nombre: v.nombre || v.codigoNaf, nombreNaf: v.codigoNaf, tipos: [] };
+  const els = elementosDeVista(M, vistaId).slice().sort((a, b) => orden.compare(a.codigo || '', b.codigo || '') || orden.compare(a.id, b.id));
+  const rels = relacionesDeVista(M, vistaId);
+  const idx = new Map(els.map((e, i) => [e.id, i]));
+  const L = [];
+  L.push(`## [Vista ${v.codigoNaf}] ${nombreNafSinCodigo(def, v.codigoNaf)} (${def.nombre})`, '');
+  L.push(`**Propósito:** ${texto(v.proposito) || '—'}`, '');
+  L.push('### Tabla de elementos', '');
+  L.push('| ID | Nombre | Tipo NAF | Capa C3 | Descripción |', '|---|---|---|---|---|');
+  for (const e of els) L.push(`| ${celda(cod(e))} | ${celda(e.nombre)} | ${celda(TIPOS[e.tipo]?.nombreNaf || e.tipo)} | ${celda(e.capaC3)} | ${celda(e.descripcion)} |`);
+  L.push('', '### Diagrama', '', '```mermaid', 'flowchart TB');
+  els.forEach((e, i) => L.push(`  n${i}["${escaparMermaid(cod(e) + ' ' + (e.nombre || ''))}"]`));
+  for (const r of rels) L.push(`  n${idx.get(r.de)} -->|${escaparMermaid(RELACIONES[r.tipo]?.nombre || r.tipo)}| n${idx.get(r.a)}`);
+  L.push('```', '');
+  const sp = els.filter(e => ['S', 'P'].includes(TIPOS[e.tipo]?.fila));
+  if (sp.length) {
+    L.push('### Trazabilidad', '', '| Elemento (S/P) | Capa C3 | Actividad soportada (L4) | Capacidad (C1) | Requisitos |', '|---|---|---|---|---|');
+    for (const e of sp) {
+      const arriba = cadena(M, e.id).arriba.filter(x => x.estado !== 'Retirado');
+      const lista = tipo => arriba.filter(x => x.tipo === tipo).map(cod).join(', ');
+      const reqs = (requisitosDe(e.id) || []).map(r => String(r).replace(/^req:/, '')).join(', ');
+      L.push(`| ${celda(cod(e) + ' ' + (e.nombre || ''))} | ${celda(e.capaC3)} | ${celda(lista('actividad'))} | ${celda(lista('capacidad'))} | ${celda(reqs)} |`);
+    }
+    L.push('');
+  }
+  L.push('### Supuestos y huecos', '', texto(v.supuestos) || 'Ninguno.', '');
+  const ids = new Set(els.map(e => e.id));
+  const avisos = validar(M, { requisitosDe }).filter(a => ids.has(a.elemento));
+  if (avisos.length) { for (const a of avisos) L.push(`- ${texto(a.texto)}`); L.push(''); }
+  return L.join('\n').replace(/\n+$/, '\n');
+}
+
+const FILAS = 'CSLPA';
+export function proyectoMarkdown(M, opts = {}) {
+  const vs = [...M.vistas.values()].filter(v => v.estado === 'Aprobado').sort((a, b) => {
+    const fa = FILAS.indexOf((a.codigoNaf || '?')[0]), fb = FILAS.indexOf((b.codigoNaf || '?')[0]);
+    return (fa < 0 ? 9 : fa) - (fb < 0 ? 9 : fb) || orden.compare(a.codigoNaf || '', b.codigoNaf || '') || orden.compare(a.id, b.id);
+  });
+  return [`# Arquitectura — ${texto(opts.proyecto) || 'proyecto'}\n`, ...vs.map(v => vistaMarkdown(M, v.id, opts))].join('\n');
+}
+
+/* ---- SVG y PNG (necesitan DOM) ---- */
+const ESTILO = `.caja .fondo{fill:#f1f4f8;stroke-width:1.5}
+text{fill:#1d2733;font-family:system-ui,Segoe UI,Arial,sans-serif;font-size:12px}
+text.letra{fill:#fff;font-weight:700;font-size:11px}
+text.codigo{font-family:ui-monospace,Consolas,monospace;font-size:11px;fill:#5b6876}
+text.nombre{font-size:12.5px}
+text.vacio{fill:#5b6876;font-size:14px}
+text.leyenda-txt{fill:#5b6876;font-size:11.5px}
+.arista{fill:none;stroke:#5b6876;stroke-width:1.5}
+.arista.depende,.arista.intercambia,.arista.conecta{stroke:#2f7fd8}
+.arista.contribuye{stroke-dasharray:6 3}
+.punta{fill:#5b6876}`;
+
+/* Serializa un SVG de vista con fondo blanco, estilos incrustados y tamaño explícito. */
+export function svgAutonomo(svg) {
+  const c = svg.cloneNode(true);
+  const [, , w, h] = c.getAttribute('viewBox').split(/\s+/).map(Number);
+  c.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  c.setAttribute('width', w); c.setAttribute('height', h);
+  c.removeAttribute('class');
+  c.querySelectorAll('[tabindex]').forEach(n => n.removeAttribute('tabindex'));
+  const NS = 'http://www.w3.org/2000/svg';
+  const st = document.createElementNS(NS, 'style'); st.textContent = ESTILO;
+  const fondo = document.createElementNS(NS, 'rect');
+  for (const [k, v] of Object.entries({ width: w, height: h, fill: '#ffffff' })) fondo.setAttribute(k, v);
+  c.insertBefore(fondo, c.firstChild); c.insertBefore(st, c.firstChild);
+  return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(c);
+}
+export const svgABlob = svg => new Blob([svgAutonomo(svg)], { type: 'image/svg+xml;charset=utf-8' });
+
+/* SVG → PNG a `escala`× mediante Image (URL blob:) y canvas. */
+export function svgAPng(svg, escala = 2) {
+  const c = svgABlob(svg), url = URL.createObjectURL(c);
+  const [, , w, h] = svg.getAttribute('viewBox').split(/\s+/).map(Number);
+  return new Promise((ok, no) => {
+    const img = new Image();
+    img.onload = () => {
+      const cv = document.createElement('canvas'); cv.width = Math.round(w * escala); cv.height = Math.round(h * escala);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(url);
+      cv.toBlob(b => b ? ok(b) : no(new Error('No se pudo generar el PNG.')), 'image/png');
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); no(new Error('No se pudo generar el PNG.')); };
+    img.src = url;
+  });
+}
