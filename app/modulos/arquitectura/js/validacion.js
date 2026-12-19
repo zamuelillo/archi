@@ -1,0 +1,51 @@
+// Reglas de validación del modelo de arquitectura. Lógica pura, sin DOM.
+import { relacionPermitida } from './modelo.js';
+
+const porCodigo = (a, b) => String(a.codigo).localeCompare(String(b.codigo), 'es', { numeric: true });
+const etiqueta = e => `${e.codigo} «${e.nombre}»`;
+
+export function validar(M, { requisitosDe = () => [], exigirRequisitoEnServicios = false } = {}) {
+  const activos = [...M.elementos.values()].filter(e => e.estado !== 'Retirado').sort(porCodigo);
+  const rels = [...M.relaciones.values()].filter(r => M.elementos.has(r.de) && M.elementos.has(r.a));
+  const sale = (id, tipo) => rels.some(r => r.tipo === tipo && r.de === id && M.elementos.get(r.a).estado !== 'Retirado');
+  const out = [];
+  const reglaEl = (regla, tipos, nivel, cond, msg) => {
+    for (const e of activos) if (tipos.includes(e.tipo) && cond(e)) out.push({ regla, elemento: e.id, texto: msg(e), nivel });
+  };
+
+  reglaEl('servicio-sin-actividad', ['servicio'], 'aviso', e => !sale(e.id, 'soporta'),
+    e => `El servicio ${etiqueta(e)} no soporta ninguna actividad.`);
+  reglaEl('recurso-sin-servicio', ['recurso', 'software', 'plataforma', 'rol'], 'aviso',
+    e => !sale(e.id, 'implementa') && !sale(e.id, 'realiza'),
+    e => `${etiqueta(e)} no implementa ningún servicio ni realiza ninguna actividad.`);
+  reglaEl('actividad-sin-capacidad', ['actividad'], 'aviso', e => !sale(e.id, 'contribuye'),
+    e => `La actividad ${etiqueta(e)} no contribuye a ninguna capacidad.`);
+  reglaEl('sin-capa-c3', ['servicio', 'software', 'recurso', 'plataforma'], 'aviso', e => !e.capaC3,
+    e => `${etiqueta(e)} no tiene capa de la Taxonomía C3.`);
+
+  for (const r of rels.sort((a, b) => String(a.id).localeCompare(String(b.id), 'es', { numeric: true }))) {
+    const d = M.elementos.get(r.de), a = M.elementos.get(r.a);
+    if (d.estado === 'Retirado' || a.estado === 'Retirado') continue;
+    if (!relacionPermitida(r.tipo, d.tipo, a.tipo)) {
+      out.push({ regla: 'relacion-no-permitida', elemento: r.id, nivel: 'error',
+        texto: `La relación ${r.id} («${r.tipo}») no está permitida entre ${etiqueta(d)} y ${etiqueta(a)}.` });
+    }
+  }
+
+  const porCod = new Map();
+  for (const e of activos) porCod.set(e.codigo, [...(porCod.get(e.codigo) || []), e]);
+  for (const e of activos) {
+    if ((porCod.get(e.codigo) || []).length > 1) {
+      out.push({ regla: 'codigo-duplicado', elemento: e.id, nivel: 'aviso',
+        texto: `El código ${e.codigo} está repetido: ${etiqueta(e)}.` });
+    }
+  }
+
+  reglaEl('capacidad-sin-requisito', ['capacidad'], 'aviso', e => !(requisitosDe(e.id) || []).length,
+    e => `La capacidad ${etiqueta(e)} no está trazada a ningún requisito.`);
+  if (exigirRequisitoEnServicios) {
+    reglaEl('servicio-sin-requisito', ['servicio'], 'aviso', e => !(requisitosDe(e.id) || []).length,
+      e => `El servicio ${etiqueta(e)} no está trazado a ningún requisito.`);
+  }
+  return out;
+}
