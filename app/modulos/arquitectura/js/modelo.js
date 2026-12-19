@@ -142,3 +142,27 @@ export function fusionarPosiciones(actuales = {}, mias = {}) {
   }
   return out;
 }
+
+/** Relaciones que se pueden crear al unir dos cajas en una vista: válidas entre sus tipos y dibujadas por la vista,
+    primero en el sentido dibujado (de → a) y luego en el contrario, sin las que ya existen iguales. */
+export function relacionesPosibles(M, codigoNaf, deId, aId) {
+  const def = VISTAS[codigoNaf], de = M.elementos.get(deId), a = M.elementos.get(aId);
+  if (!def || !de || !a || deId === aId) return [];
+  const existe = (tipo, x, y) => [...M.relaciones.values()].some(r => r.tipo === tipo && r.de === x && r.a === y);
+  const out = [];
+  for (const [x, y] of [[de, a], [a, de]])
+    for (const tipo of def.relaciones)
+      if (relacionPermitida(tipo, x.tipo, y.tipo) && !existe(tipo, x.id, y.id)) out.push({ tipo, nombre: RELACIONES[tipo].nombre, de: x.id, a: y.id });
+  return out;
+}
+
+/** Texto para el aviso de borrado: en qué vistas está y cuántas relaciones de cada tipo tiene. */
+export function resumenUsos(M, elId) {
+  const u = usosDe(M, elId);
+  if (!u.vistas.length && !u.relaciones.length) return 'No está en ninguna vista ni relación.';
+  const vistas = u.vistas.map(v => `${v.codigoNaf ? v.codigoNaf + ' · ' : ''}${v.nombre || VISTAS[v.codigoNaf]?.nombre || v.id}`);
+  const porTipo = new Map();
+  for (const r of u.relaciones) { const n = RELACIONES[r.tipo]?.nombre || r.tipo; porTipo.set(n, (porTipo.get(n) || 0) + 1); }
+  const pl = (n, s, p) => `${n} ${n === 1 ? s : p}`;
+  return `Está en ${pl(vistas.length, 'vista', 'vistas')}${vistas.length ? ` (${vistas.join(', ')})` : ''} y en ${pl(u.relaciones.length, 'relación', 'relaciones')}${porTipo.size ? ` (${[...porTipo].map(([n, c]) => `${n}: ${c}`).join(', ')})` : ''}.`;
+}

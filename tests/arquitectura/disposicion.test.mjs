@@ -157,3 +157,8 @@ test('colocarVista sin rutas (para alinear, distribuir y guardar) no traza arist
   assert.deepEqual(r.aristas, []);
   assert.equal(r.nodos.size, 2);
 });
+
+test('capas: un nodo con solo un bucle propio va a la fila de los aislados', () => {
+  const r = disponer({ nodos: n('A', 'B', 'C'), aristas: [e('1', 'A', 'B', false), e('2', 'C', 'C', false)], modo: 'capas' });
+  assert.ok(r.nodos.get('C').y > r.nodos.get('B').y, `C en y ${r.nodos.get('C').y}, B en y ${r.nodos.get('B').y}`);
+});

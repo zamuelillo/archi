@@ -62,13 +62,13 @@ function disponerArbol(ids, validas, m) {
 
 function disponerCapas(ids, validas, m) {
   const conAristas = new Set();
-  for (const ar of validas) { conAristas.add(ar.de); conAristas.add(ar.a); }
+  for (const ar of validas) if (ar.de !== ar.a) { conAristas.add(ar.de); conAristas.add(ar.a); }   // un bucle propio no saca de los aislados
   const aislados = ids.filter((id) => !conAristas.has(id));
   const activos = ids.filter((id) => conAristas.has(id)).sort(porId);
 
   // Sucesores ordenados por id; se ignoran bucles propios.
   const suc = new Map(activos.map((id) => [id, new Set()]));
-  for (const ar of validas) if (ar.de !== ar.a) suc.get(ar.de).add(ar.a);
+  for (const ar of validas) if (ar.de !== ar.a) suc.get(ar.de)?.add(ar.a);
 
   // DFS en orden de id: las aristas de retroceso se invierten.
   const estado = new Map(); // 1 = en pila, 2 = terminado

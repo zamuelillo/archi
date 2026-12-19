@@ -138,3 +138,30 @@ test('mover cajas no reabre una vista aprobada', async () => {
   const r = reabrirSiCambia(ap, { ...ap, posiciones: { A: { x: 5, y: 5, ts: 't' } } });
   assert.equal(r.estado, 'Aprobado'); assert.deepEqual(r.vistoBueno, { por: 'r' });
 });
+
+import { relacionesPosibles, resumenUsos } from '../../app/modulos/arquitectura/js/modelo.js';
+
+test('relacionesPosibles: sentido dibujado y contrario, solo las de la vista, sin repetidas', () => {
+  const M = modelo([el('ACT-1', 'actividad'), el('CAP-1', 'capacidad'), el('CAP-2', 'capacidad')], []);
+  const l4 = relacionesPosibles(M, 'L4', 'ACT-1', 'CAP-1');
+  assert.deepEqual(l4.map(o => [o.tipo, o.de, o.a]), [['contribuye', 'ACT-1', 'CAP-1']]);
+  assert.deepEqual(relacionesPosibles(M, 'L4', 'CAP-1', 'ACT-1').map(o => [o.tipo, o.de, o.a]), [['contribuye', 'ACT-1', 'CAP-1']]);
+  assert.equal(l4[0].nombre, 'contribuye a');
+  M.relaciones.set('REL-1', rel('REL-1', 'contribuye', 'ACT-1', 'CAP-1'));
+  assert.deepEqual(relacionesPosibles(M, 'L4', 'ACT-1', 'CAP-1'), []);
+  assert.deepEqual(relacionesPosibles(M, 'C1', 'CAP-1', 'CAP-1'), []);
+  assert.deepEqual(relacionesPosibles(M, 'C1', 'CAP-1', 'CAP-2').map(o => [o.tipo, o.de, o.a]), [['descompone', 'CAP-1', 'CAP-2'], ['descompone', 'CAP-2', 'CAP-1']]);
+  assert.deepEqual(relacionesPosibles(M, 'C3', 'CAP-1', 'CAP-2').map(o => o.tipo), ['depende', 'depende']);
+  assert.deepEqual(relacionesPosibles(M, 'C1', 'CAP-1', 'NO-1'), []);
+  assert.deepEqual(relacionesPosibles(M, 'ZZ', 'CAP-1', 'CAP-2'), []);
+});
+
+test('resumenUsos: nombra las vistas y cuenta las relaciones por tipo', () => {
+  const M = modelo([el('CAP-1', 'capacidad'), el('CAP-2', 'capacidad'), el('CAP-3', 'capacidad'), el('ACT-1', 'actividad')],
+    [rel('R1', 'descompone', 'CAP-1', 'CAP-2'), rel('R2', 'descompone', 'CAP-1', 'CAP-3'), rel('R3', 'contribuye', 'ACT-1', 'CAP-1')],
+    [{ ...vista('VIS-1', 'C1', ['CAP-1']), nombre: 'Taxonomía UAV' }, { ...vista('VIS-2', 'L4', ['CAP-1']), nombre: '' }]);
+  const t = resumenUsos(M, 'CAP-1');
+  assert.match(t, /C1 · Taxonomía UAV/); assert.match(t, /L4 · Actividades Lógicas/);
+  assert.match(t, /descompone: 2/); assert.match(t, /contribuye a: 1/);
+  assert.equal(resumenUsos(M, 'ACT-9'), 'No está en ninguna vista ni relación.');
+});
