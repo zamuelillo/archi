@@ -6,6 +6,7 @@
 import { acotar } from './disposicion.js';
 import { abrirColeccion, estable, nombreFichero } from '../../../motor/almacen/coleccion.js';
 import { carpetaDatos } from '../../../motor/modulos.js';
+import { ErrorCambiado } from '../../../motor/deshacer.js';
 import { siguienteId, relacionPermitida, usosDe, reabrirSiCambia, fusionarVista, fusionarPosiciones } from './modelo.js';
 
 const COLECCIONES = { elementos: 'elementos', relaciones: 'relaciones', vistas: 'vistas' };
@@ -104,6 +105,27 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
     const renovar = async () => { if (await io.renovar(dirBloqueo, 'alta.lock', bq.token).catch(() => false) === false) throw new Error(MSG_OCUPADO); };
     try {
       return await intentarAlta(nombre, tipoOPrefijo, construir, probados, renovar);
+    } finally { await io.liberar(dirBloqueo, 'alta.lock', bq.token).catch(() => {}); }
+  }
+
+  /* Alta con un id fijo (rehacer): bajo el mismo bloqueo; si el id ya está ocupado, ErrorCambiado. */
+  async function restaurar(nombre, obj) {
+    if (!['elementos', 'relaciones'].includes(nombre) || !obj?.id) throw new Error('Nada que restaurar');
+    if (nombre === 'relaciones') {
+      const ed = M.elementos.get(obj.de), ea = M.elementos.get(obj.a);
+      if (!ed || !ea || !relacionPermitida(obj.tipo, ed.tipo, ea.tipo)) throw new ErrorCambiado('falta un extremo de la relación');
+    }
+    const dirBloqueo = col.base + '/altas', bq = await io.bloquear(dirBloqueo, 'alta.lock', quien() || 'arquitectura', cliente, bloqueo.ttl, bloqueo.intentos, bloqueo.espera);
+    if (!bq.obtenido) throw new Error(MSG_OCUPADO);
+    try {
+      const p = ruta(nombre, obj.id);
+      if (M[nombre].has(obj.id) || (await col.doc(p).get()).exists || await io.leer(col.base + '/' + nombre + '/' + nombreFichero(obj.id))) throw new ErrorCambiado('ese identificador ya está ocupado');
+      creando.add(p);
+      const antes = nConflictos;
+      try { await col.doc(p).set(copia(obj)); } finally { creando.delete(p); }
+      if (desde(antes, p).length) throw new ErrorCambiado('ese identificador ya está ocupado');
+      M[nombre].set(obj.id, copia(obj)); cambio();
+      return copia(obj);
     } finally { await io.liberar(dirBloqueo, 'alta.lock', bq.token).catch(() => {}); }
   }
 
@@ -236,6 +258,8 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
       if (!ID_CONFLICTO.test(id)) { console.warn('Registro de conflicto con un nombre no válido; no se borra:', id); return false; }
       try { await io.borrar(col.base + '/conflictos/' + id + '.json'); return true; } catch { return false; }
     },
+
+    restaurar,
 
     pollNow: () => col.pollNow(),
     estado: col.estado,

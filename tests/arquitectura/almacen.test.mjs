@@ -108,3 +108,22 @@ test('borrar elemento con vista cambiada por otro: se detiene y no deja huérfan
   assert.equal((await ficheros(kv, 'relaciones')).length, 0);
   a.parar(); b.parar();
 });
+
+test('restaurar repone con su id una relación y un elemento borrados', async () => {
+  const kv = new KvMemoria(), a = await abrir(kv, 'A');
+  const c1 = await a.crearElemento({ tipo: 'capacidad', nombre: 'Uno' }), c2 = await a.crearElemento({ tipo: 'capacidad', nombre: 'Dos' });
+  const r = await a.crearRelacion({ tipo: 'descompone', de: c1.id, a: c2.id });
+  await a.borrarRelacion(r.id);
+  assert.equal(a.modelo().relaciones.has(r.id), false);
+  await a.restaurar('relaciones', r);
+  assert.deepEqual(a.modelo().relaciones.get(r.id), r);
+  await assert.rejects(a.restaurar('relaciones', r), e => e.name === 'ErrorCambiado');
+  await a.borrarRelacion(r.id);
+  await a.borrarElemento(c2.id);
+  await assert.rejects(a.restaurar('relaciones', r), e => e.name === 'ErrorCambiado' && /extremo/.test(e.message));
+  await a.restaurar('elementos', c2);
+  assert.deepEqual(a.modelo().elementos.get(c2.id), c2);
+  const b = await abrir(kv, 'B');
+  assert.deepEqual(b.modelo().elementos.get(c2.id), c2);
+  a.parar(); b.parar();
+});
