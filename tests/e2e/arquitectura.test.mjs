@@ -310,3 +310,34 @@ test('trazas a requisitos: añadir, marca, enlace inverso, cambio del requisito 
     assert.equal(await page.locator(`svg g.sel[data-id="${cap}"]`).count(), 1);
   } finally { await page.cerrar(); }
 });
+
+test('matriz de trazabilidad: tabla con servicio y recurso y exportación a Excel (.xlsx)', async () => {
+  const page = await abrir();
+  try {
+    await page.evaluate(async () => {
+      const A = window.__arq.almacen;
+      const cap = await A.crearElemento({ tipo: 'capacidad', codigo: 'C1', nombre: 'Mando' });
+      const act = await A.crearElemento({ tipo: 'actividad', codigo: 'A1', nombre: 'Planear' });
+      const srv = await A.crearElemento({ tipo: 'servicio', codigo: 'S1', nombre: 'Mensajería', capaC3: 'Core Enterprise Services' });
+      const rec = await A.crearElemento({ tipo: 'recurso', codigo: 'R1', nombre: 'Servidor' });
+      await A.crearRelacion({ tipo: 'contribuye', de: act.id, a: cap.id });
+      await A.crearRelacion({ tipo: 'soporta', de: srv.id, a: act.id });
+      await A.crearRelacion({ tipo: 'implementa', de: rec.id, a: srv.id });
+      window.__arq.redibujar();
+    });
+    await page.locator('#btn-matriz').click();
+    await page.waitForSelector('#tabla-matriz tbody tr[data-id]');
+    assert.deepEqual(await page.locator('#tabla-matriz th').allTextContents(), ['Elemento', 'Tipo', 'Capa C3', 'Actividad (L4)', 'Capacidad (C1)', 'Requisitos']);
+    const filas = await page.locator('#tabla-matriz tbody tr').evaluateAll(trs => trs.map(t => [...t.cells].map(c => c.textContent)));
+    assert.deepEqual(filas, [
+      ['R1 · Servidor', 'Recurso', '—', 'A1 · Planear', 'C1 · Mando', '—'],
+      ['S1 · Mensajería', 'Servicio', 'Core Enterprise Services', 'A1 · Planear', 'C1 · Mando', '—']]);
+    assert.ok(await page.locator('#tabla-matriz td.vacia').count() >= 3);
+    const [d] = await Promise.all([page.waitForEvent('download'), page.locator('#btn-excel').click()]);
+    assert.match(d.suggestedFilename(), /^matriz-trazabilidad-.+\.xlsx$/);
+    const fs = await import('node:fs'), ruta = await d.path();
+    assert.equal(fs.readFileSync(ruta).subarray(0, 2).toString(), 'PK');
+    await page.locator('#lista-vistas .vista-item[data-vista]').first().click().catch(() => {});
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});

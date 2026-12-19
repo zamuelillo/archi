@@ -42,3 +42,11 @@
 @media (max-width:1000px){#disposicion{grid-template-columns:1fr}#lista-vistas,#panel{max-height:none}}
 
 .vista-svg g.atenuada{opacity:.3}
+
+#btn-matriz{justify-content:flex-start}
+.matriz{display:grid;gap:8px}
+.matriz-tabla{overflow:auto;max-height:calc(100vh - 300px);border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+#tabla-matriz{border-collapse:collapse;width:100%;font-size:13px}
+#tabla-matriz th,#tabla-matriz td{border-bottom:1px solid var(--line);padding:5px 9px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+#tabla-matriz th{position:sticky;top:0;background:var(--surface2);font-size:12px}
+#tabla-matriz td.vacia{background:#fff3cd;color:#8a6100;text-align:center}

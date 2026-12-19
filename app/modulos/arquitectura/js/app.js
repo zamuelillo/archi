@@ -18,11 +18,12 @@ import { montarTrazas, datosTrazas, olvidarCache } from '../../../motor/interfaz
 import { refPedida } from '../../../motor/modulos.js';
 import { TIPOS } from './catalogo.js';
 import { requisitosPorElemento } from './trazas.js';
+import { filasMatriz, celdasDeFila, COLUMNAS } from './matriz.js';
 
 const ID = 'arquitectura', NOMBRE = "Arquitectura";
 const $ = s => document.querySelector(s);
 const toast = (m, err) => { const t = $('#toast'); t.textContent = m; t.className = err ? 'err' : ''; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, err ? 6000 : 3500); };
-const X = { io: null, ident: null, P: '', R: null, almacen: null, mensajes: [], vista: null, colorPor: 'tipo', lienzo: null, marcas: undefined, seleccion: null, ficha: false, impacto: null, conflictos: [], reqs: new Map(), resaltar: false };
+const X = { io: null, ident: null, P: '', R: null, almacen: null, mensajes: [], vista: null, colorPor: 'tipo', lienzo: null, marcas: undefined, seleccion: null, ficha: false, impacto: null, conflictos: [], reqs: new Map(), resaltar: false, matriz: false };
 const INICIO = '../../inicio.html?elegir';
 const IR_A = [{ titulo: 'Pantalla inicial', sub: 'Proyecto, usuario y módulos', href: INICIO }, { titulo: 'Usuarios y roles', sub: 'Registro de usuarios del proyecto', href: '../../usuarios.html?volver=modulos/' + ID + '/index.html' }];
 const FILAS = [['C', 'Capacidades (C)'], ['L', 'Lógica (L)'], ['S', 'Servicios (S)'], ['P', 'Recursos (P)']];
@@ -100,12 +101,13 @@ function pintar() {
       <div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div>
     </div>
     <div id="disposicion">
-      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<div id="vistas-grupos"></div></nav>
+      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><div id="vistas-grupos"></div></nav>
       <div id="lienzo" aria-label="Lienzo de la vista"></div>
       <aside id="panel" aria-label="Elemento seleccionado"></aside>
     </div>
     <details id="avisos"><summary>Avisos (0)</summary><div class="cuerpo-avisos"></div></details>`;
   if ($('#btn-nueva-vista')) $('#btn-nueva-vista').onclick = nuevaVista;
+  $('#btn-matriz').onclick = () => { X.matriz = true; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(); };
   $('#chk-resaltar').checked = X.resaltar; $('#chk-resaltar').onchange = e => { X.resaltar = e.target.checked; marcarResaltado(); };
   $('#sel-color').value = X.colorPor;
   $('#sel-color').onchange = e => { X.colorPor = e.target.value; redibujar(); };
@@ -114,8 +116,9 @@ function pintar() {
 
 function pintarLista() {
   const vs = vistasOrdenadas(), g = $('#vistas-grupos'); if (!g) return;
-  g.innerHTML = FILAS.map(([f, t]) => { const l = vs.filter(v => (v.codigoNaf || '?')[0] === f); return l.length ? `<h4>${esc(t)}</h4>${l.map(v => `<button type="button" class="btn sm vista-item${v.id === X.vista ? ' on' : ''}" data-vista="${esc(v.id)}" title="${esc(VISTAS[v.codigoNaf] ? VISTAS[v.codigoNaf].nombreNaf : '')}">${esc(nombreVista(v))}</button>`).join('')}` : ''; }).join('') || '<p class="muted small">Todavía no hay vistas.</p>';
-  g.querySelectorAll('[data-vista]').forEach(b => b.onclick = () => { X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(b.dataset.vista); });
+  $('#btn-matriz')?.classList.toggle('on', X.matriz);
+  g.innerHTML = FILAS.map(([f, t]) => { const l = vs.filter(v => (v.codigoNaf || '?')[0] === f); return l.length ? `<h4>${esc(t)}</h4>${l.map(v => `<button type="button" class="btn sm vista-item${v.id === X.vista && !X.matriz ? ' on' : ''}" data-vista="${esc(v.id)}" title="${esc(VISTAS[v.codigoNaf] ? VISTAS[v.codigoNaf].nombreNaf : '')}">${esc(nombreVista(v))}</button>`).join('')}` : ''; }).join('') || '<p class="muted small">Todavía no hay vistas.</p>';
+  g.querySelectorAll('[data-vista]').forEach(b => b.onclick = () => { X.matriz = false; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(b.dataset.vista); });
 }
 
 /* Cabecera de la vista: estado, flujo de aprobación y altas de elementos. */
@@ -209,14 +212,40 @@ function pintarAvisosActual() {
     } } });
 }
 
+/* Matriz de trazabilidad: sustituye al lienzo; las celdas vacías van en ámbar y con «—». */
+function pintarMatriz() {
+  const cont = $('#lienzo'), filas = filasMatriz(modelo(), X.reqs);
+  $('#cab-vista').innerHTML = '<strong>Matriz de trazabilidad</strong>'; $('#acc-vista').innerHTML = '';
+  cont.innerHTML = `<div class="matriz"><div class="row"><button type="button" class="btn sm" id="btn-excel">Exportar a Excel</button><span class="muted small">${filas.length} filas · servicios y recursos con su actividad, capacidad y requisitos.</span></div>
+    <div class="matriz-tabla"><table id="tabla-matriz"><thead><tr>${COLUMNAS.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${filas.map(f => `<tr data-id="${esc(f.elemento.id)}">${celdasDeFila(f).map(c => c ? `<td>${esc(c)}</td>` : '<td class="vacia" title="Sin dato">—</td>').join('')}</tr>`).join('') || `<tr><td colspan="${COLUMNAS.length}" class="muted">No hay servicios ni recursos.</td></tr>`}</tbody></table></div></div>`;
+  $('#btn-excel').onclick = exportarExcel;
+}
+function cargarXlsx() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  return new Promise((ok, no) => { const s = document.createElement('script'); s.src = '../../vendor/xlsx.full.min.js';
+    s.onload = () => window.XLSX ? ok(window.XLSX) : no(new Error('No se pudo cargar el generador de Excel.')); s.onerror = () => { s.remove(); no(new Error('No se pudo cargar el generador de Excel.')); }; document.head.appendChild(s); });
+}
+async function exportarExcel() {
+  try {
+    const XL = await cargarXlsx(), ficha = await PR.leerFicha(X.io, X.P).catch(() => null);
+    const filas = filasMatriz(modelo(), X.reqs), wb = XL.utils.book_new();
+    XL.utils.book_append_sheet(wb, XL.utils.aoa_to_sheet([COLUMNAS, ...filas.map(celdasDeFila)]), 'Matriz');
+    const base = String(ficha?.codigo || X.P.split(/[\\/]/).filter(Boolean).pop() || 'proyecto').replace(/[^A-Za-z0-9._-]+/g, '_');
+    const blob = new Blob([XL.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `matriz-trazabilidad-${base}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  } catch (e) { falla(e); }
+}
+
 /* Dibuja la vista pedida (o la actual, o la primera). Si es la misma, conserva el zoom y la selección. */
 function redibujar(vistaId) {
   if (!X.almacen || !$('#lienzo')) return;
   X.marcas = marcasDe();
   const vs = vistasOrdenadas(), mismo = !vistaId || vistaId === X.vista;
-  if (vistaId) X.vista = vistaId;
+  if (vistaId) { X.vista = vistaId; X.matriz = false; }
   if (!modelo().vistas.has(X.vista)) X.vista = vs[0]?.id || null;
   pintarLista(); pintarCabecera();
+  if (X.matriz) { X.lienzo?.destruir(); X.lienzo = null; X.seleccion = null; pintarMatriz(); pintarPanelActual(); pintarAvisosActual(); return; }
   const cont = $('#lienzo'), estado = mismo && X.lienzo ? X.lienzo.estado() : undefined, previa = mismo ? X.seleccion : null, ficha = X.ficha, imp = X.impacto;
   X.lienzo?.destruir();
   if (!X.vista) { cont.innerHTML = '<p class="muted" style="padding:16px">Todavía no hay vistas en este proyecto.</p>'; X.lienzo = null; X.seleccion = null; pintarPanelActual(); pintarAvisosActual(); return; }
