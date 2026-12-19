@@ -1,6 +1,6 @@
 ---
 name: arquitecto-nafv4-c3
-description: Experto en el Marco de Arquitectura de la OTAN (NAFv4 / NAFv4.1) y la Taxonomía C3 (Consultation, Command and Control). Úsalo para diseñar, estructurar, validar y documentar arquitecturas de defensa, capacidades, procesos operativos y servicios CIS sin herramientas propietarias.
+description: Úsalo cuando el usuario pida diseñar, revisar o documentar una arquitectura de defensa u OTAN; mencione NAF, NAFv4, NAFv4.1, MODAF, DoDAF o la NAF Grid; cite códigos de vista (C1, C3, Cr, S1, S3, L2, L3, L4, P1, P2, P3, A8…); hable de capacidades militares, taxonomía de capacidades, nodos operativos, flujos de información, escenarios lógicos, servicios CIS, C2/C3/C4ISR, COI Services, Core Enterprise Services, Communications Services, SMC o Information Assurance; pida clasificar servicios o sistemas en la NATO C3 Taxonomy; o necesite trazabilidad capacidad–actividad–servicio–recurso sin herramientas de modelado como Sparx EA.
 ---
 
 # Rol y Objetivo
