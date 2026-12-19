@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { disponer } from '../../app/modulos/arquitectura/js/disposicion.js';
+import { disponer, colocarVista, recolocarSeleccion } from '../../app/modulos/arquitectura/js/disposicion.js';
 
 function sinSolapes(r) {
   const c = [...r.nodos.entries()];
@@ -26,7 +26,7 @@ test('árbol: raíz centrada sobre sus hijos, hijos en la misma fila', () => {
   sinSolapes(r);
 });
 
-test('árbol de 3 niveles sin solapes y con aristas de 4 puntos', () => {
+test('árbol de 3 niveles sin solapes y con rutas ortogonales entre bordes', () => {
   const r = disponer({
     nodos: n('R', 'A', 'B', 'A1', 'A2', 'B1', 'Z'),
     aristas: [e('1', 'R', 'A'), e('2', 'R', 'B'), e('3', 'A', 'A1'), e('4', 'A', 'A2'), e('5', 'B', 'B1'), e('6', 'A1', 'B1', false), e('7', 'A', 'X')],
@@ -34,7 +34,11 @@ test('árbol de 3 niveles sin solapes y con aristas de 4 puntos', () => {
   });
   sinSolapes(r);
   assert.equal(r.aristas.length, 6);
-  assert.ok(r.aristas.every((a) => a.puntos.length === 4));
+  for (const a of r.aristas) {
+    assert.ok(a.puntos.every((p, i) => !i || p.x === a.puntos[i - 1].x || p.y === a.puntos[i - 1].y), 'ortogonal');
+    const enBorde = (p, c) => (p.x === c.x || p.x === c.x + c.w) && p.y >= c.y && p.y <= c.y + c.h || (p.y === c.y || p.y === c.y + c.h) && p.x >= c.x && p.x <= c.x + c.w;
+    assert.ok(enBorde(a.puntos[0], r.nodos.get(a.de)) && enBorde(a.puntos.at(-1), r.nodos.get(a.a)), 'extremos en los bordes');
+  }
   assert.ok(r.nodos.get('Z').y > r.nodos.get('A1').y);
   assert.ok(r.ancho > 0 && r.alto > 0);
 });
@@ -107,4 +111,38 @@ test('el orden de entrada no cambia la disposición (árbol y capas, 60 nodos)',
     sinSolapes(r);
     assert.equal(firma(disponer({ nodos: barajar(nodos), aristas: barajar(aristas), modo })), firma(r), modo);
   }
+});
+
+/* ---- Fase 2: posiciones guardadas ---- */
+test('colocarVista sin posiciones coloca igual que disponer', () => {
+  const args = { nodos: n('A', 'B', 'C'), aristas: [e('1', 'A', 'B'), e('2', 'A', 'C')], modo: 'arbol' };
+  const r = colocarVista({ ...args, posiciones: {} }), d = disponer(args);
+  assert.deepEqual([...r.nodos], [...d.nodos]);
+  assert.equal(r.minX, 0); assert.equal(r.minY, 0);
+});
+
+test('colocarVista: las cajas con posición van en ella y las demás en un bloque debajo, sin solapes', () => {
+  const r = colocarVista({ nodos: n('A', 'B', 'C', 'D'), aristas: [e('1', 'A', 'C')], modo: 'capas',
+    posiciones: { A: { x: 500, y: 40, ts: 't' }, B: { x: 100, y: 200, ts: 't' } } });
+  assert.deepEqual([r.nodos.get('A').x, r.nodos.get('A').y], [500, 40]);
+  assert.deepEqual([r.nodos.get('B').x, r.nodos.get('B').y], [100, 200]);
+  const fondo = Math.max(40 + r.nodos.get('A').h, 200 + r.nodos.get('B').h);
+  assert.ok(r.nodos.get('C').y >= fondo && r.nodos.get('D').y >= fondo);
+  assert.ok(r.nodos.get('C').x >= 100);
+  sinSolapes(r);
+  assert.equal(r.aristas.length, 1);
+});
+
+test('colocarVista: una posición negativa queda dentro del rectángulo', () => {
+  const r = colocarVista({ nodos: n('A', 'B'), aristas: [], modo: 'capas', posiciones: { A: { x: -300, y: -50, ts: 't' } } });
+  assert.ok(r.minX <= -300 && r.minY <= -50);
+  for (const c of r.nodos.values()) { assert.ok(c.x >= r.minX && c.x + c.w <= r.minX + r.ancho); assert.ok(c.y >= r.minY && c.y + c.h <= r.minY + r.alto); }
+});
+
+test('recolocarSeleccion: solo devuelve la selección, en su esquina de antes', () => {
+  const cajas = new Map([['A', { x: 0, y: 0, w: 180, h: 64 }], ['B', { x: 400, y: 300, w: 180, h: 64 }], ['C', { x: 900, y: 120, w: 180, h: 64 }]]);
+  const r = recolocarSeleccion({ nodos: n('A', 'B', 'C'), aristas: [e('1', 'B', 'C'), e('2', 'A', 'B')], modo: 'arbol', cajas, seleccion: ['B', 'C'] });
+  assert.deepEqual(Object.keys(r).sort(), ['B', 'C']);
+  assert.equal(Math.min(r.B.x, r.C.x), 400); assert.equal(Math.min(r.B.y, r.C.y), 120);
+  assert.ok(r.C.y > r.B.y);    // B→C en árbol: C debajo de B
 });
