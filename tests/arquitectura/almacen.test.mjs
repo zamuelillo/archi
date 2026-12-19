@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { IoSimulado, KvMemoria } from '../../app/motor/almacen/io.js';
+import { abrirModelo } from '../../app/modulos/arquitectura/js/almacen.js';
+
+const P = 'Z:/proyecto';
+const abrir = (kv, cliente, extra = {}) => abrirModelo(new IoSimulado(kv), P, { quien: () => cliente, cliente, sondeoMs: 50, ...extra });
+const ficheros = (kv, col) => kv.keys('').then(ks => ks.filter(k => k.includes('/vertice/' + col + '/')));
+
+test('crear dos capacidades y releer con otro cliente', async () => {
+  const kv = new KvMemoria(), a = await abrir(kv, 'A');
+  const c1 = await a.crearElemento({ tipo: 'capacidad', codigo: 'C1', nombre: 'Uno' });
+  const c2 = await a.crearElemento({ tipo: 'capacidad', nombre: 'Dos' });
+  assert.deepEqual([c1.id, c2.id], ['CAP-0001', 'CAP-0002']);
+  assert.equal(c1.rev, 1);
+  const g = await a.guardarElemento({ ...c1, nombre: 'Uno bis' });
+  assert.equal(g.rev, 2);
+  const b = await abrir(kv, 'B');
+  assert.equal(b.modelo().elementos.size, 2);
+  assert.equal(b.modelo().elementos.get('CAP-0001').rev, 2);
+  a.parar(); b.parar();
+});
+
+test('dos clientes crean a la vez: ids distintos', async () => {
+  const kv = new KvMemoria(), a = await abrir(kv, 'A'), b = await abrir(kv, 'B');
+  const [x, y] = await Promise.all([a.crearElemento({ tipo: 'capacidad', nombre: 'X' }), b.crearElemento({ tipo: 'capacidad', nombre: 'Y' })]);
+  assert.notEqual(x.id, y.id);
+  assert.equal((await ficheros(kv, 'elementos')).length, 2);
+  assert.equal((await ficheros(kv, 'conflictos')).length, 0);
+  a.parar(); b.parar();
+});
+
+test('relación no permitida se rechaza', async () => {
+  const a = await abrir(new KvMemoria(), 'A');
+  const cap = await a.crearElemento({ tipo: 'capacidad', nombre: 'C' });
+  const srv = await a.crearElemento({ tipo: 'servicio', nombre: 'S' });
+  await assert.rejects(a.crearRelacion({ tipo: 'soporta', de: cap.id, a: srv.id }));
+  a.parar();
+});
+
+test('borrar elemento usado en relación y vista', async () => {
+  const kv = new KvMemoria(), a = await abrir(kv, 'A');
+  const cap = await a.crearElemento({ tipo: 'capacidad', nombre: 'C' });
+  const srv = await a.crearElemento({ tipo: 'capacidad', nombre: 'S' });
+  const rel = await a.crearRelacion({ tipo: 'descompone', de: srv.id, a: cap.id });
+  const v = await a.crearVista({ codigoNaf: 'C1', nombre: 'V' });
+  assert.equal(v.id, 'VIS-0001');
+  await a.guardarVista({ ...v, elementos: [cap.id, srv.id], vistoBueno: 'x' });
+  assert.equal(a.modelo().vistas.get(v.id).vistoBueno, 'x');
+  assert.deepEqual(await a.borrarElemento(cap.id), { relaciones: 1, vistas: 1 });
+  assert.deepEqual(a.modelo().vistas.get(v.id).elementos, [srv.id]);
+  assert.equal(a.modelo().relaciones.has(rel.id), false);
+  assert.equal(a.modelo().elementos.has(cap.id), false);
+  assert.equal((await ficheros(kv, 'relaciones')).length, 0);
+  a.parar();
+});
+
+test('conflicto: la segunda versión no pisa la primera', async () => {
+  const kv = new KvMemoria(), a = await abrir(kv, 'A');
+  const el = await a.crearElemento({ tipo: 'capacidad', nombre: 'Orig' });
+  let avisos = 0;
+  const b = await abrir(kv, 'B', { alConflicto: () => avisos++ });
+  await a.guardarElemento({ ...el, nombre: 'De A' });
+  await b.guardarElemento({ ...b.modelo().elementos.get(el.id), nombre: 'De B' });
+  assert.equal(avisos, 1);
+  const f = (await ficheros(kv, 'elementos'))[0];
+  assert.equal(JSON.parse((await kv.get(f)).texto).d.nombre, 'De A');
+  a.parar(); b.parar();
+});
+
+test('alCambio se dispara con cambios ajenos', async () => {
+  const kv = new KvMemoria(); let n = 0;
+  const a = await abrir(kv, 'A', { alCambio: () => n++ }), b = await abrir(kv, 'B');
+  await b.crearElemento({ tipo: 'capacidad', nombre: 'Z' });
+  await a.pollNow();
+  assert.equal(a.modelo().elementos.size, 1);
+  assert.ok(n >= 1);
+  a.parar(); b.parar();
+});
