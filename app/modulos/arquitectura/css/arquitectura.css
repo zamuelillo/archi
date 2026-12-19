@@ -3,6 +3,8 @@
 .barra-vista label.f{min-width:160px}
 #lienzo{position:relative;height:calc(100vh - 290px);min-height:360px;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:grab;touch-action:none}
 #lienzo.arrastrando{cursor:grabbing}
+#lienzo.editable .vista-svg .caja{cursor:move}
+.vista-svg .rect-sel{fill:rgba(37,99,235,.08);stroke:var(--accent,#2563eb);stroke-dasharray:4 3;stroke-width:1;pointer-events:none}
 #lienzo svg.vista-svg{display:block;width:100%;height:100%;user-select:none}
 .lienzo-botones{position:absolute;right:10px;top:10px;display:flex;gap:6px}
 .vista-svg .caja{cursor:pointer}

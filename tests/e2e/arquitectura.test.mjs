@@ -583,3 +583,87 @@ test('posiciones: ninguna arista atraviesa una caja ajena', async () => {
     }
   } finally { await page.cerrar(); }
 });
+
+/* ---- Fase 2: lienzo editable ---- */
+const centroCaja = async (page, id) => { const b = await page.locator(`#lienzo g.caja[data-id="${id}"] rect.fondo`).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+const arrastrarRaton = async (page, de, dx, dy, { shift = false } = {}) => {
+  if (shift) await page.keyboard.down('Shift');
+  await page.mouse.move(de.x, de.y); await page.mouse.down();
+  for (let i = 1; i <= 5; i++) await page.mouse.move(de.x + dx * i / 5, de.y + dy * i / 5);
+  await page.mouse.up();
+  if (shift) await page.keyboard.up('Shift');
+};
+const posicionGuardada = (page, vista, id) => page.evaluate(([v, id]) => window.__arq.almacen.modelo().vistas.get(v).posiciones?.[id] || null, [vista, id]);
+
+test('arrastrar una caja guarda su posición ajustada a la rejilla', async () => {
+  const page = await abrir();
+  try {
+    const { vista, ids } = await crearC1(page);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${ids[1]}"]`);
+    const antes = await page.evaluate(id => +document.querySelector(`#lienzo g.caja[data-id="${id}"]`).dataset.x, ids[1]);
+    await arrastrarRaton(page, await centroCaja(page, ids[1]), 100, 0);
+    await page.waitForFunction(([v, id]) => window.__arq.almacen.modelo().vistas.get(v).posiciones?.[id], [vista, ids[1]]);
+    const p = await posicionGuardada(page, vista, ids[1]);
+    assert.equal(p.x % 8, 0); assert.equal(p.y % 8, 0);
+    assert.ok(p.x > antes + 40, `x ${p.x} tras arrastrar desde ${antes}`);
+    assert.ok(p.ts);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('selección múltiple: Mayús+clic en dos cajas y arrastrar una mueve las dos', async () => {
+  const page = await abrir();
+  try {
+    const { vista, ids } = await crearC1(page);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${ids[2]}"]`);
+    const x0 = await page.evaluate(ids => ids.map(id => +document.querySelector(`#lienzo g.caja[data-id="${id}"]`).dataset.x), ids);
+    for (const id of [ids[1], ids[2]]) { const c = await centroCaja(page, id); await page.keyboard.down('Shift'); await page.mouse.click(c.x, c.y); await page.keyboard.up('Shift'); }
+    assert.equal(await page.locator('#lienzo g.caja.sel').count(), 2);
+    await arrastrarRaton(page, await centroCaja(page, ids[1]), 0, 120);
+    await page.waitForFunction(([v, a, b]) => { const p = window.__arq.almacen.modelo().vistas.get(v).posiciones || {}; return p[a] && p[b]; }, [vista, ids[1], ids[2]]);
+    const pa = await posicionGuardada(page, vista, ids[1]), pb = await posicionGuardada(page, vista, ids[2]);
+    assert.equal(pb.x - pa.x, x0[2] - x0[1]);
+    assert.equal(pa.y, pb.y);
+  } finally { await page.cerrar(); }
+});
+
+test('selección múltiple con Mayús+arrastre en el fondo', async () => {
+  const page = await abrir();
+  try {
+    const { ids } = await crearC1(page);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${ids[2]}"]`);
+    const a = await page.locator(`#lienzo g.caja[data-id="${ids[1]}"] rect.fondo`).boundingBox(), b = await page.locator(`#lienzo g.caja[data-id="${ids[2]}"] rect.fondo`).boundingBox();
+    const ini = { x: Math.min(a.x, b.x) - 10, y: Math.min(a.y, b.y) - 10 };
+    await arrastrarRaton(page, ini, Math.max(a.x + a.width, b.x + b.width) + 10 - ini.x, Math.max(a.y + a.height, b.y + b.height) + 10 - ini.y, { shift: true });
+    const sel = await page.evaluate(() => window.__arq.lienzo().seleccion());
+    assert.ok(sel.includes(ids[1]) && sel.includes(ids[2]), JSON.stringify(sel));
+    assert.ok(!sel.includes(ids[0]));
+  } finally { await page.cerrar(); }
+});
+
+test('flecha derecha con una caja seleccionada la mueve 8', async () => {
+  const page = await abrir();
+  try {
+    const { vista, ids } = await crearC1(page);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${ids[3]}"]`);
+    const x = await page.evaluate(id => +document.querySelector(`#lienzo g.caja[data-id="${id}"]`).dataset.x, ids[3]);
+    const c = await centroCaja(page, ids[3]); await page.mouse.click(c.x, c.y);
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(([v, id]) => window.__arq.almacen.modelo().vistas.get(v).posiciones?.[id], [vista, ids[3]]);
+    assert.equal((await posicionGuardada(page, vista, ids[3])).x, x + 8);
+  } finally { await page.cerrar(); }
+});
+
+test('arrastrar sin rol de edición no cambia posiciones', async () => {
+  const page = await abrir();
+  try {
+    const { vista, ids } = await crearC1(page);
+    await page.goto(page.url().split('?')[0] + '?usuario=' + encodeURIComponent('DEMO\\marta'));
+    await page.waitForFunction(() => window.__arq && window.__arq.almacen);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${ids[1]}"]`);
+    await arrastrarRaton(page, await centroCaja(page, ids[1]), 100, 0);
+    await page.keyboard.press('ArrowRight');
+    await new Promise(r => setTimeout(r, 300));
+    assert.deepEqual(await page.evaluate(v => window.__arq.almacen.modelo().vistas.get(v).posiciones, vista), {});
+  } finally { await page.cerrar(); }
+});

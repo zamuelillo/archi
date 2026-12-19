@@ -71,7 +71,7 @@ async function iniciar() {
     conRol: () => roles().length > 0, recargar: cargar, toast, claseBoton: 'btn sm' });
   cab.ponerBuzon(buzon.boton);
   X.almacen = await abrirModelo(X.io, X.P, { quien: () => X.ident.cuenta, cliente: X.ident.equipo || '', alCambio: () => programar(), alConflicto });
-  if (!PR.ESCRITORIO) window.__arq = { almacen: X.almacen, redibujar, recargarMarcas, conflicto: alConflicto };      // solo para las pruebas
+  if (!PR.ESCRITORIO) window.__arq = { almacen: X.almacen, redibujar, recargarMarcas, conflicto: alConflicto, lienzo: () => X.lienzo };      // solo para las pruebas
   X.vista = new URLSearchParams(location.search).get('vista');
   await recargarMarcas(false);
   const ir = refPedida(ID);
@@ -306,6 +306,15 @@ async function exportarProyecto() {
   } catch (e) { falla(e); }
 }
 
+/* Posiciones de cajas movidas en el lienzo: se guardan con su hora (la más reciente gana por caja). */
+const conTs = pos => { const ts = new Date().toISOString(); return Object.fromEntries(Object.entries(pos).map(([id, p]) => [id, p && { x: p.x, y: p.y, ts }])); };
+async function moverCajas(pos) {
+  if (!exige(puedeEditar()) || !X.vista) return;
+  try { await X.almacen.moverCajas(X.vista, conTs(pos)); }
+  catch (e) { toast(e.message, true); }
+  programar();
+}
+
 /* Dibuja la vista pedida (o la actual, o la primera). Si es la misma, conserva el zoom y la selección. */
 function redibujar(vistaId) {
   if (!X.almacen || !$('#lienzo')) return;
@@ -316,11 +325,17 @@ function redibujar(vistaId) {
   pintarLista(); pintarCabecera();
   if (X.matriz) { X.lienzo?.destruir(); X.lienzo = null; X.seleccion = null; pintarMatriz(); pintarPanelActual(); pintarAvisosActual(); return; }
   const cont = $('#lienzo'), estado = mismo && X.lienzo ? X.lienzo.estado() : undefined, previa = mismo ? X.seleccion : null, ficha = X.ficha, imp = X.impacto;
+  /* La selección múltiple se conserva al redibujar la misma vista; la principal (la última) es la del panel. */
+  const previas = mismo && X.lienzo ? X.lienzo.seleccion() : [];
   X.lienzo?.destruir();
   if (!X.vista) { cont.innerHTML = '<p class="muted" style="padding:16px">Todavía no hay vistas en este proyecto.</p>'; X.lienzo = null; X.seleccion = null; pintarPanelActual(); pintarAvisosActual(); return; }
-  X.lienzo = montarLienzo(cont, dibujarVista(modelo(), X.vista, { colorPor: X.colorPor, marcas: X.marcas }), { estado, alSeleccionar: id => { if (id || !X.ficha) seleccionado(id); } });
+  X.lienzo = montarLienzo(cont, dibujarVista(modelo(), X.vista, { colorPor: X.colorPor, marcas: X.marcas }), {
+    estado, alSeleccionar: id => { if (id || !X.ficha) seleccionado(id); },
+    editable: puedeEditar(), rejilla: () => true, alMover: moverCajas,
+  });
+  cont.classList.toggle('editable', puedeEditar());
   X.seleccion = null;
-  if (previa) { X.ficha = false; X.lienzo.seleccionar(previa); if (!X.seleccion && ficha && modelo().elementos.has(previa)) { X.ficha = true; X.seleccion = previa; } }
+  if (previa) { X.ficha = false; X.lienzo.seleccionar(previas.includes(previa) ? [...previas.filter(x => x !== previa), previa] : previa); if (!X.seleccion && ficha && modelo().elementos.has(previa)) { X.ficha = true; X.seleccion = previa; } }
   X.impacto = imp && X.seleccion && modelo().elementos.has(X.seleccion) ? impactoDe(modelo(), X.seleccion) : null;
   pintarPanelActual(); marcarImpacto(); marcarResaltado(); pintarAvisosActual();
 }
