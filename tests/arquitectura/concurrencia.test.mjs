@@ -151,3 +151,30 @@ test('borrarVista y borrarRelacion devuelven true al borrar', async () => {
   assert.equal(await a.borrarRelacion(r.id), true);
   assert.equal(await a.borrarVista(v.id), true);
 });
+
+test('el error de conflicto lo marca como tal y trae los ids de sus registros', async () => {
+  const kv = new KvMemoria(), avisos = [];
+  const a = await abrir(kv, 'A'), b = await abrir(kv, 'B', { alConflicto: r => avisos.push(r) });
+  const v = await a.crearVista({ codigoNaf: 'C1' });
+  await sondear(b); const form = { ...b.modelo().vistas.get(v.id) };
+  await a.guardarVista({ ...a.modelo().vistas.get(v.id), proposito: 'A' }); await sondear(b);
+  const e = await b.guardarVista({ ...form, proposito: 'B' }).catch(x => x);
+  assert.equal(e.conflicto, true);
+  assert.deepEqual(e.conflictos, avisos.map(r => r.id));
+  const e2 = await b.crearRelacion({ tipo: 'descompone', de: 'NO', a: 'NO' }).catch(x => x);
+  assert.ok(!e2.conflicto, 'otros errores no son conflictos');
+});
+
+test('olvidarConflicto no borra nada con un nombre que no sea de fichero simple', async () => {
+  const a = await abrir(new KvMemoria(), 'A');
+  for (const id of ['../x', 'a/b', 'a\\b', 'a:flujo', '.oculto', '']) assert.equal(await a.olvidarConflicto({ id }), false, id);
+});
+
+test('si el bloqueo de altas no se puede renovar, el alta se detiene', async () => {
+  const kv = new KvMemoria(), io = new IoSimulado(kv);
+  io.renovar = async () => false;                       // caducó y otro equipo lo tomó
+  const a = await abrirModelo(io, P, { quien: () => 'A', cliente: 'A', sondeoMs: 3600000 }); abiertos.push(a);
+  const b = await abrir(kv, 'B');
+  await b.crearElemento({ tipo: 'capacidad', nombre: 'de B' });   // A no lo ha leído: su primer id está ocupado
+  await assert.rejects(a.crearElemento({ tipo: 'capacidad', nombre: 'de A' }), /Otro usuario está dando de alta/);
+});

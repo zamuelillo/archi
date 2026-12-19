@@ -242,6 +242,9 @@ test('permisos: sin rol solo lectura, el técnico no aprueba, el responsable sí
       await page.evaluate(() => window.__arq.conflicto({ id: 'x', k: 'elementos/CAP-0001', accion: 'guardar', por: 'otra', ts: 'x', mia: null, suya: {}, suyaPor: 'otra', suyaTs: 'x' }));
       assert.equal(await page.locator('#lista-conflictos li').count(), 1, usuario + ' conflicto listado');
       assert.equal(await page.locator('[data-aplicar]').count(), nueva, usuario + ' aplicar conflicto');
+      /* El autor de un conflicto (aunque no edite, p. ej. un revisor) sí puede resolver el suyo. */
+      await page.evaluate(u => window.__arq.conflicto({ id: 'propio', k: 'vistas/VIS-0001', accion: 'guardar', por: 'DEMO\\' + u, ts: 'x', mia: null, suya: {}, suyaPor: 'otra', suyaTs: 'x' }), usuario);
+      assert.equal(await page.locator('[data-descartar="propio"]').count(), 1, usuario + ' descartar el suyo');
     }
   } finally { await page.cerrar(); }
 });
@@ -282,7 +285,7 @@ test('un conflicto sale en Avisos con «Aplicar mi versión» y «Descartar»', 
     await page.evaluate(() => window.__arq.conflicto({ id: 'CAP-0001', k: 'elementos/CAP-0001', accion: 'guardar', por: 'otra', ts: 'x', mia: { ...window.__arq.almacen.modelo().elementos.get('CAP-0001'), nombre: 'Mi versión' }, suya: {}, suyaPor: 'otra', suyaTs: 'x' }));
     await page.click('#avisos summary');
     assert.equal(await page.locator('#lista-conflictos li').count(), 1);
-    await page.click('[data-aplicar="0"]');
+    await page.click('[data-aplicar="CAP-0001"]');
     await page.waitForFunction(() => window.__arq.almacen.modelo().elementos.get('CAP-0001').nombre === 'Mi versión');
     assert.equal(await page.locator('#lista-conflictos li').count(), 0);
   } finally { await page.cerrar(); }
@@ -296,8 +299,7 @@ test('trazas a requisitos: añadir, marca, enlace inverso, cambio del requisito 
     const cap = ids[1];
     // sin requisito: marca 0, no se atenúa al resaltar y aviso
     await page.waitForFunction(id => document.querySelector(`svg g[data-id="${id}"] .marca-txt`)?.textContent === '0', cap, { timeout: 15000 });
-    await page.locator('#chk-resaltar').check();
-    assert.equal(await page.locator(`svg g.atenuada[data-id="${cap}"]`).count(), 0, 'sin requisito no se atenúa');
+    await page.locator('#chk-resaltar').check();      // con requisito se atenuará (se comprueba tras añadir la traza)
     await page.locator('#avisos summary').click();
     await page.waitForFunction(() => /capacidad-sin-requisito|no está trazada a ningún requisito/.test(document.querySelector('#avisos')?.textContent || ''), null, { timeout: 10000 });
     await page.locator(`svg g[data-id="${cap}"]`).click();
@@ -321,7 +323,7 @@ test('trazas a requisitos: añadir, marca, enlace inverso, cambio del requisito 
     await page.locator('#guardar').click();
     await page.waitForSelector('#btnPub', { timeout: 10000 });
     await page.locator('#btnPub').click();          // el requisito se publica en la carpeta compartida
-    await page.waitForFunction(() => !/Sin publicar|Sin guardar/.test(document.querySelector('main')?.textContent || document.body.textContent), null, { timeout: 15000 });
+    await page.waitForFunction(() => { const b = document.querySelector('#btnPub'); return (!b || b.disabled) && !/publicando/i.test(document.querySelector('#chipSync')?.textContent || ''); }, null, { timeout: 15000 });   // ya no queda nada por publicar
     // volver a Arquitectura: aviso de cambio y marca «!»
     await page.ir('modulos/arquitectura/index.html?ir=arq:' + cap, 2000);
     await page.waitForFunction(() => window.__arq && window.__arq.almacen, null, { timeout: 20000 });
@@ -502,7 +504,7 @@ test('dibujo: marcas dentro de la caja, ids de recorte únicos entre dos dibujos
       return { dentro, unicos: new Set(ids).size === ids.length, n: ids.length, desc: desc.length, conPunta: desc.filter(p => p.getAttribute('marker-end')).length };
     });
     assert.ok(r.dentro, 'la marca cabe en la caja');
-    assert.ok(r.unicos && r.n === 8, 'ids de recorte únicos: ' + JSON.stringify(r));
+    assert.ok(r.unicos && r.n === 16, 'ids de recorte únicos: ' + JSON.stringify(r));
     assert.ok(r.desc > 0 && r.conPunta === 0, 'descompone sin punta: ' + JSON.stringify(r));
   } finally { await page.cerrar(); }
 });

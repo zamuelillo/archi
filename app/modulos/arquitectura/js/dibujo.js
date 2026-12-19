@@ -71,7 +71,13 @@ function dibujarCaja(e, caja, estilo, marca, prefijo) {
   g.append(el('rect', { class: 'banda', width: 5, height: caja.h, rx: 2, fill: estilo.color }));
   g.append(el('circle', { cx: 22, cy: 16, r: 10, fill: estilo.color }));
   g.append(el('text', { class: 'letra', x: 22, y: 20, 'text-anchor': 'middle' }, estilo.sigla));
-  g.append(el('text', { class: 'codigo', x: 38, y: 20 }, e.codigo || e.id));
+  /* El código se recorta antes de la marca de requisitos (si la hay), que va en la esquina superior derecha. */
+  const clipCod = el('clipPath', { id: clip.id + '-cod' });
+  clipCod.append(el('rect', { x: 0, y: 0, width: caja.w - (marca ? 28 : 6), height: 28 }));
+  g.append(clipCod);
+  const gCod = el('g', { 'clip-path': `url(#${clipCod.id})` });
+  gCod.append(el('text', { class: 'codigo', x: 38, y: 20 }, e.codigo || e.id));
+  g.append(gCod);
   const gNombre = el('g', { 'clip-path': `url(#${clip.id})` });
   cortarNombre(e.nombre).forEach((linea, i) => gNombre.append(el('text', { class: 'nombre', x: 14, y: 40 + i * 14 }, linea)));
   g.append(gNombre);

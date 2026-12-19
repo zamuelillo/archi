@@ -47,3 +47,14 @@ Las referencias de traza usan el id estable (`arq:CAP-0001`), nunca el código v
 El panel de trazas de Requisitos pide `con: ['planificacion', 'calificacion:requisito']`; para ver en la ficha del requisito las capacidades y servicios que lo cubren hay que añadir `'arquitectura'` a su `con`. Mientras tanto la traza se ve en los dos sentidos solo desde Arquitectura.
 
 Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en Modular deben usar la ruta de guardado del escritorio (`saveFile` de V&V), porque en la aplicación de escritorio un `<a download>` puede no guardar nada. Solo hay que cambiar `descargar()` en `js/app.js`.
+
+## Pendiente para la fase 2 del editor
+
+- Rutas de aristas: una relación de un elemento consigo mismo atraviesa su caja; las que saltan varias capas cruzan cajas intermedias; en `capas`, un nodo con solo un lazo propio va a la capa 0.
+- Al aplicar mi versión de una vista, mis posiciones prevalecen sobre las de la versión actual (`fusionarVista`): importará cuando las cajas se muevan a mano.
+- Dividir `js/app.js` (lista de vistas, cabecera, avisos, matriz y exportación) cuando crezca con el editor.
+
+## Límites asumidos
+
+- Los permisos se comprueban en la interfaz con los roles leídos al abrir la página; no son una barrera de seguridad frente a quien tiene escritura en la carpeta compartida.
+- Si un borrado de elemento choca con otro usuario a mitad, lo ya hecho (relaciones borradas, vistas actualizadas) se queda; el elemento no se borra y el conflicto sale en Avisos para reintentarlo.

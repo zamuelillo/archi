@@ -86,6 +86,14 @@ test('una barra invertida en una celda no escapa la barra vertical de la tabla',
   assert.ok(fila.includes('fin\\\\ |'), fila);
 });
 
+test('«a\\|b» en una celda: conserva la barra invertida y la barra vertical sigue escapada', () => {
+  const M2 = { ...M, elementos: new Map([...M.elementos, ['CAP-0002', el('CAP-0002', 'capacidad', 'C2', 'a\\|b')]]),
+    vistas: new Map([['V', { id: 'V', codigoNaf: 'C1', elementos: ['CAP-0002'], estado: 'Propuesto' }]]) };
+  const fila = vistaMarkdown(M2, 'V').split('\n').find(l => l.startsWith('| C2'));
+  assert.ok(fila.includes('a\\\\\\|b'), fila);                       // a \\ \| b
+  assert.equal(fila.replace(/\\./g, '').split('|').length, fila.split('|').length - 1, 'una sola barra vertical escapada');
+});
+
 test('nombreFichero: sin caracteres raros y nunca vacío', () => {
   assert.equal(nombreFichero('EPS 2026/1'), 'EPS_2026_1');
   assert.equal(nombreFichero('***'), 'proyecto');

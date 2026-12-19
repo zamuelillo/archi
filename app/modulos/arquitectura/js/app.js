@@ -31,7 +31,8 @@ const FILAS = [['C', 'Capacidades (C)'], ['L', 'Lógica (L)'], ['S', 'Servicios 
 
 const roles = () => PR.rolesEn(X.R, X.ident.cuenta, ID);
 const puedeEditar = () => roles().some(r => ['tec', 'resp', 'admin'].includes(r));
-/* Cada acción comprueba el rol al ejecutarse, no solo al pintar su botón. */
+/* Cada acción comprueba el rol al ejecutarse, no solo al pintar su botón. Es una ayuda de la interfaz, no una barrera de
+   seguridad: los roles son los leídos al cargar, y quien tenga escritura en la carpeta compartida puede cambiar los ficheros. */
 const exige = ok => { if (!ok) toast('No tienes permiso para esta acción en este módulo', true); return !!ok; };
 const tieneRol = r => roles().includes(r);
 const modelo = () => X.almacen.modelo();
@@ -85,18 +86,19 @@ async function cargar() {
 }
 
 /* Marcas de requisitos de cada caja: se recalculan desde las trazas del motor (forzar = releer sin caché). */
-/* Sin trazas legibles y sin ninguna lectura previa, no se sabe qué está trazado: la validación no avisa «sin requisito». */
-const requisitosParaValidar = () => X.trazasOk === false && !X.reqs.size ? () => [null] : id => X.reqs.get(id)?.refs || [];
-const marcasDe = () => X.trazasOk === false && !X.reqs.size ? new Map() : new Map([...modelo().elementos.values()].filter(e => TIPOS[e.tipo]?.trazable)
+/* Sin ninguna lectura de trazas que haya salido bien, no se sabe qué está trazado: ni marcas ni avisos «sin requisito». */
+const sinTrazas = () => !X.trazasLeidas;
+const requisitosParaValidar = () => sinTrazas() ? () => [null] : id => X.reqs.get(id)?.refs || [];
+const marcasDe = () => sinTrazas() ? new Map() : new Map([...modelo().elementos.values()].filter(e => TIPOS[e.tipo]?.trazable)
   .map(e => [e.id, { requisitos: X.reqs.get(e.id)?.refs.length || 0, cambiado: !!X.reqs.get(e.id)?.cambiado }]));
 /* Si no se pueden leer las trazas se conservan las últimas leídas y no se avisa de «sin requisito» (no se sabe). */
 async function recargarMarcas(forzar = true, repintar = true) {
   try {
     const C = await datosTrazas(X.io, X.P, forzar);
-    X.reqs = requisitosPorElemento(C.enlaces || [], C.objetos); X.trazasOk = true;
+    X.reqs = requisitosPorElemento(C.enlaces || [], C.objetos); X.trazasOk = true; X.trazasLeidas = true;
   } catch (e) {
     console.error(e);
-    if (X.trazasOk !== false) toast('No se pudieron leer las trazas a requisitos; se muestran las últimas leídas', true);
+    if (X.trazasOk !== false) toast(X.trazasLeidas ? 'No se pudieron leer las trazas a requisitos; se muestran las últimas leídas' : 'No se pudieron leer las trazas a requisitos', true);
     X.trazasOk = false;
   }
   X.marcas = marcasDe();
@@ -170,18 +172,17 @@ function pintarCabecera() {
 const guardarVista = v => X.almacen.guardarVista({ ...v, porUltimo: X.ident.cuenta });
 const cambiarEstado = f => intentar(() => guardarVista(f(vistaActual())));
 /* Añadir o quitar cajas es un cambio sobre la lista de elementos: si otro cambió la vista a la vez (conflicto), se relee
-   la carpeta y se aplica una vez más sobre la versión nueva, sin pisar lo que añadió el otro. Los conflictos de esta
-   vista que dejó el primer intento ya están resueltos: se quitan de la lista y de la carpeta. Otros errores no se reintentan. */
-const esConflicto = e => /Otro usuario/.test(e?.message || '');
+   la carpeta y se aplica una vez más sobre la versión nueva, sin pisar lo que añadió el otro. Los conflictos que dejó
+   ese primer intento (el error trae sus ids) ya están resueltos: se quitan de la lista y de la carpeta. Otros errores no se reintentan. */
 async function cambiarElementosVista(f) {
-  const id = X.vista, k = 'vistas/' + id, previos = new Set(X.conflictos);
+  const id = X.vista;
   const una = () => { const v = modelo().vistas.get(id); if (!v) throw new Error('La vista ya no existe'); return guardarVista({ ...v, elementos: f(v.elementos || []) }); };
   try { return await una(); } catch (e) {
-    if (!esConflicto(e)) throw e;
+    if (!e?.conflicto) throw e;
     await new Promise(r => setTimeout(r, 300)); await X.almacen.pollNow();
     const r = await una();
-    const resueltos = X.conflictos.filter(c => !previos.has(c) && c.k === k);
-    if (resueltos.length) { X.conflictos = X.conflictos.filter(c => !resueltos.includes(c)); resueltos.forEach(c => X.almacen.olvidarConflicto(c)); pintarAvisosActual(); }
+    const ids = new Set(e.conflictos || []), resueltos = X.conflictos.filter(c => ids.has(c.id));
+    if (resueltos.length) { X.conflictos = X.conflictos.filter(c => !ids.has(c.id)); resueltos.forEach(c => X.almacen.olvidarConflicto(c)); pintarAvisosActual(); }
     return r;
   }
 }
@@ -239,15 +240,21 @@ function marcarImpacto() {
   document.querySelectorAll('#lienzo g[data-id]').forEach(g => g.classList.toggle('impacto', ids.has(g.getAttribute('data-id'))));
 }
 
-/* Conflictos: aviso, lista en el panel de avisos y reaplicar la versión propia. */
+/* Conflictos: aviso, lista en el panel de avisos y reaplicar la versión propia. Los resuelve quien puede editar o quien
+   lo causó (p. ej. un revisor cuyo visto bueno chocó con otro cambio). */
+const puedeConflicto = c => puedeEditar() || (!!c?.por && c.por === X.ident.cuenta);
 function alConflicto(r) { X.conflictos.push(r); toast('Conflicto en ' + r.k + ': revisa Avisos', true); pintarAvisosActual(); }
 function pintarAvisosActual() {
   const a = $('#avisos'); if (!a || !X.almacen) return;
-  pintarAvisos(a, { M: modelo(), avisos: validar(modelo(), { requisitosDe: requisitosParaValidar() }), conflictos: X.conflictos, copias: X.almacen.estado?.copias || [], puede: puedeEditar(), acciones: {
+  pintarAvisos(a, { M: modelo(), avisos: validar(modelo(), { requisitosDe: requisitosParaValidar() }), conflictos: X.conflictos, copias: X.almacen.estado?.copias || [], puede: puedeConflicto, acciones: {
     seleccionar: accionesPanel.seleccionar,
-    descartar: i => { const c = X.conflictos[i]; if (!c || !exige(puedeEditar())) return; X.conflictos.splice(i, 1); X.almacen.olvidarConflicto(c); pintarAvisosActual(); },
-    async aplicar(i) {
-      const c = X.conflictos[i]; if (!c || !exige(puedeEditar())) return;
+    async descartar(id) {
+      const c = X.conflictos.find(x => x.id === id); if (!c || !exige(puedeConflicto(c))) return;
+      if (!await confirmar('Descartar conflicto', 'Se borrará la copia de tu versión guardada en la carpeta compartida y no podrás aplicarla después. ¿Descartar?', { boton: 'Descartar', peligro: true })) return;
+      X.conflictos = X.conflictos.filter(x => x !== c); X.almacen.olvidarConflicto(c); pintarAvisosActual();
+    },
+    async aplicar(id) {
+      const c = X.conflictos.find(x => x.id === id); if (!c || !exige(puedeConflicto(c))) return;
       /* Elemento: la mía sobre la actual. Vista: se une con la actual (no se quita lo que añadió otro). */
       const mia = c.mia && String(c.k).startsWith('vistas/') ? { ...c.mia, porUltimo: X.ident.cuenta } : c.mia;
       if (await intentar(() => X.almacen.aplicarMiVersion({ ...c, mia }), 'Tu versión se ha vuelto a guardar') !== undefined) { X.conflictos = X.conflictos.filter(x => x !== c); X.almacen.olvidarConflicto(c); pintarAvisosActual(); }

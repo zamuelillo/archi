@@ -41,17 +41,17 @@ export function pintarPanel(cont, { M, id, vista, puede, impacto, acciones }) {
 }
 
 /* pintarAvisos(cont, { avisos, conflictos, copias, puede, acciones }) — rellena el interior de <details>.
-   acciones: { seleccionar(id), aplicar(i), descartar(i) }. Sin `puede` (solo lectura) no hay botones de conflicto. */
-export function pintarAvisos(cont, { M, avisos, conflictos, copias, puede = false, acciones }) {
+   puede(conflicto) → ¿se muestran sus botones? acciones: { seleccionar(id), aplicar(idConflicto), descartar(idConflicto) }. */
+export function pintarAvisos(cont, { M, avisos, conflictos, copias, puede = () => false, acciones }) {
   const total = avisos.length + conflictos.length + copias.length;
   const resumen = cont.querySelector('summary'); resumen.textContent = `Avisos (${total})`;
   const cuerpo = cont.querySelector('.cuerpo-avisos');
   const nivel = a => a.nivel === 'error' ? 'Error' : 'Aviso';
-  cuerpo.innerHTML = `<h4>Conflictos (${conflictos.length})</h4>${conflictos.length ? `<ul id="lista-conflictos">${conflictos.map((c, i) => `<li>${esc(c.k)} · ${esc(c.por || c.suyaPor || 'otro usuario')} ${esc(c.suyaTs || c.ts || '')}
-      ${puede ? `<button type="button" class="btn sm" data-aplicar="${i}">Aplicar mi versión</button> <button type="button" class="btn sm" data-descartar="${i}">Descartar</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted small">Sin conflictos.</p>'}
+  cuerpo.innerHTML = `<h4>Conflictos (${conflictos.length})</h4>${conflictos.length ? `<ul id="lista-conflictos">${conflictos.map(c => `<li>${esc(c.k)} · ${esc(c.por || c.suyaPor || 'otro usuario')} ${esc(c.suyaTs || c.ts || '')}
+      ${puede(c) ? `<button type="button" class="btn sm" data-aplicar="${esc(c.id)}">Aplicar mi versión</button> <button type="button" class="btn sm" data-descartar="${esc(c.id)}">Descartar</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted small">Sin conflictos.</p>'}
     ${copias.length ? `<ul id="lista-copias">${copias.map(c => `<li>Copia en conflicto de OneDrive: ${esc(c.k)} <span class="muted">${esc(c.file)}</span></li>`).join('')}</ul>` : ''}
     <h4>Validación (${avisos.length})</h4>${avisos.length ? `<ul id="lista-avisos">${avisos.map((a, i) => `<li><span class="nivel ${esc(a.nivel)}">${nivel(a)}</span> ${esc(a.texto)}${M.elementos.has(a.elemento) ? ` <button type="button" class="enlace" data-ir="${esc(a.elemento)}">Ver</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted small">Sin avisos.</p>'}`;
   cuerpo.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => acciones.seleccionar(b.dataset.ir));
-  cuerpo.querySelectorAll('[data-aplicar]').forEach(b => b.onclick = () => acciones.aplicar(+b.dataset.aplicar));
-  cuerpo.querySelectorAll('[data-descartar]').forEach(b => b.onclick = () => acciones.descartar(+b.dataset.descartar));
+  cuerpo.querySelectorAll('[data-aplicar]').forEach(b => b.onclick = () => acciones.aplicar(b.dataset.aplicar));
+  cuerpo.querySelectorAll('[data-descartar]').forEach(b => b.onclick = () => acciones.descartar(b.dataset.descartar));
 }
