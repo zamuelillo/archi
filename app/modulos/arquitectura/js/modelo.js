@@ -99,3 +99,32 @@ export function impacto(M, elId) {
   }
   return salida;
 }
+
+/* ---- Vistas en equipo: contenido, reapertura y fusión ---- */
+const CONTENIDO_VISTA = { codigoNaf: '', nombre: '', proposito: '', supuestos: '', elementos: [], posiciones: {} };
+const FLUJO_VISTA = ['estado', 'vistoBueno', 'rev', 'porUltimo'];
+const igual = (a, b) => JSON.stringify(ordenado(a)) === JSON.stringify(ordenado(b));
+const ordenado = o => Array.isArray(o) ? o.map(ordenado) : o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).sort().map(k => [k, ordenado(o[k])])) : o;
+
+/** ¿Cambia el contenido revisable de la vista (no su estado de aprobación)? */
+export function cambiaContenidoVista(previa, nueva) {
+  return Object.entries(CONTENIDO_VISTA).some(([k, def]) => !igual(previa?.[k] ?? def, nueva?.[k] ?? def));
+}
+
+/** Un cambio de contenido en una vista «Aprobado» la devuelve a «En revisión»; en «Aprobado» o «En revisión» se anula el visto bueno. */
+export function reabrirSiCambia(previa, nueva) {
+  if (!previa || !['Aprobado', 'En revisión'].includes(previa.estado) || !cambiaContenidoVista(previa, nueva)) return nueva;
+  return { ...nueva, estado: nueva.estado === 'Aprobado' ? 'En revisión' : nueva.estado, vistoBueno: null };
+}
+
+/** «Aplicar mi versión» de una vista: sobre la actual, une elementos y posiciones y toma de la mía los demás campos de contenido.
+    El estado de aprobación es el de la actual. Nunca quita lo que añadió otro. `existe(id)` filtra elementos borrados. */
+export function fusionarVista(actual, mia, existe = () => true) {
+  if (!actual) return { ...mia };
+  const out = { ...actual };
+  for (const [k, v] of Object.entries(mia)) if (!FLUJO_VISTA.includes(k) && k !== 'elementos' && k !== 'posiciones') out[k] = v;
+  out.elementos = [...new Set([...(actual.elementos || []), ...(mia.elementos || [])])].filter(existe);
+  const pos = { ...(actual.posiciones || {}), ...(mia.posiciones || {}) };
+  out.posiciones = Object.fromEntries(Object.entries(pos).filter(([id]) => out.elementos.includes(id)));
+  return out;
+}

@@ -1,21 +1,25 @@
 /* =====================================================================
    Vértice · Arquitectura — exportación de vistas a Markdown (puro), SVG y PNG (DOM solo al llamarlas).
-   Todo texto del modelo se escapa: en las tablas (| y saltos de línea) y en Mermaid (comillas).
+   Todo texto del modelo se escapa: & < > como entidades (no llega HTML crudo), | y saltos de línea en las tablas,
+   comillas y < > & en Mermaid, y la sintaxis de bloque (```, #, listas…) al principio de un párrafo propio.
    ===================================================================== */
 import { TIPOS, RELACIONES, VISTAS } from './catalogo.js';
 import { elementosDeVista, relacionesDeVista, cadena } from './modelo.js';
 import { validar } from './validacion.js';
 
 const orden = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
-const celda = s => String(s ?? '').replace(/\r?\n|\r/g, ' ').replace(/\|/g, '\\|').trim() || '—';
-const texto = s => String(s ?? '').replace(/\r?\n|\r/g, ' ').trim();
+const html = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const celda = s => html(s).replace(/\r?\n|\r/g, ' ').replace(/\|/g, '\\|').trim() || '—';
+const texto = s => html(s).replace(/\r?\n|\r/g, ' ').trim();
+/* Texto que va solo en su línea: se neutraliza la sintaxis de bloque inicial (valla, título, cita, lista, regla). */
+const parrafo = s => texto(s).replace(/^(\d+)([.)])/, '$1\\$2').replace(/^(`{3,}|~{3,}|#|[-*+_=])/, '\\$1');
 const cod = e => e.codigo || e.id;
 
 /* Comillas → #quot; (Mermaid las entiende como entidad) y saltos de línea → espacio. */
-export function escaparMermaid(s) { return String(s ?? '').replace(/"/g, '#quot;').replace(/\r?\n|\r/g, ' '); }
+export function escaparMermaid(s) { return String(s ?? '').replace(/&/g, '#amp;').replace(/</g, '#lt;').replace(/>/g, '#gt;').replace(/"/g, '#quot;').replace(/\r?\n|\r/g, ' '); }
 
 /* «C1 Capability Taxonomy» → «Capability Taxonomy». */
-const nombreNafSinCodigo = (def, codigo) => String(def.nombreNaf).replace(new RegExp('^' + codigo + '\\s+'), '');
+const nombreNafSinCodigo = (def, codigo) => { const n = String(def.nombreNaf ?? ''); return codigo && n.startsWith(codigo + ' ') ? n.slice(codigo.length).trim() : n; };
 
 export function vistaMarkdown(M, vistaId, { requisitosDe = () => [] } = {}) {
   const v = M.vistas.get(vistaId);
@@ -25,7 +29,7 @@ export function vistaMarkdown(M, vistaId, { requisitosDe = () => [] } = {}) {
   const rels = relacionesDeVista(M, vistaId);
   const idx = new Map(els.map((e, i) => [e.id, i]));
   const L = [];
-  L.push(`## [Vista ${v.codigoNaf}] ${nombreNafSinCodigo(def, v.codigoNaf)} (${def.nombre})`, '');
+  L.push(`## [Vista ${texto(v.codigoNaf)}] ${texto(nombreNafSinCodigo(def, v.codigoNaf))} (${texto(def.nombre)})`, '');
   L.push(`**Propósito:** ${texto(v.proposito) || '—'}`, '');
   L.push('### Tabla de elementos', '');
   L.push('| ID | Nombre | Tipo NAF | Capa C3 | Descripción |', '|---|---|---|---|---|');
@@ -45,7 +49,7 @@ export function vistaMarkdown(M, vistaId, { requisitosDe = () => [] } = {}) {
     }
     L.push('');
   }
-  L.push('### Supuestos y huecos', '', texto(v.supuestos) || 'Ninguno.', '');
+  L.push('### Supuestos y huecos', '', parrafo(v.supuestos) || 'Ninguno.', '');
   const ids = new Set(els.map(e => e.id));
   const avisos = validar(M, { requisitosDe }).filter(a => ids.has(a.elemento));
   if (avisos.length) { for (const a of avisos) L.push(`- ${texto(a.texto)}`); L.push(''); }

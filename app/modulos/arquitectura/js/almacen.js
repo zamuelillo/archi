@@ -3,13 +3,14 @@
    Un fichero JSON por elemento / relación / vista en <carpeta>/arquitectura/vertice/{elementos,relaciones,vistas}/.
    Mantiene el modelo M en memoria (ver modelo.js) al día con los cambios propios y de otros equipos.
    ===================================================================== */
-import { abrirColeccion, estable } from '../../../motor/almacen/coleccion.js';
+import { abrirColeccion, estable, nombreFichero } from '../../../motor/almacen/coleccion.js';
 import { carpetaDatos } from '../../../motor/modulos.js';
-import { siguienteId, relacionPermitida, usosDe } from './modelo.js';
+import { siguienteId, relacionPermitida, usosDe, reabrirSiCambia, fusionarVista } from './modelo.js';
 
 const COLECCIONES = { elementos: 'elementos', relaciones: 'relaciones', vistas: 'vistas' };
 const MAX_INTENTOS = 5;
 const MSG_CONFLICTO_ELEMENTO = 'Otro usuario cambió este elemento; revisa Conflictos';
+const MSG_CONFLICTO_VISTA = 'Otro usuario cambió esta vista; revisa Conflictos';
 const copia = o => JSON.parse(JSON.stringify(o));
 
 /* abrirModelo(io, P, { quien, cliente, alCambio, alConflicto, sondeoMs }) → Promise<Almacen>
@@ -84,7 +85,8 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
     for (let i = 0; i < MAX_INTENTOS; i++) {
       const id = siguienteId(tipoOPrefijo, [...M[nombre].keys(), ...probados]), p = ruta(nombre, id);
       probados.push(id);
-      if ((await col.doc(p).get()).exists) continue;
+      /* Ocupado si hay cualquier fichero con ese id, aunque esté dañado o a medio sincronizar: no se pisa. */
+      if ((await col.doc(p).get()).exists || await io.leer(col.base + '/' + nombre + '/' + nombreFichero(id))) continue;
       const obj = construir(id);
       creando.add(p);
       const antes = conflictos.length;
@@ -96,14 +98,34 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
     throw new Error('No se pudo asignar un identificador');
   }
 
+  /* Edición desfasada (Ruling 13): el objeto que se guarda trae el `rev` que tenía al leerse; si ya no es el
+     actual (otro lo cambió o lo borró y el sondeo lo trajo), es un conflicto: se anota como los del motor y se avisa. */
+  const desfasado = (obj, previo) => !previo || (obj.rev || 0) !== (previo.rev || 0);
+  async function conflictoDesfase(nombre, mia, suya) {
+    const ts = new Date().toISOString(), id = ts.replace(/[:.]/g, '-') + '-' + cliente + '-rev';
+    const rec = { k: ruta(nombre, mia.id), accion: 'guardar', por: quien(), ts, mia: copia(mia), suya: suya ? copia(suya) : null, suyaPor: '', suyaTs: '' };
+    try { await io.escribir(col.base + '/conflictos/' + id + '.json', JSON.stringify(rec, null, 1)); } catch { }
+    if (!parado) alConflicto({ id, ...rec });
+  }
+
+  /* Escribe una vista con el rev siguiente; un cambio de contenido en una vista aprobada la reabre (Ruling 15). */
+  async function escribirVista(v) {
+    const previo = M.vistas.get(v.id);
+    const obj = reabrirSiCambia(previo, { ...copia(v), rev: Math.max(previo?.rev || 0, v.rev || 0) + 1 });
+    return await escribir('vistas', obj) ? obj : null;
+  }
+
   const almacen = {
     modelo: () => M,
 
     crearElemento: ({ tipo, codigo = '', nombre = '', descripcion = '', capaC3 = '', estado = 'Propuesto' }) =>
       crear('elementos', tipo, id => ({ id, tipo, codigo, nombre, descripcion, capaC3, estado, rev: 1 })),
 
-    async guardarElemento(el) {
-      const previo = M.elementos.get(el.id), rev = Math.max(previo?.rev || 0, el.rev || 0) + 1;
+    /* forzar: guarda aunque el rev esté desfasado («Aplicar mi versión»). */
+    async guardarElemento(el, { forzar = false } = {}) {
+      const previo = M.elementos.get(el.id);
+      if (!forzar && desfasado(el, previo)) { await conflictoDesfase('elementos', el, previo); throw new Error(MSG_CONFLICTO_ELEMENTO); }
+      const rev = Math.max(previo?.rev || 0, el.rev || 0) + 1;
       const obj = { ...copia(el), rev };
       if (!await escribir('elementos', obj)) throw new Error(MSG_CONFLICTO_ELEMENTO);
       return copia(obj);
@@ -117,11 +139,25 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
     },
 
     crearVista: ({ codigoNaf, nombre = '', proposito = '' }) =>
-      crear('vistas', 'VIS', id => ({ id, codigoNaf, nombre, proposito, elementos: [], posiciones: {}, supuestos: '', estado: 'Propuesto' })),
+      crear('vistas', 'VIS', id => ({ id, codigoNaf, nombre, proposito, elementos: [], posiciones: {}, supuestos: '', estado: 'Propuesto', rev: 1 })),
 
-    async guardarVista(v) {
-      if (!await escribir('vistas', copia(v))) throw new Error('Otro usuario cambió esta vista; revisa Conflictos');
-      return copia(v);
+    async guardarVista(v, { forzar = false } = {}) {
+      const previo = M.vistas.get(v.id);
+      if (!forzar && desfasado(v, previo)) { await conflictoDesfase('vistas', v, previo); throw new Error(MSG_CONFLICTO_VISTA); }
+      const obj = await escribirVista(v);
+      if (!obj) throw new Error(MSG_CONFLICTO_VISTA);
+      return copia(obj);
+    },
+
+    /* «Aplicar mi versión» de un conflicto {k, mia}: relee la carpeta y guarda sobre la versión actual.
+       Elemento: la mía entera. Vista: fusión con la actual (Ruling 14), nunca quita lo que añadió otro. */
+    async aplicarMiVersion(c) {
+      const [nombre, id] = String(c.k).split('/');
+      if (!c.mia || !id || !['elementos', 'vistas'].includes(nombre)) throw new Error('No hay una versión propia que aplicar');
+      await col.pollNow();
+      if (nombre === 'elementos') return almacen.guardarElemento(c.mia, { forzar: true });
+      const actual = M.vistas.get(id), f = fusionarVista(actual, c.mia, x => M.elementos.has(x));
+      return almacen.guardarVista({ ...f, rev: actual ? actual.rev : f.rev }, { forzar: !actual });
     },
 
     /* Borra el elemento y sus relaciones, y lo quita de las vistas. Devuelve cuántas relaciones y vistas afectó. */
@@ -131,7 +167,7 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
       for (const v of usos.vistas) {
         const nueva = { ...copia(v), elementos: v.elementos.filter(x => x !== id) };
         if (nueva.posiciones) delete nueva.posiciones[id];
-        if (!await escribir('vistas', nueva)) throw parada();
+        if (!await escribirVista(nueva)) throw parada();
       }
       if (!await borrarDoc('elementos', id)) throw parada();
       return { relaciones: usos.relaciones.length, vistas: usos.vistas.length };

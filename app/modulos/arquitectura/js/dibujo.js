@@ -11,7 +11,6 @@ const ANCHO_CAJA = 180, ALTO_CAJA = 64, MARGEN = 24, CAR_LINEA = 26, MAX_LINEAS 
 
 /* Un color por fila NAF (nunca solo el color: cada tipo lleva además su letra). */
 const COLOR_FILA = { C: '#2f7fd8', S: '#7a52c4', L: '#1f9a6a', P: '#d9822b', A: '#7a8794' };
-const NOMBRE_FILA = { C: 'Capacidades', S: 'Servicios', L: 'Lógica', P: 'Recursos', A: 'Estándares' };
 /* Capas C3: color y sigla corta (la sigla identifica la capa aunque se confundan los tonos). */
 const COLOR_CAPA = ['#8c6d3f', '#2f7fd8', '#1f9a6a', '#7a52c4', '#c2509a', '#d9822b', '#c0392b', '#4a7f8a'];
 const SIGLA_CAPA = ['CTX', 'CAP', 'APP', 'COI', 'CES', 'COM', 'IA', 'SMC'];
@@ -96,7 +95,7 @@ function leyenda(elementos, colorPor, ancho) {
     [...usadas].sort((a, b) => a - b).forEach(i => items.push(i < 0 ? { ...SIN_CAPA, texto: 'Sin capa C3' } : { color: COLOR_CAPA[i], sigla: SIGLA_CAPA[i], texto: CAPAS_C3[i] }));
   } else {
     const vistos = new Set(elementos.map(e => e.tipo));
-    for (const t of Object.keys(TIPOS)) if (vistos.has(t)) items.push({ color: COLOR_FILA[TIPOS[t].fila], sigla: TIPOS[t].letra, texto: `${TIPOS[t].nombre} (${NOMBRE_FILA[TIPOS[t].fila]})` });
+    for (const t of Object.keys(TIPOS)) if (vistos.has(t)) items.push({ color: COLOR_FILA[TIPOS[t].fila], sigla: TIPOS[t].letra, texto: `${TIPOS[t].nombre} (${TIPOS[t].nombreNaf})` });
   }
   let x = 0, y = 0;
   for (const it of items) {

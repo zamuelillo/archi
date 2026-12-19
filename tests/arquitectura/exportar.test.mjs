@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
 import { vistaMarkdown, proyectoMarkdown, escaparMermaid } from '../../app/modulos/arquitectura/js/exportar.js';
 
 const el = (id, tipo, codigo, nombre, extra = {}) => ({ id, tipo, codigo, nombre, estado: 'Propuesto', ...extra });
@@ -46,7 +45,6 @@ test('S1: tabla de trazabilidad con cadena y requisitos, y supuestos', () => {
   assert.match(t, /\| S2 Sin cadena \| — \| — \| — \| — \|/);
   assert.match(t, /Se asume X\./);
   assert.match(t, /- El servicio S2 «Sin cadena» no soporta ninguna actividad\./);
-  writeFileSync(new URL('../../.superpowers/sdd/2026-12-19-modulo-arquitectura-fase1/task-11-s1.md', import.meta.url), t);
 });
 
 test('proyectoMarkdown: solo aprobadas, título y orden C, S', () => {
@@ -55,3 +53,28 @@ test('proyectoMarkdown: solo aprobadas, título y orden C, S', () => {
   assert.ok(t.indexOf('[Vista C1]') < t.indexOf('[Vista S1]'));
   assert.ok(!t.includes('[Vista L4]'));
 });
+
+test('I3: el HTML y la sintaxis de bloque del texto compartido no llegan crudos al Markdown', () => {
+  const malo = '<img src=x onerror=alert(1)>';
+  const M2 = {
+    elementos: new Map([['CAP-0001', { id: 'CAP-0001', tipo: 'capacidad', codigo: 'C<1>', nombre: malo, descripcion: 'a & b', estado: 'Propuesto' }]]),
+    relaciones: new Map(),
+    vistas: new Map([
+      ['VIS-1', { id: 'VIS-1', codigoNaf: 'C1', proposito: '# no título ' + malo, elementos: ['CAP-0001'], supuestos: '```x\ncódigo', estado: 'Aprobado' }],
+      ['VIS-2', { id: 'VIS-2', codigoNaf: 'S1', elementos: [], supuestos: '# Título falso', estado: 'Aprobado' }],
+      ['VIS-3', { id: 'VIS-3', codigoNaf: 'X(', nombre: '<b>raro</b>', elementos: [], supuestos: '1. lista', estado: 'Aprobado' }],
+    ]),
+  };
+  const t = proyectoMarkdown(M2, { proyecto: '<script>' });
+  assert.ok(!/<img|<script|<b>|<1>/.test(t), t);
+  assert.match(t, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.match(t, /a &amp; b/);
+  assert.match(t, /C#lt;1#gt; #lt;img/);                       // etiqueta Mermaid
+  assert.match(t, /\n\\```x código\n/);                     // la valla queda neutralizada
+  assert.match(t, /\n\\# Título falso\n/);
+  assert.match(t, /\n1\\\. lista\n/);
+  assert.equal((t.match(/^```/gm) || []).length, 6);           // solo las vallas propias (3 diagramas)
+  assert.match(t, /## \[Vista S1\]/);                         // la vista siguiente no queda dentro de una valla
+});
+
+test('escaparMermaid: < > & como entidades de Mermaid', () => assert.equal(escaparMermaid('<a & b>'), '#lt;a #amp; b#gt;'));

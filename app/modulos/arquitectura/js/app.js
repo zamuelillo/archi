@@ -154,6 +154,18 @@ function pintarCabecera() {
 /* Toda escritura de la vista anota quién fue el último. */
 const guardarVista = v => X.almacen.guardarVista({ ...v, porUltimo: X.ident.cuenta });
 const cambiarEstado = f => intentar(() => guardarVista(f(vistaActual())));
+/* Añadir o quitar cajas es un cambio sobre la lista de elementos: si otro cambió la vista a la vez, se relee la carpeta
+   y se aplica una vez más sobre la versión nueva, sin pisar lo que añadió el otro. El conflicto ya resuelto no se lista. */
+async function cambiarElementosVista(f) {
+  const id = X.vista, antes = X.conflictos.length;
+  const una = () => { const v = modelo().vistas.get(id); if (!v) throw new Error('La vista ya no existe'); return guardarVista({ ...v, elementos: f(v.elementos || []) }); };
+  try { return await una(); } catch {
+    await new Promise(r => setTimeout(r, 300)); await X.almacen.pollNow();
+    const r = await una();
+    if (X.conflictos.length > antes) { X.conflictos.splice(antes); pintarAvisosActual(); }
+    return r;
+  }
+}
 
 async function nuevaVista() {
   const d = await formularioVista(); if (!d) return;
@@ -167,12 +179,12 @@ async function borrarVista() {
 async function elementoNuevo() {
   const v = vistaActual(), def = v && VISTAS[v.codigoNaf]; if (!def) return;
   const d = await formularioElemento(null, { tiposPermitidos: def.tipos }); if (!d) return;
-  await intentar(async () => { const e = await X.almacen.crearElemento(d); await guardarVista({ ...vistaActual(), elementos: [...(vistaActual().elementos || []), e.id] }); }, 'Elemento creado');
+  await intentar(async () => { const e = await X.almacen.crearElemento(d); await cambiarElementosVista(l => [...l, e.id]); }, 'Elemento creado');
 }
 function elementoExistente() {
   const v = vistaActual(), def = v && VISTAS[v.codigoNaf]; if (!def) return;
   const libres = q => buscar(q).filter(r => { const e = modelo().elementos.get(r.id); return def.tipos.includes(e.tipo) && !(v.elementos || []).includes(e.id); })
-    .map(r => ({ ...r, abrir: () => intentar(() => guardarVista({ ...vistaActual(), elementos: [...(vistaActual().elementos || []), r.id] }), 'Añadido a la vista') }));
+    .map(r => ({ ...r, abrir: () => intentar(() => cambiarElementosVista(l => l.includes(r.id) ? l : [...l, r.id]), 'Añadido a la vista') }));
   abrirBuscador({ placeholder: 'Añadir un elemento existente…', buscar: libres, vacio: 'No hay más elementos de los tipos de esta vista' });
 }
 
@@ -182,7 +194,7 @@ const accionesPanel = {
   async relacion(e) { const d = await formularioRelacion({ de: e, M: modelo() }); if (d) await intentar(() => X.almacen.crearRelacion(d), 'Relación creada'); },
   async borrarRelacion(id) { if (await confirmar('Borrar relación', 'Se borrará la relación ' + id + '. ¿Borrar?', { boton: 'Borrar', peligro: true })) await intentar(() => X.almacen.borrarRelacion(id), 'Relación borrada'); },
   impacto: e => { X.impacto = X.impacto ? null : impactoDe(modelo(), e.id); redibujar(); },
-  async quitar(e) { const v = vistaActual(); await intentar(() => guardarVista({ ...v, elementos: v.elementos.filter(x => x !== e.id) }), 'Quitado de la vista'); },
+  async quitar(e) { await intentar(() => cambiarElementosVista(l => l.filter(x => x !== e.id)), 'Quitado de la vista'); },
   async borrar(e) {
     const u = usosDe(modelo(), e.id);
     if (!await confirmar('Borrar elemento', `Se usa en ${u.relaciones.length} relaciones y ${u.vistas.length} vistas. ¿Borrar?`, { boton: 'Borrar', peligro: true })) return;
@@ -215,9 +227,9 @@ function pintarAvisosActual() {
     descartar: i => { X.conflictos.splice(i, 1); pintarAvisosActual(); },
     async aplicar(i) {
       const c = X.conflictos[i]; if (!c) return;
-      const guarda = c.k.startsWith('vistas/') ? X.almacen.guardarVista : c.k.startsWith('elementos/') ? X.almacen.guardarElemento : null;
-      if (!guarda || !c.mia) return toast('No hay una versión propia que aplicar', true);
-      if (await intentar(() => guarda(c.mia), 'Tu versión se ha vuelto a guardar') !== undefined) { X.conflictos.splice(i, 1); pintarAvisosActual(); }
+      /* Elemento: la mía sobre la actual. Vista: se une con la actual (no se quita lo que añadió otro). */
+      const mia = c.mia && String(c.k).startsWith('vistas/') ? { ...c.mia, porUltimo: X.ident.cuenta } : c.mia;
+      if (await intentar(() => X.almacen.aplicarMiVersion({ ...c, mia }), 'Tu versión se ha vuelto a guardar') !== undefined) { X.conflictos.splice(X.conflictos.indexOf(c), 1); pintarAvisosActual(); }
     } } });
 }
 

@@ -10,13 +10,15 @@ export function objetosDeModelo(M) {
       sub: TIPOS[e.tipo].nombreNaf + ' · ' + (e.estado || ''), version: 'r' + (e.rev || 1), estado: e.estado }));
 }
 
-/* Map<id, { refs, cambiado }>: trazas activas con requisitos (no Rechazados); cambiado si alguno cambió tras enlazarse. */
+/* Map<id, { refs, cambiado }>: trazas activas con requisitos (no Rechazados); cambiado si alguno cambió tras enlazarse.
+   Solo cuentan los objetos de tipo «requisito»: los sistemas de Requisitos (req:sis/…) no dan cobertura. */
+const esRequisito = (ref, o) => ref.startsWith('req:') && (o?.tipo ? o.tipo === 'requisito' : !ref.startsWith('req:sis/'));
 export function requisitosPorElemento(enlaces, objetos) {
   const ids = new Set();
   for (const e of enlaces || []) if (e.activo) for (const r of [e.de, e.a]) if (String(r).startsWith('arq:')) ids.add(r.slice(4));
   const out = new Map();
   for (const id of ids) {
-    const ts = trazasDe(enlaces, 'arq:' + id, ['requisitos']).filter(t => t.otro.startsWith('req:') && objetos?.get(t.otro)?.estado !== 'Rechazado');
+    const ts = trazasDe(enlaces, 'arq:' + id, ['requisitos']).filter(t => esRequisito(t.otro, objetos?.get(t.otro)) && objetos?.get(t.otro)?.estado !== 'Rechazado');
     if (ts.length) out.set(id, { refs: ts.map(t => t.otro), cambiado: ts.some(t => trazaCambiada(t, objetos?.get(t.otro)?.version)) });
   }
   return out;

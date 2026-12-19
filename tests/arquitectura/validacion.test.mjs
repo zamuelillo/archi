@@ -80,3 +80,16 @@ test('orden por regla y luego código', () => {
   const m = modelo([el('S-2', 'servicio'), el('S-1', 'servicio'), el('A-1', 'actividad')]);
   assert.deepEqual(validar(m).map(a => a.elemento), ['S-1', 'S-2', 'A-1']);
 });
+
+test('I5: los elementos sin código no se avisan como código repetido', () => {
+  const M = { elementos: new Map([
+    ['CAP-0001', { id: 'CAP-0001', tipo: 'capacidad', codigo: '', nombre: 'A', estado: 'Propuesto' }],
+    ['CAP-0002', { id: 'CAP-0002', tipo: 'capacidad', codigo: '', nombre: 'B', estado: 'Propuesto' }],
+    ['CAP-0005', { id: 'CAP-0005', tipo: 'capacidad', nombre: 'E', estado: 'Propuesto' }],
+    ['CAP-0006', { id: 'CAP-0006', tipo: 'capacidad', nombre: 'F', estado: 'Propuesto' }],
+    ['CAP-0003', { id: 'CAP-0003', tipo: 'capacidad', codigo: 'X', nombre: 'C', estado: 'Propuesto' }],
+    ['CAP-0004', { id: 'CAP-0004', tipo: 'capacidad', codigo: 'X', nombre: 'D', estado: 'Propuesto' }],
+  ]), relaciones: new Map(), vistas: new Map() };
+  const d = validar(M, { requisitosDe: () => ['req:R'] }).filter(a => a.regla === 'codigo-duplicado');
+  assert.deepEqual(d.map(a => a.elemento), ['CAP-0003', 'CAP-0004']);
+});

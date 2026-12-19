@@ -400,3 +400,78 @@ test('demo: cuatro vistas, la C1 con 16 cajas, matriz con filas y traza a EPS-L1
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
+
+/* ---- Revisión final ---- */
+test('la leyenda da el nombre NAF en inglés entre paréntesis', async () => {
+  const page = await abrir();
+  try {
+    await crearC1(page);
+    await page.waitForSelector('svg g.leyenda');
+    const t = await page.locator('svg g.leyenda').textContent();
+    assert.match(t, /Objetivo \(Enterprise Goal\)/); assert.match(t, /Capacidad \(Capability\)/);
+  } finally { await page.cerrar(); }
+});
+
+test('añadir un elemento nuevo mientras otro cambia la vista: se reaplica sin quitar lo del otro', async () => {
+  const page = await abrir();
+  try {
+    const { vista } = await crearC1(page);
+    await page.waitForSelector('svg g[data-id]');
+    await page.click('#btn-nuevo-elem');
+    await page.selectOption('[name=tipo]', 'capacidad');
+    await page.fill('[name=codigo]', 'C9'); await page.fill('[name=nombre]', 'Mía');
+    /* Otra persona añade una caja a la misma vista mientras el formulario está abierto. */
+    const suya = await page.evaluate(async vista => {
+      const PR = await import('../../motor/proyecto.js'), { abrirModelo } = await import('./js/almacen.js');
+      const io = await PR.abrirIo(PR.identidadDemo()), P = await PR.carpetaProyecto(io);
+      const B = await abrirModelo(io, P, { quien: () => 'DEMO\\otra', cliente: 'OTRO', sondeoMs: 60000 });
+      const e = await B.crearElemento({ tipo: 'capacidad', codigo: 'C8', nombre: 'Suya' });
+      const v = B.modelo().vistas.get(vista);
+      await B.guardarVista({ ...v, elementos: [...v.elementos, e.id] }); B.parar();
+      return e.id;
+    }, vista);
+    await page.click('#f-ok');
+    await page.waitForFunction(([vista, suya]) => {
+      const M = window.__arq.almacen.modelo(), v = M.vistas.get(vista);
+      return v.elementos.includes(suya) && v.elementos.some(id => M.elementos.get(id)?.nombre === 'Mía');
+    }, [vista, suya], { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelectorAll('svg g[data-id]').length === 6);
+    assert.match(await page.locator('#avisos summary').textContent(), /Avisos/);
+    assert.equal(await page.locator('#lista-conflictos li').count(), 0);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('una vista ancha se abre legible y el zoom se conserva cuando la vista crece', async () => {
+  const page = await abrir();
+  try {
+    const vista = await page.evaluate(async () => {
+      const A = window.__arq.almacen;
+      const o = await A.crearElemento({ tipo: 'objetivo', codigo: 'O1', nombre: 'Objetivo' }), ids = [o.id];
+      for (let i = 1; i <= 14; i++) { const c = await A.crearElemento({ tipo: 'capacidad', codigo: 'C' + i, nombre: 'Capacidad ' + i }); await A.crearRelacion({ tipo: 'descompone', de: o.id, a: c.id }); ids.push(c.id); }
+      const v = await A.crearVista({ codigoNaf: 'C1' });
+      await A.guardarVista({ ...v, elementos: ids });
+      window.__arq.redibujar(v.id);
+      return v.id;
+    });
+    await page.waitForFunction(() => document.querySelectorAll('svg g[data-id]').length === 15);
+    const vb = () => page.evaluate(() => { const s = document.querySelector('#lienzo svg'), v = s.getAttribute('viewBox').split(' ').map(Number); return { w: v[2], escala: s.getBoundingClientRect().width / v[2] }; });
+    const ini = await vb();
+    assert.ok(ini.escala >= 0.74, 'escala inicial ' + ini.escala);
+    await page.click('.lienzo-botones button[title="Acercar"]');
+    const cerca = await vb();
+    assert.ok(cerca.w < ini.w);
+    await page.evaluate(async vista => {
+      const A = window.__arq.almacen, o = [...A.modelo().elementos.values()].find(e => e.tipo === 'objetivo');
+      const c = await A.crearElemento({ tipo: 'capacidad', codigo: 'C15', nombre: 'Capacidad 15' });
+      await A.crearRelacion({ tipo: 'descompone', de: o.id, a: c.id });
+      const v = A.modelo().vistas.get(vista); await A.guardarVista({ ...v, elementos: [...v.elementos, c.id] });
+    }, vista);
+    await page.waitForFunction(() => document.querySelectorAll('svg g[data-id]').length === 16);
+    assert.equal((await vb()).w, cerca.w);
+    /* «Alejar» sigue permitiendo ver el dibujo entero. */
+    for (let i = 0; i < 12; i++) await page.click('.lienzo-botones button[title="Alejar"]');
+    const lejos = await page.evaluate(() => { const s = document.querySelector('#lienzo svg'), v = s.getAttribute('viewBox').split(' ').map(Number), b = s.getBBox(); return v[2] >= b.width; });
+    assert.ok(lejos);
+  } finally { await page.cerrar(); }
+});

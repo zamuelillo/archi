@@ -33,9 +33,9 @@ export function validar(M, { requisitosDe = () => [], exigirRequisitoEnServicios
   }
 
   const porCod = new Map();
-  for (const e of activos) porCod.set(e.codigo, [...(porCod.get(e.codigo) || []), e]);
+  for (const e of activos) if (e.codigo) porCod.set(e.codigo, [...(porCod.get(e.codigo) || []), e]);
   for (const e of activos) {
-    if ((porCod.get(e.codigo) || []).length > 1) {
+    if (e.codigo && (porCod.get(e.codigo) || []).length > 1) {
       out.push({ regla: 'codigo-duplicado', elemento: e.id, nivel: 'aviso',
         texto: `El código ${e.codigo} está repetido: ${etiqueta(e)}.` });
     }

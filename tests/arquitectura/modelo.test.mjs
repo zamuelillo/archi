@@ -96,3 +96,24 @@ test('impacto', () => {
      rel('REL-0003', 'intercambia', 'B-1', 'A-1')]);
   assert.deepEqual(impacto(M, 'A-1').map(e => e.id).sort(), ['B-1', 'C-1']);
 });
+
+test('fusionarVista: une elementos y posiciones, toma mis campos de contenido y conserva el estado actual', async () => {
+  const { fusionarVista } = await import('../../app/modulos/arquitectura/js/modelo.js');
+  const actual = { id: 'V', rev: 4, estado: 'Aprobado', vistoBueno: { por: 'r' }, proposito: 'suyo', elementos: ['A', 'B'], posiciones: { A: { x: 1 } } };
+  const mia = { id: 'V', rev: 2, estado: 'Propuesto', proposito: 'mío', elementos: ['A', 'C', 'BORRADO'], posiciones: { C: { x: 3 }, BORRADO: { x: 9 } } };
+  const f = fusionarVista(actual, mia, id => id !== 'BORRADO');
+  assert.deepEqual(f.elementos, ['A', 'B', 'C']);
+  assert.deepEqual(f.posiciones, { A: { x: 1 }, C: { x: 3 } });
+  assert.equal(f.proposito, 'mío'); assert.equal(f.estado, 'Aprobado'); assert.equal(f.rev, 4);
+});
+
+test('reabrirSiCambia: solo el contenido de una vista aprobada o en revisión la reabre', async () => {
+  const { reabrirSiCambia } = await import('../../app/modulos/arquitectura/js/modelo.js');
+  const ap = { estado: 'Aprobado', vistoBueno: { por: 'r' }, elementos: ['A'], supuestos: '' };
+  assert.equal(reabrirSiCambia(ap, { ...ap, porUltimo: 'x' }).estado, 'Aprobado');
+  assert.deepEqual(reabrirSiCambia(ap, { ...ap, supuestos: 'nuevo' }), { ...ap, supuestos: 'nuevo', estado: 'En revisión', vistoBueno: null });
+  const rv = { ...ap, estado: 'En revisión' };
+  assert.equal(reabrirSiCambia(rv, { ...rv, elementos: [] }).vistoBueno, null);
+  const pr = { ...ap, estado: 'Propuesto' };
+  assert.equal(reabrirSiCambia(pr, { ...pr, elementos: [] }).vistoBueno.por, 'r');
+});

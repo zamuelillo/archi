@@ -29,3 +29,15 @@ test('requisitosPorElemento: cuenta activas, ignora Rechazado y detecta cambios'
   assert.deepEqual(m.get('CAP-0001'), { refs: ['req:R1', 'req:R2'], cambiado: true });
   assert.equal(m.has('SRV-0001'), false);
 });
+
+test('I6: una traza a un sistema de Requisitos (req:sis/…) no cuenta como requisito', () => {
+  const enlaces = [
+    { uid: 'a', de: 'arq:CAP-0001', a: 'req:sis/SIS-1', activo: true },
+    { uid: 'b', de: 'arq:SRV-0001', a: 'req:sis/SIS-2', activo: true },
+    { uid: 'c', de: 'arq:SRV-0001', a: 'req:R1', activo: true },
+  ];
+  const objetos = new Map([['req:sis/SIS-1', { tipo: 'sistema' }], ['req:R1', { tipo: 'requisito', estado: 'Aprobado', version: 'rev 1' }]]);
+  const m = requisitosPorElemento(enlaces, objetos);
+  assert.equal(m.has('CAP-0001'), false);
+  assert.deepEqual(m.get('SRV-0001').refs, ['req:R1']);
+});
