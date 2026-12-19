@@ -8,22 +8,37 @@ import { crearBuzon } from '../../../motor/buzon.js';
 import * as MEN from '../../../motor/mensajes.js';
 import { abrirModelo } from './almacen.js';
 import { VISTAS } from './catalogo.js';
+import { impacto as impactoDe, usosDe } from './modelo.js';
+import { validar } from './validacion.js';
+import { formularioElemento, formularioRelacion, formularioVista, confirmar, esc } from './formularios.js';
+import { pintarPanel, pintarAvisos } from './panel.js';
 import { dibujarVista } from './dibujo.js';
 import { montarLienzo } from './lienzo.js';
 
 const ID = 'arquitectura', NOMBRE = "Arquitectura";
 const $ = s => document.querySelector(s);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const toast = m => { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3500); };
-const X = { io: null, ident: null, P: '', R: null, almacen: null, mensajes: [], vista: null, colorPor: 'tipo', lienzo: null, marcas: undefined, seleccion: null };
+const toast = (m, err) => { const t = $('#toast'); t.textContent = m; t.className = err ? 'err' : ''; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, err ? 6000 : 3500); };
+const X = { io: null, ident: null, P: '', R: null, almacen: null, mensajes: [], vista: null, colorPor: 'tipo', lienzo: null, marcas: undefined, seleccion: null, ficha: false, impacto: null, conflictos: [] };
 const INICIO = '../../inicio.html?elegir';
 const IR_A = [{ titulo: 'Pantalla inicial', sub: 'Proyecto, usuario y módulos', href: INICIO }, { titulo: 'Usuarios y roles', sub: 'Registro de usuarios del proyecto', href: '../../usuarios.html?volver=modulos/' + ID + '/index.html' }];
+const FILAS = [['C', 'Capacidades (C)'], ['L', 'Lógica (L)'], ['S', 'Servicios (S)'], ['P', 'Recursos (P)']];
 
 const roles = () => PR.rolesEn(X.R, X.ident.cuenta, ID);
+const puedeEditar = () => roles().some(r => ['tec', 'resp', 'admin'].includes(r));
 const modelo = () => X.almacen.modelo();
-const vistasOrdenadas = () => [...modelo().vistas.values()].sort((a, b) => a.id < b.id ? -1 : 1);
+const vistaActual = () => X.vista && modelo().vistas.get(X.vista);
+const nombreVista = v => `${v.codigoNaf ? v.codigoNaf + ' · ' : ''}${v.nombre || VISTAS[v.codigoNaf]?.nombre || v.id}`;
+const vistasOrdenadas = () => [...modelo().vistas.values()].sort((a, b) => (a.codigoNaf || '') < (b.codigoNaf || '') ? -1 : (a.codigoNaf || '') > (b.codigoNaf || '') ? 1 : a.id < b.id ? -1 : 1);
 const buscar = q => [...modelo().elementos.values()].filter(e => !q || `${e.id} ${e.codigo} ${e.nombre}`.toLowerCase().includes(q.toLowerCase()))
-  .map(e => ({ id: e.id, titulo: `${e.codigo ? e.codigo + ' · ' : ''}${e.nombre}`, sub: e.id, abrir: () => { const v = vistasOrdenadas().find(x => (x.elementos || []).includes(e.id)); if (v && v.id !== X.vista) redibujar(v.id); X.lienzo?.seleccionar(e.id); } }));
+  .map(e => ({ id: e.id, titulo: `${e.codigo ? e.codigo + ' · ' : ''}${e.nombre}`, sub: e.id, abrir: () => irAElemento(e.id) }));
+/* Abrir = seleccionar en la vista actual si está; si no, mostrar su ficha en el panel. */
+function irAElemento(id) {
+  if ((vistaActual()?.elementos || []).includes(id)) { X.ficha = false; X.lienzo?.seleccionar(id); }
+  else { X.lienzo?.seleccionar(null); X.ficha = true; seleccionado(id); }
+}
+const falla = e => toast((e && e.message) || String(e), true);
+async function intentar(f, ok) { try { const r = await f(); if (ok) toast(ok); return r; } catch (e) { falla(e); } }
+
 let tutorial = null;
 const ITINERARIOS = [{ id: 'basico', titulo: 'Primeros pasos', desc: 'La cabecera común, la vista y el lienzo.', pasos: [
   { t: 'Bienvenido a ' + NOMBRE, x: 'Este módulo dibuja las vistas NAFv4 del modelo de arquitectura guardado en la carpeta del proyecto.' },
@@ -40,8 +55,8 @@ async function iniciar() {
   const buzon = crearBuzon({ perfil: ID, io: () => X.io, P: () => X.P, ident: () => X.ident, nombre: () => PR.nombreDe(X.R, X.ident.cuenta, X.ident.usuario), mensajes: () => X.mensajes, enlaces: () => [],
     conRol: () => roles().length > 0, recargar: cargar, toast, claseBoton: 'btn sm' });
   cab.ponerBuzon(buzon.boton);
-  X.almacen = await abrirModelo(X.io, X.P, { quien: () => X.ident.cuenta, cliente: X.ident.equipo || '', alCambio: () => programar() });
-  if (!PR.ESCRITORIO) window.__arq = { almacen: X.almacen, redibujar };      // solo para las pruebas
+  X.almacen = await abrirModelo(X.io, X.P, { quien: () => X.ident.cuenta, cliente: X.ident.equipo || '', alCambio: () => programar(), alConflicto });
+  if (!PR.ESCRITORIO) window.__arq = { almacen: X.almacen, redibujar, conflicto: alConflicto };      // solo para las pruebas
   X.vista = new URLSearchParams(location.search).get('vista');
   await cargar(); buzon.actualizar();
 }
@@ -56,17 +71,114 @@ let pendiente = 0;
 function programar() { if (pendiente || !$('#lienzo')) return; pendiente = requestAnimationFrame(() => { pendiente = 0; redibujar(); }); }
 
 function pintar() {
-  const rs = roles(), vs = vistasOrdenadas();
+  const rs = roles(), ed = puedeEditar();
   $('#main').innerHTML = `<div class="barra-vista">
-      <label class="f">Vista<select class="inp" id="sel-vista">${vs.map(v => `<option value="${esc(v.id)}">${esc((v.codigoNaf ? v.codigoNaf + ' · ' : '') + (v.nombre || VISTAS[v.codigoNaf]?.nombre || v.id))}</option>`).join('') || '<option value="">Sin vistas</option>'}</select></label>
-      <label class="f">Colorear por<select class="inp" id="sel-color"><option value="tipo">Tipo</option><option value="capa">Capa C3</option></select></label>
+      <div id="cab-vista" class="row"></div>
+      <label class="f">Color por<select class="inp" id="sel-color"><option value="tipo">Tipo</option><option value="capa">Capa C3</option></select></label>
+      <div class="row" id="acc-vista"></div>
       <div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div>
     </div>
-    <div id="lienzo" aria-label="Lienzo de la vista"></div>`;
-  $('#sel-vista').onchange = e => redibujar(e.target.value);
+    <div id="disposicion">
+      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<div id="vistas-grupos"></div></nav>
+      <div id="lienzo" aria-label="Lienzo de la vista"></div>
+      <aside id="panel" aria-label="Elemento seleccionado"></aside>
+    </div>
+    <details id="avisos"><summary>Avisos (0)</summary><div class="cuerpo-avisos"></div></details>`;
+  if ($('#btn-nueva-vista')) $('#btn-nueva-vista').onclick = nuevaVista;
   $('#sel-color').value = X.colorPor;
   $('#sel-color').onchange = e => { X.colorPor = e.target.value; redibujar(); };
   X.lienzo?.destruir(); X.lienzo = null; redibujar();
+}
+
+function pintarLista() {
+  const vs = vistasOrdenadas(), g = $('#vistas-grupos'); if (!g) return;
+  g.innerHTML = FILAS.map(([f, t]) => { const l = vs.filter(v => (v.codigoNaf || '?')[0] === f); return l.length ? `<h4>${esc(t)}</h4>${l.map(v => `<button type="button" class="btn sm vista-item${v.id === X.vista ? ' on' : ''}" data-vista="${esc(v.id)}" title="${esc(VISTAS[v.codigoNaf] ? VISTAS[v.codigoNaf].nombreNaf : '')}">${esc(nombreVista(v))}</button>`).join('')}` : ''; }).join('') || '<p class="muted small">Todavía no hay vistas.</p>';
+  g.querySelectorAll('[data-vista]').forEach(b => b.onclick = () => { X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(b.dataset.vista); });
+}
+
+/* Cabecera de la vista: estado, flujo de aprobación y altas de elementos. */
+function pintarCabecera() {
+  const v = vistaActual(), cab = $('#cab-vista'), acc = $('#acc-vista'); if (!cab) return;
+  if (!v) { cab.innerHTML = ''; acc.innerHTML = ''; return; }
+  const rs = roles(), ed = puedeEditar(), mio = X.ident.cuenta, propia = v.porUltimo === mio;
+  const def = VISTAS[v.codigoNaf];
+  cab.innerHTML = `<strong>${esc(nombreVista(v))}</strong>${def ? `<span class="muted small">${esc(def.nombreNaf)}</span>` : ''}
+    <span class="chip-estado" id="v-estado">${esc(v.estado || 'Propuesto')}${v.vistoBueno ? ' · Visto bueno de ' + esc(v.vistoBueno.por) : ''}</span>`;
+  const b = (id, t, extra = '') => `<button type="button" class="btn sm" id="${id}"${extra}>${t}</button>`;
+  acc.innerHTML = [
+    ed && b('btn-nuevo-elem', 'Añadir elemento nuevo'), ed && b('btn-existente', 'Añadir existente…'),
+    ed && v.estado !== 'En revisión' && v.estado !== 'Aprobado' && b('v-revision', 'Enviar a revisión'),
+    rs.includes('rev') && v.estado === 'En revisión' && b('v-visto', 'Visto bueno'),
+    rs.includes('resp') && v.estado !== 'Aprobado' && b('v-aprobar', 'Aprobar', v.estado !== 'En revisión' || propia ? ` disabled title="${propia ? 'No puedes aprobar una vista que editaste por último' : 'Primero debe estar en revisión'}"` : ''),
+    ed && b('btn-borrar-vista', 'Borrar vista')].filter(Boolean).join('');
+  const on = (id, f) => { const e = $('#' + id); if (e) e.onclick = f; };
+  on('btn-nuevo-elem', elementoNuevo); on('btn-existente', elementoExistente); on('btn-borrar-vista', borrarVista);
+  on('v-revision', () => cambiarEstado(v => ({ ...v, estado: 'En revisión', vistoBueno: null })));
+  on('v-visto', () => cambiarEstado(v => ({ ...v, vistoBueno: { por: X.ident.cuenta, ts: new Date().toISOString() } })));
+  on('v-aprobar', () => { if (vistaActual()?.porUltimo === X.ident.cuenta) return toast('No puedes aprobar una vista que editaste por último', true); cambiarEstado(v => ({ ...v, estado: 'Aprobado' })); });
+}
+/* Toda escritura de la vista anota quién fue el último. */
+const guardarVista = v => X.almacen.guardarVista({ ...v, porUltimo: X.ident.cuenta });
+const cambiarEstado = f => intentar(() => guardarVista(f(vistaActual())));
+
+async function nuevaVista() {
+  const d = await formularioVista(); if (!d) return;
+  const v = await intentar(async () => { const n = await X.almacen.crearVista(d); await guardarVista(n); return n; }, 'Vista creada');
+  if (v) { X.seleccion = null; redibujar(v.id); }
+}
+async function borrarVista() {
+  const v = vistaActual(); if (!v || !await confirmar('Borrar vista', `Se borrará la vista «${nombreVista(v)}». Los elementos no se borran del modelo. ¿Borrar?`, { boton: 'Borrar', peligro: true })) return;
+  if (await intentar(() => X.almacen.borrarVista(v.id), 'Vista borrada') !== undefined) X.vista = null;
+}
+async function elementoNuevo() {
+  const v = vistaActual(), def = v && VISTAS[v.codigoNaf]; if (!def) return;
+  const d = await formularioElemento(null, { tiposPermitidos: def.tipos }); if (!d) return;
+  await intentar(async () => { const e = await X.almacen.crearElemento(d); await guardarVista({ ...vistaActual(), elementos: [...(vistaActual().elementos || []), e.id] }); }, 'Elemento creado');
+}
+function elementoExistente() {
+  const v = vistaActual(), def = v && VISTAS[v.codigoNaf]; if (!def) return;
+  const libres = q => buscar(q).filter(r => { const e = modelo().elementos.get(r.id); return def.tipos.includes(e.tipo) && !(v.elementos || []).includes(e.id); })
+    .map(r => ({ ...r, abrir: () => intentar(() => guardarVista({ ...vistaActual(), elementos: [...(vistaActual().elementos || []), r.id] }), 'Añadido a la vista') }));
+  abrirBuscador({ placeholder: 'Añadir un elemento existente…', buscar: libres, vacio: 'No hay más elementos de los tipos de esta vista' });
+}
+
+const accionesPanel = {
+  seleccionar: id => { X.ficha = !(vistaActual()?.elementos || []).includes(id); if (X.ficha) { X.lienzo?.seleccionar(null); seleccionado(id); } else X.lienzo?.seleccionar(id); },
+  async editar(e) { const d = await formularioElemento(e, { tiposPermitidos: [e.tipo] }); if (d) await intentar(() => X.almacen.guardarElemento(d), 'Elemento guardado'); },
+  async relacion(e) { const d = await formularioRelacion({ de: e, M: modelo() }); if (d) await intentar(() => X.almacen.crearRelacion(d), 'Relación creada'); },
+  async borrarRelacion(id) { if (await confirmar('Borrar relación', 'Se borrará la relación ' + id + '. ¿Borrar?', { boton: 'Borrar', peligro: true })) await intentar(() => X.almacen.borrarRelacion(id), 'Relación borrada'); },
+  impacto: e => { X.impacto = X.impacto ? null : impactoDe(modelo(), e.id); redibujar(); },
+  async quitar(e) { const v = vistaActual(); await intentar(() => guardarVista({ ...v, elementos: v.elementos.filter(x => x !== e.id) }), 'Quitado de la vista'); },
+  async borrar(e) {
+    const u = usosDe(modelo(), e.id);
+    if (!await confirmar('Borrar elemento', `Se usa en ${u.relaciones.length} relaciones y ${u.vistas.length} vistas. ¿Borrar?`, { boton: 'Borrar', peligro: true })) return;
+    if (await intentar(() => X.almacen.borrarElemento(e.id), 'Elemento borrado') !== undefined) { X.seleccion = null; X.ficha = false; X.impacto = null; }
+  },
+};
+function seleccionado(id) { if (id !== X.seleccion) X.impacto = null; X.seleccion = id; pintarPanelActual(); marcarImpacto(); }
+function pintarPanelActual() {
+  const p = $('#panel'); if (!p) return;
+  if (X.seleccion && !modelo().elementos.has(X.seleccion)) { X.seleccion = null; X.ficha = false; X.impacto = null; }
+  pintarPanel(p, { M: modelo(), id: X.seleccion, vista: vistaActual(), puede: puedeEditar(), impacto: X.impacto, acciones: accionesPanel });
+}
+function marcarImpacto() {
+  const ids = new Set((X.impacto || []).map(e => e.id));
+  document.querySelectorAll('#lienzo g[data-id]').forEach(g => g.classList.toggle('impacto', ids.has(g.getAttribute('data-id'))));
+}
+
+/* Conflictos: aviso, lista en el panel de avisos y reaplicar la versión propia. */
+function alConflicto(r) { X.conflictos.push(r); toast('Conflicto en ' + r.k + ': revisa Avisos', true); pintarAvisosActual(); }
+function pintarAvisosActual() {
+  const a = $('#avisos'); if (!a || !X.almacen) return;
+  pintarAvisos(a, { M: modelo(), avisos: validar(modelo(), {}), conflictos: X.conflictos, copias: X.almacen.estado?.copias || [], acciones: {
+    seleccionar: accionesPanel.seleccionar,
+    descartar: i => { X.conflictos.splice(i, 1); pintarAvisosActual(); },
+    async aplicar(i) {
+      const c = X.conflictos[i]; if (!c) return;
+      const guarda = c.k.startsWith('vistas/') ? X.almacen.guardarVista : c.k.startsWith('elementos/') ? X.almacen.guardarElemento : null;
+      if (!guarda || !c.mia) return toast('No hay una versión propia que aplicar', true);
+      if (await intentar(() => guarda(c.mia), 'Tu versión se ha vuelto a guardar') !== undefined) { X.conflictos.splice(i, 1); pintarAvisosActual(); }
+    } } });
 }
 
 /* Dibuja la vista pedida (o la actual, o la primera). Si es la misma, conserva el zoom y la selección. */
@@ -75,15 +187,14 @@ function redibujar(vistaId) {
   const vs = vistasOrdenadas(), mismo = !vistaId || vistaId === X.vista;
   if (vistaId) X.vista = vistaId;
   if (!modelo().vistas.has(X.vista)) X.vista = vs[0]?.id || null;
-  const sel = $('#sel-vista'); if (sel) {
-    const ops = vs.map(v => v.id).join('|');
-    if (sel.dataset.ops !== ops) { sel.innerHTML = vs.map(v => `<option value="${esc(v.id)}">${esc((v.codigoNaf ? v.codigoNaf + ' · ' : '') + (v.nombre || VISTAS[v.codigoNaf]?.nombre || v.id))}</option>`).join('') || '<option value="">Sin vistas</option>'; sel.dataset.ops = ops; }
-    sel.value = X.vista || '';
-  }
-  const cont = $('#lienzo'), estado = mismo && X.lienzo ? X.lienzo.estado() : undefined, previa = mismo ? X.seleccion : null;
+  pintarLista(); pintarCabecera();
+  const cont = $('#lienzo'), estado = mismo && X.lienzo ? X.lienzo.estado() : undefined, previa = mismo ? X.seleccion : null, ficha = X.ficha, imp = X.impacto;
   X.lienzo?.destruir();
-  if (!X.vista) { cont.innerHTML = '<p class="muted" style="padding:16px">Todavía no hay vistas en este proyecto.</p>'; X.lienzo = null; return; }
-  X.lienzo = montarLienzo(cont, dibujarVista(modelo(), X.vista, { colorPor: X.colorPor, marcas: X.marcas }), { estado, alSeleccionar: id => { X.seleccion = id; } });
-  X.seleccion = null; if (previa) X.lienzo.seleccionar(previa);
+  if (!X.vista) { cont.innerHTML = '<p class="muted" style="padding:16px">Todavía no hay vistas en este proyecto.</p>'; X.lienzo = null; X.seleccion = null; pintarPanelActual(); pintarAvisosActual(); return; }
+  X.lienzo = montarLienzo(cont, dibujarVista(modelo(), X.vista, { colorPor: X.colorPor, marcas: X.marcas }), { estado, alSeleccionar: id => { if (id || !X.ficha) seleccionado(id); } });
+  X.seleccion = null;
+  if (previa) { X.ficha = false; X.lienzo.seleccionar(previa); if (!X.seleccion && ficha && modelo().elementos.has(previa)) { X.ficha = true; X.seleccion = previa; } }
+  X.impacto = imp && X.seleccion && modelo().elementos.has(X.seleccion) ? impactoDe(modelo(), X.seleccion) : null;
+  pintarPanelActual(); marcarImpacto(); pintarAvisosActual();
 }
 iniciar().catch(e => { console.error(e); $('#main').innerHTML = `<div class="note err">No se pudo iniciar: ${esc(e.message)}</div>`; });

@@ -162,6 +162,15 @@ export const MODULOS = [
    "porCuenta": {
     "DEMO\\ana": [
      "admin"
+    ],
+    "DEMO\\luis": [
+     "tec"
+    ],
+    "DEMO\\eva": [
+     "resp"
+    ],
+    "DEMO\\nferrer": [
+     "rev"
     ]
    }
   }

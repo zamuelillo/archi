@@ -161,3 +161,113 @@ test('una vista con un id que ya no existe y una relación hacia él se dibuja s
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
+
+/* ---- Task 8: página con vistas, panel y formularios ---- */
+const crearVistaUI = async (page, codigo = 'C1') => {
+  await page.click('#btn-nueva-vista');
+  await page.selectOption('[name=codigoNaf]', codigo);
+  await page.click('#f-ok');
+  await page.waitForSelector('#lienzo svg');
+};
+const nuevoElemento = async (page, tipo, codigo, nombre) => {
+  await page.click('#btn-nuevo-elem');
+  await page.selectOption('[name=tipo]', tipo);
+  await page.fill('[name=codigo]', codigo); await page.fill('[name=nombre]', nombre);
+  await page.click('#f-ok');
+  await page.waitForSelector(`svg g[data-id]:has(text.nombre:text-is("${nombre}"))`);
+};
+async function c1Interfaz(page) {
+  await crearVistaUI(page);
+  await nuevoElemento(page, 'objetivo', 'O1', 'Objetivo');
+  await nuevoElemento(page, 'capacidad', 'C1', 'Cap uno');
+  await nuevoElemento(page, 'capacidad', 'C2', 'Cap dos');
+  for (const [cod, nom] of [['C1', 'Cap uno'], ['C2', 'Cap dos']]) {
+    await page.click('svg g[data-id^="OBJ"]'); await page.waitForSelector('#p-relacion');
+    await page.click('#p-relacion');
+    await page.selectOption('[name=tipo]', 'descompone');
+    await page.selectOption('[name=a]', { label: `${cod} · ${nom} (Capacidad)` });
+    await page.click('#f-ok');
+    await page.waitForFunction(n => document.querySelectorAll('svg path.arista').length >= n, cod === 'C1' ? 1 : 2);
+  }
+}
+
+test('crear una C1 desde los formularios, recargar, borrar con aviso e impacto', async () => {
+  const page = await abrir();
+  try {
+    await c1Interfaz(page);
+    assert.equal(await page.locator('svg g[data-id]').count(), 3);
+    assert.equal(await page.locator('svg path.arista').count(), 2);
+    await page.reload();
+    await page.waitForFunction(() => window.__arq && window.__arq.almacen);
+    await page.waitForSelector('svg g[data-id]');
+    assert.equal(await page.locator('svg g[data-id]').count(), 3);
+    assert.equal(await page.locator('svg path.arista').count(), 2);
+    await page.click('svg g[data-id^="OBJ"]');
+    await page.click('#p-impacto');
+    await page.waitForSelector('svg g.impacto');
+    assert.equal(await page.locator('svg g.impacto').count(), 2);
+    await page.click('svg g[data-id^="CAP"] >> nth=0');
+    await page.click('#p-borrar');
+    assert.match(await page.locator('#f-texto').textContent(), /Se usa en 1 relaciones y 1 vistas\. ¿Borrar\?/);
+    await page.click('#f-ok');
+    await page.waitForFunction(() => document.querySelectorAll('svg g[data-id]').length === 2);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('permisos: sin rol solo lectura, el técnico no aprueba, el responsable sí', async () => {
+  const page = await abrir();
+  try {
+    await crearC1(page);
+    for (const [usuario, nueva, aprobar, revision] of [['marta', 0, 0, 0], ['luis', 1, 0, 1], ['nferrer', 0, 0, 0], ['eva', 1, 1, 1]]) {
+      await page.goto(page.url().split('?')[0] + '?usuario=' + encodeURIComponent('DEMO\\' + usuario));
+      await page.waitForFunction(() => window.__arq && window.__arq.almacen);
+      await page.waitForSelector('svg g[data-id]');
+      assert.equal(await page.locator('#btn-nueva-vista').count(), nueva, usuario + ' nueva vista');
+      assert.equal(await page.locator('#v-aprobar').count(), aprobar, usuario + ' aprobar');
+      assert.equal(await page.locator('#v-revision').count(), revision, usuario + ' revisión');
+    }
+  } finally { await page.cerrar(); }
+});
+
+test('flujo de estados de la vista: revisión, visto bueno y aprobación (no por quien la editó el último)', async () => {
+  const page = await abrir();
+  try {
+    await crearC1(page);
+    const ir = async u => { await page.goto(page.url().split('?')[0] + '?usuario=' + encodeURIComponent('DEMO\\' + u)); await page.waitForSelector('svg g[data-id]'); };
+    await ir('luis'); await page.click('#v-revision');
+    await page.waitForFunction(() => /En revisión/.test(document.querySelector('#v-estado').textContent));
+    await ir('nferrer'); await page.click('#v-visto');
+    await page.waitForFunction(() => /Visto bueno/.test(document.querySelector('#v-estado').textContent));
+    await ir('eva'); assert.equal(await page.locator('#v-aprobar').isDisabled(), false);
+    await page.click('#v-aprobar');
+    await page.waitForFunction(() => /Aprobado/.test(document.querySelector('#v-estado').textContent));
+    const v = await page.evaluate(() => [...window.__arq.almacen.modelo().vistas.values()][0]);
+    assert.equal(v.estado, 'Aprobado'); assert.ok(v.vistoBueno.por);
+  } finally { await page.cerrar(); }
+});
+
+test('el responsable que editó la vista por último no puede aprobarla', async () => {
+  const page = await abrir('modulos/arquitectura/index.html?usuario=DEMO%5Ceva');
+  try {
+    await crearC1(page);
+    await page.waitForSelector('svg g[data-id]');
+    await page.click('#v-revision');
+    await page.waitForFunction(() => /En revisión/.test(document.querySelector('#v-estado').textContent));
+    assert.equal(await page.locator('#v-aprobar').isDisabled(), true);
+  } finally { await page.cerrar(); }
+});
+
+test('un conflicto sale en Avisos con «Aplicar mi versión» y «Descartar»', async () => {
+  const page = await abrir();
+  try {
+    await crearC1(page);
+    await page.waitForSelector('svg g[data-id]');
+    await page.evaluate(() => window.__arq.conflicto({ id: 'CAP-0001', k: 'elementos/CAP-0001', accion: 'guardar', por: 'otra', ts: 'x', mia: { ...window.__arq.almacen.modelo().elementos.get('CAP-0001'), nombre: 'Mi versión' }, suya: {}, suyaPor: 'otra', suyaTs: 'x' }));
+    await page.click('#avisos summary');
+    assert.equal(await page.locator('#lista-conflictos li').count(), 1);
+    await page.click('[data-aplicar="0"]');
+    await page.waitForFunction(() => window.__arq.almacen.modelo().elementos.get('CAP-0001').nombre === 'Mi versión');
+    assert.equal(await page.locator('#lista-conflictos li').count(), 0);
+  } finally { await page.cerrar(); }
+});
