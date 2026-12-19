@@ -1,14 +1,47 @@
 # Módulo Arquitectura
 
-Creado con `herramientas/nuevo-modulo.py`. Añadirlo no ha tocado el motor: el motor lo conoce por su manifiesto.
+Módulo de Vértice que guarda el modelo de arquitectura NAFv4 + Taxonomía C3 de un proyecto (capacidades, nodos, actividades, servicios y recursos) y dibuja automáticamente sus vistas en SVG: C1, C3, L2/L3, L4, S1, P1/P2 y P3. Permite trazar los elementos a los requisitos del módulo Requisitos, valida el modelo, ofrece una matriz de trazabilidad y exporta a SVG, PNG y Markdown.
+
+## Ficheros
 
 | Fichero | Qué es |
 | --- | --- |
-| `modulo.json` | Manifiesto: nombre, icono y tecla de la pantalla inicial; carpeta de datos (`arquitectura/`); los cuatro roles estándar (Administrador, Responsable, Técnico, Revisor); clave en el registro de usuarios (`arq`); prefijo de trazas (`arq:`); paquete; ganchos y API pública |
-| `index.html`, `js/app.js` | La página, con la cabecera, el buscador y el tutorial comunes |
-| `js/publico.js` | API pública (solo lectura para los demás módulos) |
-| `js/motor.js` | Ganchos para el motor: crear su parte del proyecto, demo, información y paquete |
+| `modulo.json` | Manifiesto del módulo (contrato v3): roles, prefijo de trazas `arq`, ganchos y API pública |
+| `index.html`, `css/` | La página y sus estilos |
+| `js/app.js` | Página: lista de vistas, lienzo, panel, avisos, matriz, exportar y tutorial |
+| `js/catalogo.js` | Tipos de elemento, relaciones admitidas, capas C3, vistas NAF y estados (solo datos) |
+| `js/modelo.js` | Operaciones puras sobre el modelo: ids, relaciones permitidas, usos e impacto |
+| `js/almacen.js` | Lectura y escritura del modelo en la carpeta compartida (`abrirColeccion` del motor) |
+| `js/validacion.js` | Avisos de validación del modelo |
+| `js/disposicion.js` | Disposición automática (árbol y capas) de cada vista |
+| `js/dibujo.js` | Dibujo SVG de una vista |
+| `js/lienzo.js` | Zoom, desplazamiento y selección en el lienzo |
+| `js/panel.js`, `js/formularios.js` | Panel del elemento y formularios de alta y edición |
+| `js/trazas.js` | Objetos trazables y requisitos por elemento |
+| `js/matriz.js` | Matriz de trazabilidad capacidad - actividad - servicio - recurso |
+| `js/exportar.js` | Exportación a SVG, PNG y Markdown |
+| `js/demo.js` | Datos de demostración (C1 de la Fuerza Conjunta Desplegada, L4, S1, P1 y una traza a `req:EPS-L1-001`) |
+| `js/motor.js` | Ganchos para el motor: información, demo, paquete y objetos trazables |
+| `js/publico.js` | API pública de solo lectura: `resumen`, `leerModelo(io, P)` y `capacidades(io, P)` |
 
-Reglas: el módulo no lee las carpetas de otros; de otro módulo solo importa su `publico.js`. Para mensajes propios, decláralos en `mensajes` del manifiesto (`{ "tipo": { "nombre": "…", "para": "<id del módulo destino>" } }`) y, en el módulo destino, quién los atiende (`atienden`).
+## Datos en la carpeta compartida
 
-Después de cambiar `modulo.json`, ejecuta `python3 herramientas/indice-modulos.py`.
+```
+<proyecto>/arquitectura/vertice/
+  elementos/<id>.json    CAP-0001, SRV-0001, NOD-0001…  (un fichero por elemento)
+  relaciones/<id>.json   REL-0001…
+  vistas/<id>.json       VIS-0001…  (elementos de la vista, propósito, supuestos, estado)
+  conflictos/            copias de escrituras simultáneas, para revisar
+```
+
+Las referencias de traza usan el id estable (`arq:CAP-0001`), nunca el código visible.
+
+## Integrarlo en Modular
+
+1. Copiar la carpeta `app/modulos/arquitectura/` en `app/modulos/` de Modular.
+2. Regenerar el índice de módulos: `python3 herramientas/indice-modulos.py`.
+3. Ejecutar las pruebas: `npm run pruebas` y `npm run e2e`.
+
+## Pendiente conocido (ver `MOTOR-ORIGEN.md`)
+
+El panel de trazas de Requisitos pide `con: ['planificacion', 'calificacion:requisito']`; para ver en la ficha del requisito las capacidades y servicios que lo cubren hay que añadir `'arquitectura'` a su `con`. Mientras tanto la traza se ve en los dos sentidos solo desde Arquitectura.

@@ -46,10 +46,15 @@ const falla = e => toast((e && e.message) || String(e), true);
 async function intentar(f, ok) { try { const r = await f(); if (ok) toast(ok); return r; } catch (e) { falla(e); } }
 
 let tutorial = null;
-const ITINERARIOS = [{ id: 'basico', titulo: 'Primeros pasos', desc: 'La cabecera común, la vista y el lienzo.', pasos: [
-  { t: 'Bienvenido a ' + NOMBRE, x: 'Este módulo dibuja las vistas NAFv4 del modelo de arquitectura guardado en la carpeta del proyecto.' },
+const ITINERARIOS = [{ id: 'basico', titulo: 'Primeros pasos', desc: 'Vistas, lienzo, panel, trazas a requisitos, avisos y exportar.', pasos: [
+  { t: 'Bienvenido a ' + NOMBRE, x: 'Este módulo dibuja las vistas NAFv4 del modelo de arquitectura guardado en la carpeta compartida del proyecto.' },
   { t: 'Tus roles', x: 'Aquí ves tus roles en este módulo. Los asigna su administrador en la pantalla inicial.', sel: '#mis-roles' },
-  { t: 'El lienzo', x: 'Rueda para acercar, arrastra el fondo para desplazar y haz clic en una caja para seleccionarla.', sel: '#lienzo' },
+  { t: 'Las vistas', x: 'A la izquierda, las vistas agrupadas por fila NAF: capacidades (C), lógica (L), servicios (S) y recursos (P). Elige una para dibujarla; la Matriz muestra la trazabilidad completa.', sel: '#lista-vistas' },
+  { t: 'El lienzo', x: 'Rueda para acercar, arrastra el fondo para desplazar y haz clic en una caja para seleccionarla. La disposición es automática.', sel: '#lienzo' },
+  { t: 'El panel del elemento', x: 'Al seleccionar una caja, el panel muestra su ficha, sus relaciones y qué se vería afectado si cambia.', sel: '#panel' },
+  { t: 'Trazas a requisitos', x: 'En una capacidad, servicio, nodo, actividad o recurso, el bloque «Requisitos» del panel enlaza con los requisitos del módulo Requisitos. «Resaltar sin requisito» marca los que aún no tienen ninguno.', sel: '#chk-resaltar' },
+  { t: 'Avisos', x: 'Aquí se listan los problemas del modelo (relaciones o campos que faltan, elementos huérfanos) y los conflictos con otros usuarios.', sel: '#avisos' },
+  { t: 'Exportar', x: 'Cada vista se exporta como SVG, PNG o Markdown; el proyecto completo, en un solo Markdown.', sel: '#btn-exp-proyecto' },
   { t: 'Buscar', x: 'Pulsa «Buscar» o Ctrl K para encontrar un elemento.', sel: '#vx-buscar' }] }];
 
 async function iniciar() {

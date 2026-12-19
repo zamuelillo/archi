@@ -6,7 +6,7 @@ import { objetosDeModelo } from './trazas.js';
 
 export async function crear() { return null; }
 export async function info(io, P) { const r = await resumen(io, P); return { hay: r.elementos + r.vistas > 0, ...r }; }
-export async function sembrarDemo() { return false; }
+export async function sembrarDemo(io, P, usuarios) { return (await import('./demo.js')).sembrarDemo(io, P, usuarios); }
 export function comprobarPaquete(por, ficheros = []) {
   const n = ficheros.filter(f => f.ruta.startsWith('arquitectura/vertice/') && f.ruta.endsWith('.json')).length;
   return { problemas: [], texto: n ? `${n} ficheros de Arquitectura` : '' };

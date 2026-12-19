@@ -16,10 +16,22 @@ test('el módulo abre desde la pantalla inicial', async () => {
 });
 
 /* Abre el módulo y espera al almacén; devuelve la página. */
-async function abrir(ruta = 'modulos/arquitectura/index.html') {
+async function abrir(ruta = 'modulos/arquitectura/index.html', { demo = false } = {}) {
   const page = await pagina(E);
   await page.ir(ruta);
   await page.waitForFunction(() => window.__arq && window.__arq.almacen, null, { timeout: 20000 });
+  /* Las pruebas parten de un modelo vacío; la demo (4 vistas) se quita salvo que se pida. */
+  if (!demo) {
+    await page.evaluate(async () => {
+      const A = window.__arq.almacen, M = A.modelo();
+      for (const id of [...M.vistas.keys()]) await A.borrarVista(id);
+      for (const id of [...M.elementos.keys()]) await A.borrarElemento(id);
+      window.__arq.redibujar();
+      const { leerEnlaces, retirarEnlace } = await import('../../motor/enlaces.js'), PR = await import('../../motor/proyecto.js');
+      const io = await PR.abrirIo(PR.identidadDemo()), P = await PR.carpetaProyecto(io);
+      for (const e of (await leerEnlaces(io, P)).filter(e => e.activo && (e.de.startsWith('arq:') || e.a.startsWith('arq:')))) await retirarEnlace(io, P, e.uid, { por: 'prueba', perfil: 'arquitectura' });
+    });
+  }
   return page;
 }
 /* Crea una C1 con un objetivo y tres capacidades; devuelve los ids. */
@@ -363,6 +375,28 @@ test('exportación: SVG, PNG (firma PNG) y Markdown de la vista, y Markdown del 
     const pr = await bajar('#btn-exp-proyecto');
     assert.match(pr.nombre, /^arquitectura-.+\.md$/);
     assert.match(pr.datos.toString(), /^# Arquitectura — [\s\S]*## \[Vista C1\]/);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('demo: cuatro vistas, la C1 con 16 cajas, matriz con filas y traza a EPS-L1-001', async () => {
+  const page = await abrir('modulos/arquitectura/index.html', { demo: true });
+  try {
+    await page.waitForSelector('#vistas-grupos [data-vista]');
+    assert.equal(await page.locator('#vistas-grupos [data-vista]').count(), 4);
+    await page.locator('#vistas-grupos [data-vista]', { hasText: 'C1' }).first().click();
+    await page.waitForSelector('svg g[data-id]');
+    assert.equal(await page.locator('svg g[data-id]').count(), 16);
+    await page.locator('#btn-matriz').click();
+    assert.ok(await page.locator('#lienzo table tbody tr, #main table tbody tr').count() > 0);
+    const traza = await page.evaluate(async () => {
+      const { datosTrazas } = await import('../../motor/interfaz/trazas.js');
+      const PR = await import('../../motor/proyecto.js');
+      const io = await PR.abrirIo(PR.identidadDemo()), P = await PR.carpetaProyecto(io);
+      const C = await datosTrazas(io, P, true);
+      return C.enlaces.filter(e => e.activo && e.de.startsWith('arq:') && e.a === 'req:EPS-L1-001').length;
+    });
+    assert.equal(traza, 1);
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
