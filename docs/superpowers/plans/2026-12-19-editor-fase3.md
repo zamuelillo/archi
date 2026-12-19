@@ -117,7 +117,7 @@
 - Consumes: `relacionesPosibles` (Task 1), `X.disp.anotar` (Task 3).
 - Produces:
   - `montarLienzo(…, { alEnlazar(deId, aId), alSoltarTipo(tipo, {x, y}) })`; devuelve además `aModelo(clientX, clientY) → {x, y}` (unidades de las cajas, sin el desplazamiento de `g.mundo`) y `centroVisible() → {x, y}`.
-  - Con `editable` y exactamente una caja seleccionada, `circle.conector` (r 6) en el borde derecho de esa caja. `pointerdown` en él inicia el modo `enlace`: `line.enlace-prov` hasta el puntero; al soltar sobre otra `g.caja[data-id]` llama `alEnlazar`; en el fondo, en la misma caja o con Esc, nada. `ocupado()` es verdadero mientras dura.
+  - Con `editable` y exactamente una caja seleccionada, `circle.conector` (r 8) en el borde derecho de esa caja. `pointerdown` en él inicia el modo `enlace`: `line.enlace-prov` hasta el puntero; al soltar sobre otra `g.caja[data-id]` llama `alEnlazar`; en el fondo, en la misma caja o con Esc, nada. `ocupado()` es verdadero mientras dura.
   - `elegirRelacion(opciones, M) → Promise<opción|null>` (formularios.js): un `select name="opcion"` con «Nombre de · verbo · Nombre a».
   - `crearModelado(ctx) → { enlazar(deId, aId), soltarTipo(tipo, punto|null), nuevoElemento(), relacionPanel(e), borrar(e) }` (modelado.js). `enlazar`: `exige(puedeEditar())`; 0 opciones → toast «No hay ninguna relación válida en esta vista entre X e Y» o «Ya existe esa relación»; 1 → crear; varias → `elegirRelacion`. Tras crear, `anotar('crear relación', [{ clave: 'rel:'+id, doc: 'relacion', despues: r }])`. El formulario del panel (`accionesPanel.relacion`) también anota.
 - [ ] **Step 1: Pruebas e2e que fallan:**

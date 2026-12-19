@@ -62,7 +62,7 @@ export function montarLienzo(contenedor, svg, { alSeleccionar = () => {}, estado
     const g = editable && sel.length === 1 && grupo(sel[0]);
     if (g && g.matches('g.caja')) {
       const c = cajaDe(g), k = document.createElementNS(SVGNS, 'circle');
-      k.setAttribute('class', 'conector'); k.setAttribute('cx', c.w); k.setAttribute('cy', c.h / 2); k.setAttribute('r', 6);
+      k.setAttribute('class', 'conector'); k.setAttribute('cx', c.w); k.setAttribute('cy', c.h / 2); k.setAttribute('r', 8);
       const t = document.createElementNS(SVGNS, 'title'); t.textContent = 'Arrastra hasta otra caja para relacionarlas'; k.append(t);
       g.append(k);
     }

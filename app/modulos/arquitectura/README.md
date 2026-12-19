@@ -63,7 +63,7 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 ## Modelado desde el lienzo (fase 3)
 
 - Paleta «Crear:» con los tipos que admite la vista. Arrastrar uno al lienzo abre el formulario con el tipo fijo y la caja queda centrada donde se soltó; pulsarlo la crea en el centro de lo que se ve. Si la vista no tenía posiciones guardadas, antes se fijan las demás cajas donde se ven.
-- Con una sola caja seleccionada aparece un punto azul en su borde derecho; arrastrarlo hasta otra caja crea la relación. Solo se ofrecen relaciones válidas entre esos tipos y que la vista dibuja, en los dos sentidos y sin repetir una existente; con una sola opción se crea directamente, con varias se elige. Soltar en el fondo, en la misma caja o pulsar Esc no crea nada.
+- Con una sola caja seleccionada aparece un punto en su borde derecho; arrastrarlo hasta otra caja crea la relación. Solo se ofrecen relaciones válidas entre esos tipos y que la vista dibuja, en los dos sentidos y sin repetir una existente; con una sola opción se crea directamente, con varias se elige. Soltar en el fondo, en la misma caja o pulsar Esc no crea nada.
 - Las altas (paleta, punto de conexión, «Añadir elemento nuevo» y «Nueva relación» del panel) son pasos de deshacer. Deshacer un elemento no lo borra si ya tiene relaciones, está en otra vista o alguien lo cambió; rehacer lo repone con el mismo id, en su vista y su posición.
 - Añadir un elemento reabre una vista aprobada (pasa a «En revisión»); una relación nueva no toca la vista.
 - Borrar un elemento avisa de en qué vistas está y cuántas relaciones de cada tipo se borrarán con él.
