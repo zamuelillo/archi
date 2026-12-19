@@ -5,7 +5,7 @@
    ===================================================================== */
 import { abrirColeccion, estable, nombreFichero } from '../../../motor/almacen/coleccion.js';
 import { carpetaDatos } from '../../../motor/modulos.js';
-import { siguienteId, relacionPermitida, usosDe, reabrirSiCambia, fusionarVista } from './modelo.js';
+import { siguienteId, relacionPermitida, usosDe, reabrirSiCambia, fusionarVista, fusionarPosiciones } from './modelo.js';
 
 const COLECCIONES = { elementos: 'elementos', relaciones: 'relaciones', vistas: 'vistas' };
 const MAX_INTENTOS = 5;
@@ -26,6 +26,9 @@ const MSG_OCUPADO = 'Otro usuario está dando de alta en este proyecto o la carp
 
 /* abrirModelo(io, P, { quien, cliente, alCambio, alConflicto, sondeoMs, bloqueo }) → Promise<Almacen>
    Se resuelve cuando la carga inicial de las tres colecciones ha terminado. */
+const MAX_MOVER = 3;
+const espera = ms => new Promise(r => setTimeout(r, ms));
+
 export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCambio = () => {}, alConflicto = () => {}, sondeoMs = 3000, bloqueo = BLOQUEO } = {}) {
   const M = { elementos: new Map(), relaciones: new Map(), vistas: new Map() };
   /* Conflictos del motor, numerados y por ruta: una escritura mira solo los llegados a su ruta desde que empezó.
@@ -34,7 +37,8 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
   const porRuta = new Map();
   const anotar = (k, id) => { const l = porRuta.get(k) || []; l.push({ n: ++nConflictos, id }); if (l.length > MAX_POR_RUTA) l.shift(); porRuta.set(k, l); };
   const desde = (n, k) => (porRuta.get(k) || []).filter(x => x.n > n).map(x => x.id);
-  const creando = new Set();      // rutas en alta: su conflicto es una colisión de id, no se avisa
+  /* Rutas cuyo conflicto no se avisa: altas (colisión de id) y movimientos de cajas (se reintentan fusionando por caja). */
+  const creando = new Set();
   let parado = false;
 
   const col = abrirColeccion(io, carpetaDatos(P, 'arquitectura'), {
@@ -172,6 +176,28 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
       const r = await escribirVista(v);
       if (r.conflictos) throw errorConflicto(MSG_CONFLICTO_VISTA, r.conflictos);
       return copia(r.obj);
+    },
+
+    /* Guarda posiciones de cajas {id: {x, y, ts} | null} sin tocar estado, visto bueno ni último autor (disposición,
+       no contenido). Ignora ids que no están en la vista. Si otro guardó la vista a la vez, relee y vuelve a fusionar
+       por caja (gana el ts más reciente), sin avisos de conflicto; tras 3 intentos, error de conflicto. */
+    async moverCajas(vistaId, cambios) {
+      const p = ruta('vistas', vistaId);
+      let ultimos = [];
+      for (let i = 0; i < MAX_MOVER; i++) {
+        if (i) { await espera(20 * i); await col.pollNow(); }
+        const actual = M.vistas.get(vistaId);
+        if (!actual) throw new Error('La vista ya no existe');
+        const en = new Set(actual.elementos || []);
+        const mias = Object.fromEntries(Object.entries(cambios || {}).filter(([id]) => en.has(id)));
+        const obj = { ...copia(actual), posiciones: fusionarPosiciones(actual.posiciones, mias), rev: (actual.rev || 0) + 1 };
+        creando.add(p);
+        let ids;
+        try { ids = await escribir('vistas', obj); } finally { creando.delete(p); }
+        if (!ids) return copia(obj);
+        ultimos = ids;
+      }
+      throw errorConflicto(MSG_CONFLICTO_VISTA, ultimos);
     },
 
     /* «Aplicar mi versión» de un conflicto {k, mia}: relee la carpeta y guarda sobre la versión actual.

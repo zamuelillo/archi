@@ -103,7 +103,7 @@ test('fusionarVista: une elementos y posiciones, toma mis campos de contenido y 
   const mia = { id: 'V', rev: 2, estado: 'Propuesto', proposito: 'mío', elementos: ['A', 'C', 'BORRADO'], posiciones: { C: { x: 3 }, BORRADO: { x: 9 } } };
   const f = fusionarVista(actual, mia, id => id !== 'BORRADO');
   assert.deepEqual(f.elementos, ['A', 'B', 'C']);
-  assert.deepEqual(f.posiciones, { A: { x: 1 }, C: { x: 3 } });
+  assert.deepEqual(f.posiciones, { A: { x: 1 }, C: { x: 3 } });   // A solo en la actual; C solo en la mía
   assert.equal(f.proposito, 'mío'); assert.equal(f.estado, 'Aprobado'); assert.equal(f.rev, 4);
 });
 
@@ -123,4 +123,18 @@ test('reabrirSiCambia: solo el contenido de una vista aprobada o en revisión la
   assert.equal(reabrirSiCambia(rv, { ...rv, elementos: [] }).vistoBueno, null);
   const pr = { ...ap, estado: 'Propuesto' };
   assert.equal(reabrirSiCambia(pr, { ...pr, elementos: [] }).vistoBueno.por, 'r');
+});
+
+test('fusionarPosiciones: por caja gana el ts más reciente; null quita la posición', async () => {
+  const { fusionarPosiciones } = await import('../../app/modulos/arquitectura/js/modelo.js');
+  const f = fusionarPosiciones({ A: { x: 1, y: 1, ts: '2026-01-02' }, B: { x: 2, y: 2, ts: '2026-01-01' }, D: { x: 4, y: 4, ts: '2026-01-01' } },
+    { A: { x: 9, y: 9, ts: '2026-01-01' }, B: { x: 8, y: 8, ts: '2026-01-03' }, C: { x: 3, y: 3, ts: 'x' }, D: null });
+  assert.equal(f.A.x, 1); assert.equal(f.B.x, 8); assert.equal(f.C.x, 3); assert.equal('D' in f, false);
+});
+
+test('mover cajas no reabre una vista aprobada', async () => {
+  const { reabrirSiCambia } = await import('../../app/modulos/arquitectura/js/modelo.js');
+  const ap = { estado: 'Aprobado', vistoBueno: { por: 'r' }, elementos: ['A'], posiciones: {} };
+  const r = reabrirSiCambia(ap, { ...ap, posiciones: { A: { x: 5, y: 5, ts: 't' } } });
+  assert.equal(r.estado, 'Aprobado'); assert.deepEqual(r.vistoBueno, { por: 'r' });
 });

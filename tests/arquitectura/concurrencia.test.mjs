@@ -178,3 +178,42 @@ test('si el bloqueo de altas no se puede renovar, el alta se detiene', async () 
   await b.crearElemento({ tipo: 'capacidad', nombre: 'de B' });   // A no lo ha leído: su primer id está ocupado
   await assert.rejects(a.crearElemento({ tipo: 'capacidad', nombre: 'de A' }), /Otro usuario está dando de alta/);
 });
+
+/* ---- Fase 2: disposición ---- */
+test('moverCajas no toca estado, visto bueno ni último autor, y sube el rev', async () => {
+  const kv = new KvMemoria(), a = await abrir(kv, 'A'), b = await abrir(kv, 'B');
+  const e = await a.crearElemento({ tipo: 'capacidad', nombre: 'x' });
+  const v = await a.crearVista({ codigoNaf: 'C1' });
+  await a.guardarVista({ ...a.modelo().vistas.get(v.id), elementos: [e.id], estado: 'Aprobado', vistoBueno: { por: 'r' }, porUltimo: 'A' });
+  await sondear(b);
+  const rev = b.modelo().vistas.get(v.id).rev;
+  const r = await b.moverCajas(v.id, { [e.id]: { x: 40, y: 80, ts: '2026-01-01T00:00:00Z' } });
+  assert.equal(r.estado, 'Aprobado'); assert.deepEqual(r.vistoBueno, { por: 'r' }); assert.equal(r.porUltimo, 'A');
+  assert.equal(r.rev, rev + 1); assert.deepEqual(r.posiciones[e.id], { x: 40, y: 80, ts: '2026-01-01T00:00:00Z' });
+});
+
+test('moverCajas: dos personas mueven cajas distintas a la vez y se conservan las dos, sin avisos de conflicto', async () => {
+  const kv = new KvMemoria(), avisos = [];
+  const a = await abrir(kv, 'A', { alConflicto: r => avisos.push(r) }), b = await abrir(kv, 'B', { alConflicto: r => avisos.push(r) });
+  const e1 = await a.crearElemento({ tipo: 'capacidad', nombre: '1' }), e2 = await a.crearElemento({ tipo: 'capacidad', nombre: '2' });
+  const v = await a.crearVista({ codigoNaf: 'C1' });
+  await a.guardarVista({ ...a.modelo().vistas.get(v.id), elementos: [e1.id, e2.id] });
+  await sondear(b);
+  await a.moverCajas(v.id, { [e1.id]: { x: 1, y: 1, ts: '2026-01-01T00:00:01Z' } });
+  await b.moverCajas(v.id, { [e2.id]: { x: 2, y: 2, ts: '2026-01-01T00:00:02Z' } });   // b no ha sondeado
+  await sondear(a);
+  const p = a.modelo().vistas.get(v.id).posiciones;
+  assert.equal(p[e1.id].x, 1); assert.equal(p[e2.id].x, 2);
+  assert.equal(avisos.length, 0);
+});
+
+test('moverCajas ignora elementos que no están en la vista y null quita una posición', async () => {
+  const a = await abrir(new KvMemoria(), 'A');
+  const e = await a.crearElemento({ tipo: 'capacidad', nombre: 'x' });
+  const v = await a.crearVista({ codigoNaf: 'C1' });
+  await a.guardarVista({ ...a.modelo().vistas.get(v.id), elementos: [e.id] });
+  let r = await a.moverCajas(v.id, { [e.id]: { x: 8, y: 8, ts: 't' }, 'CAP-9999': { x: 1, y: 1, ts: 't' } });
+  assert.deepEqual(Object.keys(r.posiciones), [e.id]);
+  r = await a.moverCajas(v.id, { [e.id]: null });
+  assert.deepEqual(r.posiciones, {});
+});

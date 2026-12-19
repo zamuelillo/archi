@@ -101,7 +101,8 @@ export function impacto(M, elId) {
 }
 
 /* ---- Vistas en equipo: contenido, reapertura y fusión ---- */
-const CONTENIDO_VISTA = { codigoNaf: '', nombre: '', proposito: '', supuestos: '', elementos: [], posiciones: {} };
+/* Las posiciones son disposición, no contenido revisable: mover cajas no reabre una vista aprobada. */
+const CONTENIDO_VISTA = { codigoNaf: '', nombre: '', proposito: '', supuestos: '', elementos: [] };
 const FLUJO_VISTA = ['estado', 'vistoBueno', 'rev', 'porUltimo'];
 const igual = (a, b) => JSON.stringify(ordenado(a)) === JSON.stringify(ordenado(b));
 const ordenado = o => Array.isArray(o) ? o.map(ordenado) : o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).sort().map(k => [k, ordenado(o[k])])) : o;
@@ -126,7 +127,18 @@ export function fusionarVista(actual, mia, existe = () => true) {
   for (const [k, v] of Object.entries(mia)) if (!FLUJO_VISTA.includes(k) && k !== 'elementos' && k !== 'posiciones') out[k] = v;
   if (mia.porUltimo) out.porUltimo = mia.porUltimo;
   out.elementos = [...new Set([...(actual.elementos || []), ...(mia.elementos || [])])].filter(existe);
-  const pos = { ...(actual.posiciones || {}), ...(mia.posiciones || {}) };
+  const pos = fusionarPosiciones(actual.posiciones, mia.posiciones);
   out.posiciones = Object.fromEntries(Object.entries(pos).filter(([id]) => out.elementos.includes(id)));
+  return out;
+}
+
+/** Posiciones de dos versiones de una vista: por caja gana la de `ts` más reciente (a igualdad, la mía).
+    Un valor null en la mía quita la posición de esa caja. */
+export function fusionarPosiciones(actuales = {}, mias = {}) {
+  const out = { ...(actuales || {}) };
+  for (const [id, p] of Object.entries(mias || {})) {
+    if (p === null) { delete out[id]; continue; }
+    if (!out[id] || String(p.ts || '') >= String(out[id].ts || '')) out[id] = p;
+  }
   return out;
 }
