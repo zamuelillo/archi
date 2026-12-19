@@ -352,6 +352,8 @@ function tecladoDisposicion(ev) {
 /* Dibuja la vista pedida (o la actual, o la primera). Si es la misma, conserva el zoom y la selección. */
 function redibujar(vistaId) {
   if (!X.almacen || !$('#lienzo')) return;
+  /* Durante un arrastre de cajas no se reemplaza el dibujo: se redibuja al soltar. */
+  if (X.lienzo?.ocupado() && (!vistaId || vistaId === X.vista)) { programar(); return; }
   X.marcas = marcasDe();
   const vs = vistasOrdenadas(), mismo = !vistaId || vistaId === X.vista;
   if (vistaId && vistaId !== X.vista) X.disp?.vaciar();      // la pila de deshacer es de la vista abierta

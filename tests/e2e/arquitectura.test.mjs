@@ -789,3 +789,35 @@ test('disposición: sin rol de edición no hay barra', async () => {
     assert.equal(await page.locator('#btn-recolocar, #btn-deshacer, #sel-alinear').count(), 0);
   } finally { await page.cerrar(); }
 });
+
+test('arrastrar: mover el ratón sin botón justo después de un clic no arrastra la caja', async () => {
+  const page = await abrir();
+  try {
+    const { ids } = await crearC1(page);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${ids[1]}"]`);
+    /* Clic y, en la misma tarea (antes de que venza cualquier temporizador), un movimiento sin botón pulsado. */
+    const x = await page.evaluate(id => {
+      const g = document.querySelector(`#lienzo g.caja[data-id="${id}"]`), r = g.querySelector('rect.fondo').getBoundingClientRect();
+      const ev = (t, dx, botones) => g.dispatchEvent(new PointerEvent(t, { bubbles: true, button: 0, buttons: botones, pointerId: 1, clientX: r.x + r.width / 2 + dx, clientY: r.y + r.height / 2 }));
+      ev('pointerdown', 0, 1); ev('pointerup', 0, 0); ev('pointermove', 200, 0); ev('pointermove', 260, 0);
+      return g.dataset.x;
+    }, ids[1]);
+    const antes = await page.evaluate(id => document.querySelector(`#lienzo g.caja[data-id="${id}"]`).getAttribute('transform'), ids[1]);
+    assert.equal(x, '0'); assert.equal(antes, 'translate(0,144)');
+  } finally { await page.cerrar(); }
+});
+
+test('disposición: un redibujado directo (p. ej. al llegar las trazas) durante el arrastre espera a soltar', async () => {
+  const page = await abrir();
+  try {
+    const { vista, ids } = await crearC1(page);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${ids[1]}"]`);
+    const c = await centroCaja(page, ids[1]);
+    await page.mouse.move(c.x, c.y); await page.mouse.down(); await page.mouse.move(c.x + 30, c.y + 10); await page.mouse.move(c.x + 60, c.y + 20);
+    await page.evaluate(() => { window.__svgAntes = document.querySelector('#lienzo svg'); window.__arq.redibujar(); });
+    assert.equal(await page.evaluate(() => document.querySelector('#lienzo svg') === window.__svgAntes), true);
+    await page.mouse.up();
+    await page.waitForFunction(([v, id]) => window.__arq.almacen.modelo().vistas.get(v).posiciones?.[id], [vista, ids[1]]);
+    await page.waitForFunction(() => document.querySelector('#lienzo svg') !== window.__svgAntes);
+  } finally { await page.cerrar(); }
+});

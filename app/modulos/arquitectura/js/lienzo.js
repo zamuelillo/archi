@@ -93,7 +93,9 @@ export function montarLienzo(contenedor, svg, { alSeleccionar = () => {}, estado
     arrastre = { modo, x: ev.clientX, y: ev.clientY, vb: { ...vb }, mov: false, id: g?.dataset.id, inicio: puntoSvg(ev) };
   });
   svg.addEventListener('pointermove', ev => {
-    if (!arrastre) return;
+    /* Un arrastre terminado (pendiente de limpiar tras el clic) o sin botón pulsado no mueve nada. */
+    if (!arrastre || arrastre.fin) return;
+    if (!(ev.buttons & 1)) { if (arrastre.mov) soltar(); else arrastre = null; return; }
     const dx = ev.clientX - arrastre.x, dy = ev.clientY - arrastre.y;
     if (!arrastre.mov && Math.hypot(dx, dy) < UMBRAL_ARRASTRE) return;
     if (!arrastre.mov) {
