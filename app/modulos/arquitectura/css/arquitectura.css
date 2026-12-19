@@ -59,3 +59,5 @@
 /* Fase 3: punto de conexión, línea provisional y paleta */
 .vista-svg circle.conector{fill:var(--accent,#2563eb);stroke:#fff;stroke-width:2;cursor:crosshair}
 .vista-svg line.enlace-prov{stroke:var(--accent,#2563eb);stroke-width:2;stroke-dasharray:6 4;pointer-events:none}
+.paleta .paleta-tipo{cursor:grab}
+.paleta .paleta-tipo .letra{display:inline-block;min-width:1.4em;font-weight:700;color:var(--accent,#2563eb)}

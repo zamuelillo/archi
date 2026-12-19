@@ -149,7 +149,7 @@
   - C1 vacía de un técnico: la paleta muestra Objetivo y Capacidad; arrastrar Capacidad al lienzo (`page.dragAndDrop` con `targetPosition`) → formulario con el tipo fijo; crear → caja nueva cuya posición guardada está a menos de 16 del punto soltado menos (90, 32); Ctrl+Z la quita del modelo y de la vista.
   - C1 con tres cajas sin posiciones guardadas: soltar una nueva deja las otras tres en las mismas coordenadas que se veían.
   - clic en un tipo de la paleta → caja nueva dentro de lo visible.
-  - vista aprobada: crear desde la paleta la deja «Propuesto».
+  - vista aprobada: crear desde la paleta la reabre («En revisión», regla de la fase 1).
   - `marta`: sin `#paleta` visible.
   - borrar un elemento en dos vistas: el texto del diálogo nombra las dos.
 - [ ] **Step 2:** `node --test tests/e2e/arquitectura.test.mjs` → FAIL las nuevas.

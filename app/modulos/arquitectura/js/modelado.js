@@ -4,12 +4,16 @@
    ===================================================================== */
 import { TIPOS, VISTAS } from './catalogo.js';
 import { relacionesPosibles } from './modelo.js';
-import { elegirRelacion, formularioRelacion } from './formularios.js';
+import { elegirRelacion, formularioRelacion, formularioElemento } from './formularios.js';
+import { ajustarARejilla } from './edicion.js';
 
-/* crearModelado({ modelo(), vistaActual(), puedeEditar(), exige(ok), toast(msg, err), intentar(f, ok), almacen(), disp() })
-   → { enlazar(deId, aId), relacionPanel(e) } */
+const MEDIA = { w: 90, h: 32 };   // media caja (180 × 64): el elemento soltado queda centrado en el punto
+
+/* crearModelado({ modelo(), vistaActual(), puedeEditar(), exige(ok), toast(msg, err), intentar(f, ok), almacen(), disp(),
+     cambiarElementosVista(f), cajasVista() → Map, rejilla() → bool })
+   → { enlazar(deId, aId), relacionPanel(e), soltarTipo(tipo, punto|null), nuevoElemento() } */
 export function crearModelado(ctx) {
-  const { modelo, vistaActual, puedeEditar, exige, toast, intentar, almacen, disp } = ctx;
+  const { modelo, vistaActual, puedeEditar, exige, toast, intentar, almacen, disp, cambiarElementosVista, cajasVista, rejilla } = ctx;
   const anotarRelacion = r => r && disp().anotar('crear relación', [{ clave: 'rel:' + r.id, doc: 'relacion', antes: undefined, despues: r }]);
   const crearRelacion = async d => { const r = await intentar(() => almacen().crearRelacion(d), 'Relación creada'); await anotarRelacion(r); return r; };
 
@@ -35,5 +39,40 @@ export function crearModelado(ctx) {
     if (d) await crearRelacion(d);
   }
 
-  return { enlazar, relacionPanel };
+  /* Alta de un elemento del tipo dado en la vista abierta. Con punto (soltado o centro de lo visible) su caja queda
+     centrada ahí; si la vista no tenía posiciones guardadas, antes se fijan las demás donde se ven. Todo es un paso de deshacer. */
+  async function soltarTipo(tipo, punto) {
+    if (!exige(puedeEditar())) return;
+    const v = vistaActual(), def = v && VISTAS[v.codigoNaf];
+    if (!def) return;
+    if (!def.tipos.includes(tipo)) return toast(`Esta vista no admite elementos de tipo ${TIPOS[tipo]?.nombre || tipo}`, true);
+    const d = await formularioElemento(null, { tiposPermitidos: [tipo] }); if (!d) return;
+    const vistaId = v.id, a = n => rejilla() ? ajustarARejilla(n) : Math.round(n);
+    const esquina = punto ? { x: a(punto.x - MEDIA.w), y: a(punto.y - MEDIA.h) } : null;
+    await intentar(async () => {
+      const actual = modelo().vistas.get(vistaId);
+      if (esquina && actual && !(actual.elementos || []).some(id => actual.posiciones?.[id])) {
+        const fijas = Object.fromEntries([...cajasVista()].map(([id, c]) => [id, { x: c.x, y: c.y }]));
+        if (Object.keys(fijas).length) await disp().guardar(vistaId, fijas, 'crear elemento', { paso: false });
+      }
+      const e = await almacen().crearElemento(d);
+      await cambiarElementosVista(l => [...l, e.id]);
+      if (esquina) await disp().guardar(vistaId, { [e.id]: esquina }, 'crear elemento', { paso: false });
+      await disp().anotar('crear elemento', [{ clave: 'elem:' + e.id, doc: 'elemento', vista: vistaId, pos: esquina, antes: undefined, despues: e }]);
+    }, 'Elemento creado');
+  }
+  /* Botón «Añadir elemento nuevo»: elegir el tipo en el formulario; sin posición (se coloca solo). */
+  async function nuevoElemento() {
+    if (!exige(puedeEditar())) return;
+    const v = vistaActual(), def = v && VISTAS[v.codigoNaf]; if (!def) return;
+    const d = await formularioElemento(null, { tiposPermitidos: def.tipos }); if (!d) return;
+    const vistaId = v.id;
+    await intentar(async () => {
+      const e = await almacen().crearElemento(d);
+      await cambiarElementosVista(l => [...l, e.id]);
+      await disp().anotar('crear elemento', [{ clave: 'elem:' + e.id, doc: 'elemento', vista: vistaId, pos: null, antes: undefined, despues: e }]);
+    }, 'Elemento creado');
+  }
+
+  return { enlazar, relacionPanel, soltarTipo, nuevoElemento };
 }

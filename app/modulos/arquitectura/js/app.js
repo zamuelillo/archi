@@ -8,7 +8,7 @@ import { crearBuzon } from '../../../motor/buzon.js';
 import * as MEN from '../../../motor/mensajes.js';
 import { abrirModelo } from './almacen.js';
 import { VISTAS } from './catalogo.js';
-import { impacto as impactoDe, usosDe, cambiaContenidoVista } from './modelo.js';
+import { impacto as impactoDe, resumenUsos, cambiaContenidoVista } from './modelo.js';
 import { validar } from './validacion.js';
 import { formularioElemento, formularioVista, confirmar, esc } from './formularios.js';
 import { pintarPanel, pintarAvisos } from './panel.js';
@@ -19,6 +19,7 @@ import { crearDisposicion, pintarBarra } from './barra.js';
 import { montarLienzo } from './lienzo.js';
 import { crearSalidas } from './salidas.js';
 import { crearModelado } from './modelado.js';
+import { pintarPaleta } from './paleta.js';
 import { montarTrazas, datosTrazas, olvidarCache } from '../../../motor/interfaz/trazas.js';
 import { refPedida } from '../../../motor/modulos.js';
 import { TIPOS } from './catalogo.js';
@@ -131,6 +132,7 @@ function pintar() {
       <label class="f"><input type="checkbox" id="chk-resaltar"> Resaltar sin requisito</label>
       <label class="f">Color por<select class="inp" id="sel-color"><option value="tipo">Tipo</option><option value="capa">Capa C3</option></select></label>
       <div class="row" id="acc-vista"></div>
+      <div class="row paleta" id="paleta" role="toolbar" aria-label="Paleta de elementos" hidden></div>
       <div class="row barra-disp" id="barra-disp" role="toolbar" aria-label="Disposición de la vista" hidden></div>
       <div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div>
     </div>
@@ -220,7 +222,8 @@ async function cambiarElementosVista(f) {
   }
 }
 
-const MOD = crearModelado({ modelo, vistaActual, puedeEditar, exige, toast, intentar, almacen: () => X.almacen, disp: () => X.disp });
+const MOD = crearModelado({ modelo, vistaActual, puedeEditar, exige, toast, intentar, almacen: () => X.almacen, disp: () => X.disp,
+  cambiarElementosVista, cajasVista: () => cajasVista(), rejilla: () => X.rejilla });
 
 async function nuevaVista() {
   if (!exige(puedeEditar())) return;
@@ -232,11 +235,7 @@ async function borrarVista() {
   const v = vistaActual(); if (!v || !exige(puedeEditar()) || !await confirmar('Borrar vista', `Se borrará la vista «${nombreVista(v)}». Los elementos no se borran del modelo. ¿Borrar?`, { boton: 'Borrar', peligro: true })) return;
   if (await intentar(() => X.almacen.borrarVista(v.id), 'Vista borrada') !== undefined) X.vista = null;
 }
-async function elementoNuevo() {
-  const v = vistaActual(), def = v && VISTAS[v.codigoNaf]; if (!def || !exige(puedeEditar())) return;
-  const d = await formularioElemento(null, { tiposPermitidos: def.tipos }); if (!d) return;
-  await intentar(async () => { const e = await X.almacen.crearElemento(d); await cambiarElementosVista(l => [...l, e.id]); }, 'Elemento creado');
-}
+const elementoNuevo = () => MOD.nuevoElemento();
 function elementoExistente() {
   const v = vistaActual(), def = v && VISTAS[v.codigoNaf]; if (!def || !exige(puedeEditar())) return;
   const libres = q => buscar(q).filter(r => { const e = modelo().elementos.get(r.id); return def.tipos.includes(e.tipo) && !(v.elementos || []).includes(e.id); })
@@ -253,8 +252,7 @@ const accionesPanel = {
   async quitar(e) { if (exige(puedeEditar())) await intentar(() => cambiarElementosVista(l => l.filter(x => x !== e.id)), 'Quitado de la vista'); },
   async borrar(e) {
     if (!exige(puedeEditar())) return;
-    const u = usosDe(modelo(), e.id);
-    if (!await confirmar('Borrar elemento', `Se usa en ${u.relaciones.length} relaciones y ${u.vistas.length} vistas. ¿Borrar?`, { boton: 'Borrar', peligro: true })) return;
+    if (!await confirmar('Borrar elemento', resumenUsos(modelo(), e.id) + ' Se borrará del modelo con sus relaciones. ¿Borrar?', { boton: 'Borrar', peligro: true })) return;
     if (await intentar(() => X.almacen.borrarElemento(e.id), 'Elemento borrado') !== undefined) { X.seleccion = null; X.ficha = false; X.impacto = null; }
   },
 };
@@ -316,6 +314,8 @@ const accionesBarra = {
   rehacer: () => exige(puedeEditar()) && X.disp.rehacer().then(programar),
 };
 function pintarBarraActual() {
+  pintarPaleta($('#paleta'), { puede: puedeEditar() && !!X.vista && !X.matriz && !!X.lienzo, tipos: VISTAS[vistaActual()?.codigoNaf]?.tipos || [],
+    acciones: { elegir: t => MOD.soltarTipo(t, X.lienzo?.centroVisible() || null) } });
   pintarBarra($('#barra-disp'), { puede: puedeEditar() && !!X.vista && !X.matriz && !!X.lienzo, nSel: seleccionLienzo().length, rejilla: X.rejilla, estado: X.disp ? X.disp.estado() : {}, acciones: accionesBarra });
 }
 /* Ctrl+Z / Ctrl+Y (y Ctrl+Mayús+Z) deshacen y rehacen la disposición, fuera de los campos de texto y de los diálogos. */
@@ -348,7 +348,7 @@ function redibujar(vistaId) {
     estado, alSeleccionar: id => { if (id || !X.ficha) seleccionado(id); pintarBarraActual(); },
     /* La vista va fijada: unas flechas pendientes se guardan en su vista aunque se cambie de vista antes. */
     editable: puedeEditar(), rejilla: () => X.rejilla, alMover: (vista => pos => moverCajas(pos, undefined, vista))(X.vista),
-    alEnlazar: (de, a) => MOD.enlazar(de, a),
+    alEnlazar: (de, a) => MOD.enlazar(de, a), alSoltarTipo: (t, p) => MOD.soltarTipo(t, p),
   });
   cont.classList.toggle('editable', puedeEditar());
   X.seleccion = null;

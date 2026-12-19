@@ -220,7 +220,7 @@ test('crear una C1 desde los formularios, recargar, borrar con aviso e impacto',
     assert.equal(await page.locator('svg g.impacto').count(), 2);
     await page.click('svg g[data-id^="CAP"] >> nth=0');
     await page.click('#p-borrar');
-    assert.match(await page.locator('#f-texto').textContent(), /Se usa en 1 relaciones y 1 vistas\. ¿Borrar\?/);
+    assert.match(await page.locator('#f-texto').textContent(), /Está en 1 vista \(C1 · Taxonomía de Capacidades\) y en 1 relación \(descompone: 1\)\. Se borrará del modelo con sus relaciones\. ¿Borrar\?/);
     await page.click('#f-ok');
     await page.waitForFunction(() => document.querySelectorAll('svg g[data-id]').length === 2);
     assert.deepEqual(erroresReales(page), []);
@@ -1063,5 +1063,99 @@ test('el destino se borra con el diálogo de elegir abierto: aviso y nada creado
     await page.waitForFunction(() => /no existe/.test(document.querySelector('#toast').textContent));
     assert.deepEqual(await relaciones(page), []);
     assert.equal(await page.locator('#btn-deshacer').isDisabled(), true);
+  } finally { await page.cerrar(); }
+});
+
+const elementosVista = (page, v) => page.evaluate(v => window.__arq.almacen.modelo().vistas.get(v).elementos.slice(), v);
+/* Arrastra un tipo de la paleta hasta el punto (x, y) del lienzo; devuelve el punto en unidades de las cajas. */
+async function soltarDePaleta(page, tipo, x, y) {
+  const l = await page.locator('#lienzo svg').boundingBox();
+  const punto = await page.evaluate(([cx, cy]) => window.__arq.lienzo().aModelo(cx, cy), [l.x + x, l.y + y]);
+  await page.dragAndDrop(`#paleta [data-tipo="${tipo}"]`, '#lienzo svg', { targetPosition: { x, y } });
+  return punto;
+}
+const crearEnFormulario = async (page, nombre) => { await page.waitForSelector('[name=nombre]'); await page.fill('[name=nombre]', nombre); await page.click('#f-ok'); };
+
+test('paleta: soltar una capacidad la crea donde se suelta; Ctrl+Z la quita del modelo y de la vista', async () => {
+  const page = await abrir();
+  try {
+    const { vista } = await vistaCon(page, 'C1', [['objetivo', 'Obj']]);
+    await page.waitForSelector('#paleta [data-tipo="capacidad"]');
+    assert.deepEqual(await page.locator('#paleta [data-tipo]').evaluateAll(bs => bs.map(b => b.dataset.tipo)), ['objetivo', 'capacidad']);
+    const punto = await soltarDePaleta(page, 'capacidad', 400, 300);
+    assert.equal(await page.locator('select[name=tipo] option').count(), 1);
+    await crearEnFormulario(page, 'Soltada');
+    await page.waitForFunction(v => window.__arq.almacen.modelo().vistas.get(v).elementos.length === 2, vista);
+    const id = (await elementosVista(page, vista))[1];
+    await page.waitForFunction(([v, id]) => window.__arq.almacen.modelo().vistas.get(v).posiciones?.[id], [vista, id]);
+    const p = await posicionGuardada(page, vista, id);
+    assert.ok(Math.abs(p.x - (punto.x - 90)) < 16 && Math.abs(p.y - (punto.y - 32)) < 16, `guardada ${p.x},${p.y}; punto ${punto.x},${punto.y}`);
+    await page.click('#lienzo'); await page.keyboard.press('Control+z');
+    await page.waitForFunction(id => !window.__arq.almacen.modelo().elementos.has(id), id);
+    assert.deepEqual(await elementosVista(page, vista), (await elementosVista(page, vista)).filter(x => x !== id));
+    assert.equal((await elementosVista(page, vista)).length, 1);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('paleta: soltar en una vista sin posiciones guardadas no mueve las demás cajas', async () => {
+  const page = await abrir();
+  try {
+    const { vista, ids } = await vistaCon(page, 'C1', [['objetivo', 'Obj'], ['capacidad', 'Uno'], ['capacidad', 'Dos']]);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${ids[2]}"]`);
+    const antes = await page.evaluate(ids => ids.map(id => { const g = document.querySelector(`#lienzo g.caja[data-id="${id}"]`); return { x: +g.dataset.x, y: +g.dataset.y }; }), ids);
+    await soltarDePaleta(page, 'capacidad', 450, 380);
+    await crearEnFormulario(page, 'Nueva');
+    await page.waitForFunction(v => window.__arq.almacen.modelo().vistas.get(v).elementos.length === 4, vista);
+    await page.waitForFunction(v => Object.keys(window.__arq.almacen.modelo().vistas.get(v).posiciones || {}).length === 4, vista);
+    for (let i = 0; i < ids.length; i++) { const p = await posicionGuardada(page, vista, ids[i]); assert.deepEqual({ x: p.x, y: p.y }, antes[i], ids[i]); }
+  } finally { await page.cerrar(); }
+});
+
+test('paleta: pulsar un tipo crea la caja dentro de lo visible', async () => {
+  const page = await abrir();
+  try {
+    const { vista } = await vistaCon(page, 'C1', [['objetivo', 'Obj']]);
+    await page.click('#paleta [data-tipo="capacidad"]');
+    await crearEnFormulario(page, 'Pulsada');
+    await page.waitForFunction(v => window.__arq.almacen.modelo().vistas.get(v).elementos.length === 2, vista);
+    const id = (await elementosVista(page, vista))[1];
+    await page.waitForSelector(`#lienzo g.caja[data-id="${id}"]`);
+    const b = await page.locator(`#lienzo g.caja[data-id="${id}"] rect.fondo`).boundingBox(), l = await page.locator('#lienzo').boundingBox();
+    assert.ok(b.x >= l.x && b.y >= l.y && b.x + b.width <= l.x + l.width && b.y + b.height <= l.y + l.height, JSON.stringify({ b, l }));
+  } finally { await page.cerrar(); }
+});
+
+test('paleta: crear en una vista aprobada la reabre (En revisión)', async () => {
+  const page = await abrir();
+  try {
+    const { vista } = await vistaCon(page, 'C1', [['objetivo', 'Obj']]);
+    await page.evaluate(async v => { const A = window.__arq.almacen; await A.guardarVista({ ...A.modelo().vistas.get(v), estado: 'Aprobado' }); window.__arq.redibujar(v); }, vista);
+    await page.waitForFunction(() => /Aprobado/.test(document.querySelector('#v-estado').textContent));
+    await page.click('#paleta [data-tipo="capacidad"]');
+    await crearEnFormulario(page, 'Otra');
+    await page.waitForFunction(() => /En revisión/.test(document.querySelector('#v-estado').textContent));   // reabrirSiCambia (fase 1): Aprobado → En revisión
+  } finally { await page.cerrar(); }
+});
+
+test('paleta: sin rol de edición no se ve', async () => {
+  const page = await abrir();
+  try {
+    const { ids: [o] } = await vistaCon(page, 'C1', [['objetivo', 'Obj']]);
+    await page.goto(page.url().split('?')[0] + '?usuario=' + encodeURIComponent('DEMO\\marta'));
+    await page.waitForSelector(`#lienzo g.caja[data-id="${o}"]`);
+    assert.equal(await page.locator('#paleta [data-tipo]').count(), 0);
+  } finally { await page.cerrar(); }
+});
+
+test('borrar un elemento que está en dos vistas: el aviso nombra las dos', async () => {
+  const page = await abrir();
+  try {
+    const { ids: [c] } = await vistaCon(page, 'C1', [['capacidad', 'Compartida']]);
+    await page.evaluate(async c => { const A = window.__arq.almacen; const v = await A.crearVista({ codigoNaf: 'C3', nombre: 'Dependencias UAV' }); await A.guardarVista({ ...v, elementos: [c] }); }, c);
+    await page.click(`#lienzo g.caja[data-id="${c}"]`);
+    await page.click('#p-borrar');
+    const t = await page.locator('#f-texto').textContent();
+    assert.match(t, /C1 · Taxonomía de Capacidades/); assert.match(t, /C3 · Dependencias UAV/);
   } finally { await page.cerrar(); }
 });
