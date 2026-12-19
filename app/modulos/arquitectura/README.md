@@ -8,14 +8,16 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4 + Taxonomía C3 d
 | --- | --- |
 | `modulo.json` | Manifiesto del módulo (contrato v3): roles, prefijo de trazas `arq`, ganchos y API pública |
 | `index.html`, `css/` | La página y sus estilos |
-| `js/app.js` | Página: lista de vistas, lienzo, panel, avisos, matriz, exportar y tutorial |
+| `js/app.js` | Página: lista de vistas, cabecera, lienzo, panel, avisos y tutorial |
+| `js/salidas.js` | Matriz de trazabilidad en pantalla y a Excel; exportación de vistas y proyecto (`descargar()`) |
+| `js/modelado.js`, `js/paleta.js`, `js/altas.js` | Modelado desde el lienzo: relaciones dibujadas, paleta de elementos y deshacer de las altas |
 | `js/catalogo.js` | Tipos de elemento, relaciones admitidas, capas C3, vistas NAF y estados (solo datos) |
 | `js/modelo.js` | Operaciones puras sobre el modelo: ids, relaciones permitidas, usos e impacto |
 | `js/almacen.js` | Lectura y escritura del modelo en la carpeta compartida (`abrirColeccion` del motor) |
 | `js/validacion.js` | Avisos de validación del modelo |
 | `js/disposicion.js` | Disposición automática (árbol y capas) de cada vista |
 | `js/dibujo.js` | Dibujo SVG de una vista |
-| `js/lienzo.js` | Zoom, desplazamiento y selección en el lienzo |
+| `js/lienzo.js` | Zoom, desplazamiento, selección, arrastre, punto de conexión y soltar desde la paleta |
 | `js/panel.js`, `js/formularios.js` | Panel del elemento y formularios de alta y edición |
 | `js/trazas.js` | Objetos trazables y requisitos por elemento |
 | `js/matriz.js` | Matriz de trazabilidad capacidad - actividad - servicio - recurso |
@@ -58,10 +60,17 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 - No se cambia el tamaño de las cajas ni se editan las rutas a mano.
 - Las posiciones se guardan dentro de ±20000 y, si una caja sale de la vista, pierde su posición. Un equipo con el reloj adelantado no bloquea las cajas: cada movimiento lleva una hora posterior a la de la posición que reemplaza.
 
+## Modelado desde el lienzo (fase 3)
+
+- Paleta «Crear:» con los tipos que admite la vista. Arrastrar uno al lienzo abre el formulario con el tipo fijo y la caja queda centrada donde se soltó; pulsarlo la crea en el centro de lo que se ve. Si la vista no tenía posiciones guardadas, antes se fijan las demás cajas donde se ven.
+- Con una sola caja seleccionada aparece un punto azul en su borde derecho; arrastrarlo hasta otra caja crea la relación. Solo se ofrecen relaciones válidas entre esos tipos y que la vista dibuja, en los dos sentidos y sin repetir una existente; con una sola opción se crea directamente, con varias se elige. Soltar en el fondo, en la misma caja o pulsar Esc no crea nada.
+- Las altas (paleta, punto de conexión, «Añadir elemento nuevo» y «Nueva relación» del panel) son pasos de deshacer. Deshacer un elemento no lo borra si ya tiene relaciones, está en otra vista o alguien lo cambió; rehacer lo repone con el mismo id, en su vista y su posición.
+- Añadir un elemento reabre una vista aprobada (pasa a «En revisión»); una relación nueva no toca la vista.
+- Borrar un elemento avisa de en qué vistas está y cuántas relaciones de cada tipo se borrarán con él.
+
 ## Pendiente
 
-- En `capas`, un nodo con solo un lazo propio va a la capa 0.
-- Dividir `js/app.js` (lista de vistas, cabecera, avisos, matriz y exportación); la barra y el deshacer de la disposición ya están en `js/barra.js`.
+- Nada del editor; ver «Pendiente conocido» para lo que toca al motor y a Requisitos.
 
 ## Límites asumidos
 
