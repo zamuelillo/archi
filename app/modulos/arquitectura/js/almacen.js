@@ -27,6 +27,9 @@ const MSG_OCUPADO = 'Otro usuario está dando de alta en este proyecto o la carp
 /* abrirModelo(io, P, { quien, cliente, alCambio, alConflicto, sondeoMs, bloqueo }) → Promise<Almacen>
    Se resuelve cuando la carga inicial de las tres colecciones ha terminado. */
 const MAX_MOVER = 3;
+/* Coordenadas guardadas dentro de ±LIMITE_POSICION: una caja arrastrada muy lejos no hace el dibujo inmanejable. */
+const LIMITE_POSICION = 20000;
+const acotar = v => Math.max(-LIMITE_POSICION, Math.min(LIMITE_POSICION, Math.round(+v || 0)));
 const espera = ms => new Promise(r => setTimeout(r, ms));
 
 export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCambio = () => {}, alConflicto = () => {}, sondeoMs = 3000, bloqueo = BLOQUEO } = {}) {
@@ -189,7 +192,8 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
         const actual = M.vistas.get(vistaId);
         if (!actual) throw new Error('La vista ya no existe');
         const en = new Set(actual.elementos || []);
-        const mias = Object.fromEntries(Object.entries(cambios || {}).filter(([id]) => en.has(id)));
+        const mias = Object.fromEntries(Object.entries(cambios || {}).filter(([id]) => en.has(id))
+          .map(([id, q]) => [id, q && { ...q, x: acotar(q.x), y: acotar(q.y) }]));
         const obj = { ...copia(actual), posiciones: fusionarPosiciones(actual.posiciones, mias), rev: (actual.rev || 0) + 1 };
         creando.add(p);
         let ids;

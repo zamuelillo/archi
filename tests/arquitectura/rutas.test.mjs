@@ -95,3 +95,11 @@ test('60 cajas y 90 aristas: ninguna cruza cajas ajenas y en menos de 1000 ms', 
   }
   assert.ok(ms < 1000, `tardó ${ms.toFixed(0)} ms`);
 });
+
+test('una caja muy lejos: rutas en poco tiempo (respaldo simple) sin agotar memoria', () => {
+  const cajas = mapa({ A: caja(0, 0), B: caja(400, 0), L: caja(60000, 60000) });
+  const t0 = performance.now();
+  const rs = trazarRutas({ cajas, aristas: [{ id: 'R', de: 'A', a: 'B' }, { id: 'S', de: 'A', a: 'L' }] });
+  assert.ok(performance.now() - t0 < 300, 'tardó demasiado');
+  assert.equal(rs.length, 2);
+});

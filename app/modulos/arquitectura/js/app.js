@@ -8,7 +8,7 @@ import { crearBuzon } from '../../../motor/buzon.js';
 import * as MEN from '../../../motor/mensajes.js';
 import { abrirModelo } from './almacen.js';
 import { VISTAS } from './catalogo.js';
-import { impacto as impactoDe, usosDe } from './modelo.js';
+import { impacto as impactoDe, usosDe, cambiaContenidoVista } from './modelo.js';
 import { validar } from './validacion.js';
 import { formularioElemento, formularioRelacion, formularioVista, confirmar, esc } from './formularios.js';
 import { pintarPanel, pintarAvisos } from './panel.js';
@@ -184,7 +184,25 @@ function pintarCabecera() {
 }
 /* Toda escritura de la vista anota quién fue el último. */
 const guardarVista = v => X.almacen.guardarVista({ ...v, porUltimo: X.ident.cuenta });
-const cambiarEstado = f => intentar(() => guardarVista(f(vistaActual())));
+/* Revisión, visto bueno y aprobación: si choca con un cambio ajeno que no toca el contenido revisable (p. ej. otro movió
+   cajas), se relee y se aplica sobre la versión nueva; si el otro cambió el contenido, el conflicto queda para revisarlo. */
+const cambiarEstado = f => intentar(async () => {
+  const id = X.vista, previa = vistaActual();
+  try { return await guardarVista(f(previa)); } catch (e) {
+    if (!e?.conflicto) throw e;
+    await new Promise(r => setTimeout(r, 300)); await X.almacen.pollNow();
+    const actual = modelo().vistas.get(id);
+    if (!actual || cambiaContenidoVista(previa, actual)) throw e;
+    const r = await guardarVista(f(actual));
+    olvidarConflictos(e.conflictos);
+    return r;
+  }
+});
+/* Quita de la lista y de la carpeta los conflictos (por id) que dejó un primer intento ya resuelto. */
+function olvidarConflictos(lista) {
+  const ids = new Set(lista || []), resueltos = X.conflictos.filter(c => ids.has(c.id));
+  if (resueltos.length) { X.conflictos = X.conflictos.filter(c => !ids.has(c.id)); resueltos.forEach(c => X.almacen.olvidarConflicto(c)); pintarAvisosActual(); }
+}
 /* Añadir o quitar cajas es un cambio sobre la lista de elementos: si otro cambió la vista a la vez (conflicto), se relee
    la carpeta y se aplica una vez más sobre la versión nueva, sin pisar lo que añadió el otro. Los conflictos que dejó
    ese primer intento (el error trae sus ids) ya están resueltos: se quitan de la lista y de la carpeta. Otros errores no se reintentan. */
@@ -195,8 +213,7 @@ async function cambiarElementosVista(f) {
     if (!e?.conflicto) throw e;
     await new Promise(r => setTimeout(r, 300)); await X.almacen.pollNow();
     const r = await una();
-    const ids = new Set(e.conflictos || []), resueltos = X.conflictos.filter(c => ids.has(c.id));
-    if (resueltos.length) { X.conflictos = X.conflictos.filter(c => !ids.has(c.id)); resueltos.forEach(c => X.almacen.olvidarConflicto(c)); pintarAvisosActual(); }
+    olvidarConflictos(e.conflictos);
     return r;
   }
 }

@@ -3,6 +3,7 @@
 
 const QUIEBRO = 3;          // penalización por quiebro, en pasos
 const USO = 2;              // penalización por pisar una celda ya usada por otra ruta, en pasos
+const MAX_CELDAS = 400000;  // por encima (cajas muy separadas), rutas simples: la búsqueda costaría segundos y cientos de MB
 const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];   // derecha, abajo, izquierda, arriba
 
 /** Ruta ortogonal de 4 puntos: abajo-centro del origen → quiebro a media altura → arriba-centro del destino. */
@@ -32,6 +33,15 @@ export function trazarRutas({ cajas, aristas = [], paso = 8 } = {}) {
   const x0 = Math.floor(minX / paso) * paso - 4 * paso, y0 = Math.floor(minY / paso) * paso - 4 * paso;
   const W = Math.ceil((maxX - x0) / paso) + 5, H = Math.ceil((maxY - y0) / paso) + 5, N = W * H;
   const gx = i => x0 + i * paso, gy = j => y0 + j * paso;
+
+  /* Lazos: bucle por la esquina superior derecha; varios lazos de la misma caja, cada uno más fuera. */
+  const lazos = new Map();
+  function lazo(c, ar) {
+    const k = (lazos.get(ar.de) || 0) + 1; lazos.set(ar.de, k);
+    const e = paso * (2 + k), x1 = c.x + c.w - Math.min(c.w / 2, e), y2 = c.y + Math.min(c.h / 2, e);
+    return [{ x: x1, y: c.y }, { x: x1, y: c.y - e }, { x: c.x + c.w + e, y: c.y - e }, { x: c.x + c.w + e, y: y2 }, { x: c.x + c.w, y: y2 }];
+  }
+  if (!(N <= MAX_CELDAS)) return validas.map(ar => ({ id: ar.id, de: ar.de, a: ar.a, puntos: ar.de === ar.a ? lazo(cajas.get(ar.de), ar) : rutaSimple(cajas.get(ar.de), cajas.get(ar.a)) }));
 
   /* Celdas bloqueadas: dentro de una caja ampliada un paso (borde exterior libre). */
   const bloqueada = new Uint8Array(N);
@@ -128,14 +138,6 @@ export function trazarRutas({ cajas, aristas = [], paso = 8 } = {}) {
     for (const n of nudos) if (uso[n] < 200) uso[n]++;
     const pts = [{ x: po.x, y: po.y }, ...nudos.map(n => { const i = n % W; return { x: gx(i), y: gy((n - i) / W) }; }), { x: pd.x, y: pd.y }];
     return simplificar(pts);
-  }
-
-  /* Lazos: bucle por la esquina superior derecha; varios lazos de la misma caja, cada uno más fuera. */
-  const lazos = new Map();
-  function lazo(c, ar) {
-    const k = (lazos.get(ar.de) || 0) + 1; lazos.set(ar.de, k);
-    const e = paso * (2 + k), x1 = c.x + c.w - Math.min(c.w / 2, e), y2 = c.y + Math.min(c.h / 2, e);
-    return [{ x: x1, y: c.y }, { x: x1, y: c.y - e }, { x: c.x + c.w + e, y: c.y - e }, { x: c.x + c.w + e, y: y2 }, { x: c.x + c.w, y: y2 }];
   }
 
   return validas.map(ar => ({ id: ar.id, de: ar.de, a: ar.a, puntos: ruta(ar) }));

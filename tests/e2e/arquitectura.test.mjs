@@ -856,3 +856,24 @@ test('disposición: un redibujado directo (p. ej. al llegar las trazas) durante 
     await page.waitForFunction(() => document.querySelector('#lienzo svg') !== window.__svgAntes);
   } finally { await page.cerrar(); }
 });
+
+test('disposición: «Enviar a revisión» justo después de que otro movió cajas se guarda sin conflicto', async () => {
+  const page = await abrir();
+  try {
+    const { vista, ids } = await crearC1(page);
+    await page.waitForSelector('#v-revision');
+    /* Otro usuario (su propio almacén sobre la misma carpeta) mueve una caja; aquí aún no ha llegado por sondeo. */
+    await page.evaluate(async ([v, id]) => {
+      const { abrirModelo } = await import('./js/almacen.js'), PR = await import('../../motor/proyecto.js');
+      const io = await PR.abrirIo(PR.identidadDemo()), P = await PR.carpetaProyecto(io);
+      const B = await abrirModelo(io, P, { quien: () => 'DEMO\\otra', cliente: 'otra', sondeoMs: 600000 });
+      await B.moverCajas(v, { [id]: { x: 904, y: 504, ts: new Date().toISOString() } });
+      B.parar();
+    }, [vista, ids[1]]);
+    await page.locator('#v-revision').click();
+    await page.waitForFunction(v => window.__arq.almacen.modelo().vistas.get(v).estado === 'En revisión', vista, { timeout: 8000 });
+    const v = await page.evaluate(v => window.__arq.almacen.modelo().vistas.get(v), vista);
+    assert.deepEqual([v.posiciones[ids[1]].x, v.posiciones[ids[1]].y], [904, 504]);
+    assert.equal(await page.locator('#lista-conflictos li').count(), 0);
+  } finally { await page.cerrar(); }
+});

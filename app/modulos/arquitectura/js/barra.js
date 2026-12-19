@@ -32,10 +32,14 @@ export function crearDisposicion({ almacen, colocacion, avisar = () => {}, alCam
     for (const [v, pos] of escrituras) await almacen.moverCajas(v, pos);
   }
   const pila = crearDeshacer({ max: 20, aplicar, alCambiar, avisar });
+  /* Los guardados, deshacer y rehacer van en fila: cada uno parte de lo que dejó el anterior (flechas seguidas,
+     dos arrastres rápidos), así no se pierden posiciones ni se confunde un paso propio con un cambio ajeno. */
+  let cola = Promise.resolve();
+  const enCola = f => { const p = cola.then(f, f); cola = p.catch(() => {}); return p; };
 
   /* Guarda las posiciones nuevas y registra el paso. En una vista sin posiciones (primer movimiento) se fijan además
      todas las cajas donde se ven; el paso solo recoge las que se movieron (deshacerlo no vuelve a la disposición automática). */
-  async function guardar(vistaId, pos, etiqueta = 'mover cajas') {
+  async function guardarYa(vistaId, pos, etiqueta = 'mover cajas') {
     const vista = almacen.modelo().vistas.get(vistaId); if (!vista) return;
     const en = new Set(vista.elementos || []), actuales = vista.posiciones || {};
     const primera = ![...en].some(id => actuales[id]);
@@ -53,7 +57,11 @@ export function crearDisposicion({ almacen, colocacion, avisar = () => {}, alCam
     pila.registrar({ etiqueta, cambios });
   }
 
-  return { guardar, deshacer: pila.deshacer, rehacer: pila.rehacer, estado: pila.estado, vaciar: pila.vaciar };
+  return {
+    guardar: (...a) => enCola(() => guardarYa(...a)),
+    deshacer: () => enCola(() => pila.deshacer()), rehacer: () => enCola(() => pila.rehacer()),
+    estado: pila.estado, vaciar: pila.vaciar,
+  };
 }
 
 /* Barra de disposición (solo quien edita). acciones: recolocarVista, recolocarSeleccion, alinear(modo), distribuir(eje),
