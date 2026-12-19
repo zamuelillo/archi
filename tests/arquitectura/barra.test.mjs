@@ -52,3 +52,46 @@ test('deshacer el movimiento de una caja que ya se quitó de la vista avisa y no
   assert.ok(avisos.some(m => /ya no están/.test(m)), avisos.join(' | '));
   assert.ok(!A.modelo().vistas.get(v).elementos.includes(ids[1]));
 });
+
+/* ---- Fase 3: altas en la pila de deshacer ---- */
+test('alta de relación: deshacer la borra y rehacer la repone con el mismo id', async () => {
+  const { A, D, ids, avisos } = await preparar();
+  const r = await A.crearRelacion({ tipo: 'depende', de: ids[0], a: ids[1] });
+  await D.anotar('crear relación', [{ clave: 'rel:' + r.id, doc: 'relacion', antes: undefined, despues: r }]);
+  assert.equal(D.estado().deshacer, 'crear relación');
+  assert.equal(await D.deshacer(), true, avisos.join(' | '));
+  assert.equal(A.modelo().relaciones.has(r.id), false);
+  assert.equal(await D.rehacer(), true, avisos.join(' | '));
+  assert.deepEqual(A.modelo().relaciones.get(r.id), r);
+});
+
+test('alta de elemento con posición: deshacer lo quita del modelo y de la vista; rehacer lo devuelve a su sitio', async () => {
+  const { A, D, v, avisos } = await preparar();
+  const e = await A.crearElemento({ tipo: 'capacidad', nombre: 'Nueva' });
+  const vista = A.modelo().vistas.get(v);
+  await A.guardarVista({ ...vista, elementos: [...vista.elementos, e.id] });
+  const antes = D.estado().deshacer;
+  await D.guardar(v, { [e.id]: { x: 320, y: 240 } }, 'crear elemento', { paso: false });
+  assert.equal(D.estado().deshacer, antes);                   // el guardado sin paso no añade nada a la pila
+  await D.anotar('crear elemento', [{ clave: 'elem:' + e.id, doc: 'elemento', vista: v, pos: { x: 320, y: 240 }, antes: undefined, despues: e }]);
+  assert.equal(await D.deshacer(), true, avisos.join(' | '));
+  assert.equal(A.modelo().elementos.has(e.id), false);
+  assert.ok(!A.modelo().vistas.get(v).elementos.includes(e.id));
+  assert.equal(await D.rehacer(), true, avisos.join(' | '));
+  assert.deepEqual(A.modelo().elementos.get(e.id), e);
+  assert.ok(A.modelo().vistas.get(v).elementos.includes(e.id));
+  assert.deepEqual(pos(A, v, e.id), { x: 320, y: 240 });
+});
+
+test('deshacer el alta de un elemento que otro ya enlazó avisa y no borra nada', async () => {
+  const { A, D, v, ids, avisos } = await preparar();
+  const e = await A.crearElemento({ tipo: 'capacidad', nombre: 'Nueva' });
+  const vista = A.modelo().vistas.get(v);
+  await A.guardarVista({ ...vista, elementos: [...vista.elementos, e.id] });
+  await D.anotar('crear elemento', [{ clave: 'elem:' + e.id, doc: 'elemento', vista: v, antes: undefined, despues: e }]);
+  await A.crearRelacion({ tipo: 'depende', de: ids[0], a: e.id });
+  assert.equal(await D.deshacer(), false);
+  assert.ok(avisos.some(m => /No se puede deshacer/.test(m)), avisos.join(' | '));
+  assert.ok(A.modelo().elementos.has(e.id));
+  assert.equal(A.modelo().relaciones.size, 1);
+});

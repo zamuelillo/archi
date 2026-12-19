@@ -3,17 +3,22 @@
    deshacer y rehacer por caja, y la barra de herramientas del lienzo.
    ===================================================================== */
 import { crearDeshacer, comprobar, destino, ErrorCambiado } from '../../../motor/deshacer.js';
+import { aplicarAltas } from './altas.js';
 
 const xy = p => p ? { x: p.x, y: p.y } : undefined;
 const igualXY = (a, b) => !!a && !!b && a.x === b.x && a.y === b.y;
 
-/* crearDisposicion({ almacen, colocacion(vistaId) → { nodos: Map }, avisar(msg), alCambiar() })
-   → { guardar(vistaId, {id: {x, y}}, etiqueta), deshacer, rehacer, estado, vaciar } */
-export function crearDisposicion({ almacen, colocacion, avisar = () => {}, alCambiar = () => {} }) {
+/* crearDisposicion({ almacen, colocacion(vistaId) → { nodos: Map }, avisar(msg), alCambiar(), quien() })
+   → { guardar(vistaId, {id: {x, y}}, etiqueta, { paso }), anotar(etiqueta, cambios), deshacer, rehacer, estado, vaciar }
+   La pila guarda movimientos de cajas y altas (cambios con `doc`, ver altas.js). */
+export function crearDisposicion({ almacen, colocacion, avisar = () => {}, alCambiar = () => {}, quien = () => '' }) {
   const clave = (v, id) => v + '/' + id, partes = c => { const i = c.indexOf('/'); return [c.slice(0, i), c.slice(i + 1)]; };
 
   /* Lee las posiciones actuales, comprueba que nadie las cambió después del paso y escribe las del sentido pedido. */
-  async function aplicar(cambios, sentido) {
+  async function aplicar(todos, sentido) {
+    const altas = todos.filter(c => c.doc), cambios = todos.filter(c => !c.doc);
+    if (altas.length) await aplicarAltas(almacen, altas, sentido, { quien });
+    if (!cambios.length) return;
     await almacen.pollNow();
     const M = almacen.modelo(), porVista = new Map();
     for (const c of cambios) { const [v] = partes(c.clave); if (!porVista.has(v)) porVista.set(v, []); porVista.get(v).push(c); }
@@ -39,7 +44,7 @@ export function crearDisposicion({ almacen, colocacion, avisar = () => {}, alCam
 
   /* Guarda las posiciones nuevas y registra el paso. En una vista sin posiciones (primer movimiento) se fijan además
      todas las cajas donde se ven; el paso solo recoge las que se movieron (deshacerlo no vuelve a la disposición automática). */
-  async function guardarYa(vistaId, pos, etiqueta = 'mover cajas') {
+  async function guardarYa(vistaId, pos, etiqueta = 'mover cajas', { paso = true } = {}) {
     const vista = almacen.modelo().vistas.get(vistaId); if (!vista) return;
     const en = new Set(vista.elementos || []), actuales = vista.posiciones || {};
     const primera = ![...en].some(id => actuales[id]);
@@ -57,11 +62,12 @@ export function crearDisposicion({ almacen, colocacion, avisar = () => {}, alCam
     }
     if (!Object.keys(escribir).length) return;
     await almacen.moverCajas(vistaId, escribir);
-    pila.registrar({ etiqueta, cambios });
+    if (paso) pila.registrar({ etiqueta, cambios });
   }
 
   return {
     guardar: (...a) => enCola(() => guardarYa(...a)),
+    anotar: (etiqueta, cambios) => enCola(() => pila.registrar({ etiqueta, cambios })),
     deshacer: () => enCola(() => pila.deshacer()), rehacer: () => enCola(() => pila.rehacer()),
     estado: pila.estado, vaciar: pila.vaciar,
   };
