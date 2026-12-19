@@ -16,6 +16,8 @@ const COLOR_CAPA = ['#8c6d3f', '#2f7fd8', '#1f9a6a', '#7a52c4', '#c2509a', '#d98
 const SIGLA_CAPA = ['CTX', 'CAP', 'APP', 'COI', 'CES', 'COM', 'IA', 'SMC'];
 const SIN_CAPA = { color: '#8a949e', sigla: '–' };
 const AMBAR = '#e0a100';
+/* Prefijo propio de cada dibujo: dos SVG en la misma página no comparten ids de recorte ni de punta de flecha. */
+let dibujos = 0;
 
 function el(nombre, atributos = {}, texto) {
   const e = document.createElementNS(NS, nombre);
@@ -59,10 +61,10 @@ function estiloElemento(e, colorPor) {
   return { color: COLOR_FILA[def?.fila] || SIN_CAPA.color, sigla: def?.letra || '?' };
 }
 
-function dibujarCaja(e, caja, estilo, marca) {
+function dibujarCaja(e, caja, estilo, marca, prefijo) {
   const g = el('g', { 'data-id': e.id, class: 'caja', transform: `translate(${caja.x},${caja.y})`, tabindex: 0 });
   g.append(el('title', {}, `${e.codigo ? e.codigo + ' · ' : ''}${e.nombre || ''} (${TIPOS[e.tipo]?.nombre || e.tipo})`));
-  const clip = el('clipPath', { id: 'clip-' + String(e.id).replace(/[^A-Za-z0-9_-]/g, '_') });
+  const clip = el('clipPath', { id: prefijo + 'clip-' + String(e.id).replace(/[^A-Za-z0-9_-]/g, '_') });
   clip.append(el('rect', { x: 0, y: 0, width: caja.w - 6, height: caja.h }));
   g.append(clip);
   g.append(el('rect', { class: 'fondo', width: caja.w, height: caja.h, rx: 6, stroke: estilo.color }));
@@ -77,7 +79,7 @@ function dibujarCaja(e, caja, estilo, marca) {
     const aviso = marca.cambiado, sin = !aviso && !marca.requisitos;
     const color = aviso ? '#c0392b' : sin ? AMBAR : '#1f9a6a';
     const txt = aviso ? '!' : String(marca.requisitos || 0);
-    const m = el('g', { class: 'marca' + (aviso ? ' cambiado' : sin ? ' sin' : ''), transform: `translate(${caja.w - 4},4)` });
+    const m = el('g', { class: 'marca' + (aviso ? ' cambiado' : sin ? ' sin' : ''), transform: `translate(${caja.w - 15},15)` });   // r 10: queda 5 px dentro del borde
     m.append(el('title', {}, aviso ? 'Algún requisito cambió desde la última revisión' : sin ? 'Sin requisitos trazados' : `${marca.requisitos} requisito(s) trazados`));
     m.append(el('circle', { r: 10, fill: color }));
     m.append(el('text', { class: 'marca-txt', y: 4, 'text-anchor': 'middle' }, txt));
@@ -127,9 +129,10 @@ export function dibujarVista(M, vistaId, { colorPor = 'tipo', marcas } = {}) {
   const altoDibujo = dis.alto + MARGEN;
   const alto = altoDibujo + (ley.alto ? ley.alto + MARGEN : 0) + MARGEN;
 
+  const prefijo = 'v' + (++dibujos) + '-';
   const svg = el('svg', { xmlns: NS, class: 'vista-svg', viewBox: `0 0 ${ancho} ${alto}`, role: 'img', 'aria-label': def ? `Vista ${vista.codigoNaf} ${def.nombre}` : 'Vista' });
   svg.append(el('defs', {}, undefined));
-  const marcador = el('marker', { id: 'flecha', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, orient: 'auto-start-reverse' });
+  const marcador = el('marker', { id: prefijo + 'flecha', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, orient: 'auto-start-reverse' });
   marcador.append(el('path', { d: 'M0 0 L10 5 L0 10 z', class: 'punta' }));
   svg.firstChild.append(marcador);
   if (!elementos.length) svg.append(el('text', { class: 'vacio', x: ancho / 2, y: 60, 'text-anchor': 'middle' }, 'La vista no tiene elementos todavía'));
@@ -141,13 +144,14 @@ export function dibujarVista(M, vistaId, { colorPor = 'tipo', marcas } = {}) {
     const real = trazaDe.get(ar.id);
     /* La flecha va siempre en el sentido real de→a, aunque la disposición use otro padre. */
     const puntos = ar.de === real.de ? ar.puntos : [...ar.puntos].reverse();
-    const p = el('path', { d: trazado(puntos), class: 'arista ' + real.tipo, 'marker-end': 'url(#flecha)', 'data-rel': real.id });
+    /* «descompone» es la línea del árbol (todo–parte), sin punta; el resto lleva flecha en el sentido de→a. */
+    const p = el('path', { d: trazado(puntos), class: 'arista ' + real.tipo, ...(real.tipo === 'descompone' ? {} : { 'marker-end': `url(#${prefijo}flecha)` }), 'data-rel': real.id });
     p.append(el('title', {}, real.tipo + (real.descripcion ? ': ' + real.descripcion : '')));
     gAristas.append(p);
   }
   for (const e of elementos) {
     const caja = dis.nodos.get(e.id);
-    if (caja) gCajas.append(dibujarCaja(e, caja, estiloElemento(e, colorPor), marcas?.get(e.id)));
+    if (caja) gCajas.append(dibujarCaja(e, caja, estiloElemento(e, colorPor), marcas?.get(e.id), prefijo));
   }
   mundo.append(gAristas, gCajas);
   svg.append(mundo);

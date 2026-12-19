@@ -479,3 +479,26 @@ test('una vista ancha se abre legible y el zoom se conserva cuando la vista crec
     assert.ok(lejos);
   } finally { await page.cerrar(); }
 });
+
+/* ---- Defectos pendientes de la fase 1 ---- */
+test('dibujo: marcas dentro de la caja, ids de recorte únicos entre dos dibujos y «descompone» sin punta', async () => {
+  const page = await abrir();
+  try {
+    await crearC1(page);
+    await page.waitForSelector('svg g[data-id] .marca');
+    const r = await page.evaluate(async () => {
+      const caja = document.querySelector('#lienzo svg .marca').closest('g[data-id]'), fondo = caja.querySelector('rect.fondo').getBBox(), m = caja.querySelector('.marca circle');
+      const b = m.getBBox(), t = m.parentNode.transform.baseVal.consolidate().matrix;
+      const dentro = t.e + b.x >= 0 && t.f + b.y >= 0 && t.e + b.x + b.width <= fondo.width && t.f + b.y + b.height <= fondo.height;
+      const { dibujarVista } = await import('./js/dibujo.js');
+      const otro = dibujarVista(window.__arq.almacen.modelo(), [...window.__arq.almacen.modelo().vistas.keys()][0]);
+      document.body.append(otro);
+      const ids = [...document.querySelectorAll('clipPath')].map(c => c.id);
+      const desc = [...document.querySelectorAll('#lienzo path.arista.descompone')];
+      return { dentro, unicos: new Set(ids).size === ids.length, n: ids.length, desc: desc.length, conPunta: desc.filter(p => p.getAttribute('marker-end')).length };
+    });
+    assert.ok(r.dentro, 'la marca cabe en la caja');
+    assert.ok(r.unicos && r.n === 8, 'ids de recorte únicos: ' + JSON.stringify(r));
+    assert.ok(r.desc > 0 && r.conPunta === 0, 'descompone sin punta: ' + JSON.stringify(r));
+  } finally { await page.cerrar(); }
+});

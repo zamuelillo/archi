@@ -9,11 +9,14 @@ import { validar } from './validacion.js';
 
 const orden = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 const html = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const celda = s => html(s).replace(/\r?\n|\r/g, ' ').replace(/\|/g, '\\|').trim() || '—';
+const celda = s => html(s).replace(/\r?\n|\r/g, ' ').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').trim() || '—';
 const texto = s => html(s).replace(/\r?\n|\r/g, ' ').trim();
 /* Texto que va solo en su línea: se neutraliza la sintaxis de bloque inicial (valla, título, cita, lista, regla). */
 const parrafo = s => texto(s).replace(/^(\d+)([.)])/, '$1\\$2').replace(/^(`{3,}|~{3,}|#|[-*+_=])/, '\\$1');
 const cod = e => e.codigo || e.id;
+
+/* Base segura para un nombre de fichero: letras, dígitos, . _ -; nunca vacía. */
+export function nombreFichero(base, defecto = 'proyecto') { return String(base ?? '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^[_.]+|_+$/g, '') || defecto; }
 
 /* Comillas → #quot; (Mermaid las entiende como entidad) y saltos de línea → espacio. */
 export function escaparMermaid(s) { return String(s ?? '').replace(/&/g, '#amp;').replace(/</g, '#lt;').replace(/>/g, '#gt;').replace(/"/g, '#quot;').replace(/\r?\n|\r/g, ' '); }

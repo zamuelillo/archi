@@ -93,3 +93,9 @@ test('I5: los elementos sin código no se avisan como código repetido', () => {
   const d = validar(M, { requisitosDe: () => ['req:R'] }).filter(a => a.regla === 'codigo-duplicado');
   assert.deepEqual(d.map(a => a.elemento), ['CAP-0003', 'CAP-0004']);
 });
+
+test('una relación hacia un tipo equivocado no cuenta como «sale»', () => {
+  const av = validar(modelo([el('SRV-1', 'servicio'), el('CAP-1', 'capacidad')], [rel('R1', 'soporta', 'SRV-1', 'CAP-1')]));
+  assert.ok(reglas(av).includes('servicio-sin-actividad'));
+  assert.ok(reglas(av).includes('relacion-no-permitida'));
+});

@@ -19,7 +19,7 @@ import { refPedida } from '../../../motor/modulos.js';
 import { TIPOS } from './catalogo.js';
 import { requisitosPorElemento } from './trazas.js';
 import { filasMatriz, celdasDeFila, COLUMNAS } from './matriz.js';
-import { vistaMarkdown, proyectoMarkdown, svgABlob, svgAPng } from './exportar.js';
+import { vistaMarkdown, proyectoMarkdown, svgABlob, svgAPng, nombreFichero } from './exportar.js';
 
 const ID = 'arquitectura', NOMBRE = "Arquitectura";
 const $ = s => document.querySelector(s);
@@ -272,7 +272,7 @@ function descargar(blob, nombre) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
-const codigoProyecto = async () => { const ficha = await PR.leerFicha(X.io, X.P).catch(() => null); return String(ficha?.codigo || X.P.split(/[\\/]/).filter(Boolean).pop() || 'proyecto').replace(/[^A-Za-z0-9._-]+/g, '_'); };
+const codigoProyecto = async () => { const ficha = await PR.leerFicha(X.io, X.P).catch(() => null); return nombreFichero(ficha?.codigo || X.P.split(/[\\/]/).filter(Boolean).pop()); };
 const opcionesMd = () => ({ requisitosDe: id => X.reqs.get(id)?.refs || [] });
 async function exportarExcel() {
   try {
@@ -284,7 +284,7 @@ async function exportarExcel() {
 /* Exporta la vista actual: SVG autónomo, PNG a 2× o Markdown. */
 async function exportarVista(formato) {
   const v = vistaActual(); if (!v) return;
-  const nombre = `vista-${v.codigoNaf}-${v.id}.${formato}`;
+  const nombre = `vista-${nombreFichero(v.codigoNaf, 'X')}-${nombreFichero(v.id, 'vista')}.${formato}`;
   try {
     if (formato === 'md') return descargar(new Blob([vistaMarkdown(modelo(), v.id, opcionesMd())], { type: 'text/markdown;charset=utf-8' }), nombre);
     const svg = dibujarVista(modelo(), v.id, { colorPor: X.colorPor });

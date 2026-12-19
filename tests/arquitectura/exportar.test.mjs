@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { vistaMarkdown, proyectoMarkdown, escaparMermaid } from '../../app/modulos/arquitectura/js/exportar.js';
+import { vistaMarkdown, proyectoMarkdown, escaparMermaid, nombreFichero } from '../../app/modulos/arquitectura/js/exportar.js';
 
 const el = (id, tipo, codigo, nombre, extra = {}) => ({ id, tipo, codigo, nombre, estado: 'Propuesto', ...extra });
 const rel = (id, tipo, de, a) => ({ id, tipo, de, a });
@@ -78,3 +78,16 @@ test('I3: el HTML y la sintaxis de bloque del texto compartido no llegan crudos 
 });
 
 test('escaparMermaid: < > & como entidades de Mermaid', () => assert.equal(escaparMermaid('<a & b>'), '#lt;a #amp; b#gt;'));
+
+test('una barra invertida en una celda no escapa la barra vertical de la tabla', () => {
+  const M2 = { ...M, elementos: new Map([...M.elementos, ['CAP-0002', el('CAP-0002', 'capacidad', 'C2', 'fin\\')]]),
+    vistas: new Map([['V', { id: 'V', codigoNaf: 'C1', elementos: ['CAP-0002'], estado: 'Propuesto' }]]) };
+  const fila = vistaMarkdown(M2, 'V').split('\n').find(l => l.startsWith('| C2'));
+  assert.ok(fila.includes('fin\\\\ |'), fila);
+});
+
+test('nombreFichero: sin caracteres raros y nunca vacío', () => {
+  assert.equal(nombreFichero('EPS 2026/1'), 'EPS_2026_1');
+  assert.equal(nombreFichero('***'), 'proyecto');
+  assert.equal(nombreFichero(''), 'proyecto');
+});

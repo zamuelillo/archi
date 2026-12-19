@@ -7,7 +7,9 @@ const etiqueta = e => `${e.codigo} «${e.nombre}»`;
 export function validar(M, { requisitosDe = () => [], exigirRequisitoEnServicios = false } = {}) {
   const activos = [...M.elementos.values()].filter(e => e.estado !== 'Retirado').sort(porCodigo);
   const rels = [...M.relaciones.values()].filter(r => M.elementos.has(r.de) && M.elementos.has(r.a));
-  const sale = (id, tipo) => rels.some(r => r.tipo === tipo && r.de === id && M.elementos.get(r.a).estado !== 'Retirado');
+  /* Una relación cuenta si además está permitida hacia el tipo de su destino (la que no, sale como error aparte). */
+  const sale = (id, tipo) => rels.some(r => r.tipo === tipo && r.de === id && M.elementos.get(r.a).estado !== 'Retirado'
+    && relacionPermitida(tipo, M.elementos.get(id).tipo, M.elementos.get(r.a).tipo));
   const out = [];
   const reglaEl = (regla, tipos, nivel, cond, msg) => {
     for (const e of activos) if (tipos.includes(e.tipo) && cond(e)) out.push({ regla, elemento: e.id, texto: msg(e), nivel });

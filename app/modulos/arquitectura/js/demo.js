@@ -39,7 +39,7 @@ export async function sembrarDemo(io, P, usuarios) {
   const A = await abrirModelo(io, P, { quien: () => cuenta, cliente: 'NAVEGADOR', sondeoMs: 3600000 });
   let capacidad;
   try {
-    if (A.modelo().vistas.size) return false;                   // idempotente: ya hay datos
+    if (A.modelo().vistas.size || A.modelo().elementos.size) return false;   // idempotente: ya hay datos (aunque sea una siembra a medias)
     const idDe = new Map();
     for (const [codigo, nombre, descripcion, capaC3, padre] of C1) {
       const e = await A.crearElemento({ tipo: padre ? 'capacidad' : 'objetivo', codigo, nombre, descripcion, capaC3 });
