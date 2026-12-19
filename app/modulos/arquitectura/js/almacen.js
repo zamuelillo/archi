@@ -3,6 +3,7 @@
    Un fichero JSON por elemento / relación / vista en <carpeta>/arquitectura/vertice/{elementos,relaciones,vistas}/.
    Mantiene el modelo M en memoria (ver modelo.js) al día con los cambios propios y de otros equipos.
    ===================================================================== */
+import { acotar } from './disposicion.js';
 import { abrirColeccion, estable, nombreFichero } from '../../../motor/almacen/coleccion.js';
 import { carpetaDatos } from '../../../motor/modulos.js';
 import { siguienteId, relacionPermitida, usosDe, reabrirSiCambia, fusionarVista, fusionarPosiciones } from './modelo.js';
@@ -27,9 +28,7 @@ const MSG_OCUPADO = 'Otro usuario está dando de alta en este proyecto o la carp
 /* abrirModelo(io, P, { quien, cliente, alCambio, alConflicto, sondeoMs, bloqueo }) → Promise<Almacen>
    Se resuelve cuando la carga inicial de las tres colecciones ha terminado. */
 const MAX_MOVER = 3;
-/* Coordenadas guardadas dentro de ±LIMITE_POSICION: una caja arrastrada muy lejos no hace el dibujo inmanejable. */
-const LIMITE_POSICION = 20000;
-const acotar = v => Math.max(-LIMITE_POSICION, Math.min(LIMITE_POSICION, Math.round(+v || 0)));
+const MSG_MOVER = 'Otro usuario estaba cambiando esta vista a la vez; vuelve a mover la caja';
 const espera = ms => new Promise(r => setTimeout(r, ms));
 
 export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCambio = () => {}, alConflicto = () => {}, sondeoMs = 3000, bloqueo = BLOQUEO } = {}) {
@@ -142,6 +141,8 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
   async function escribirVista(v) {
     const previo = M.vistas.get(v.id);
     const obj = reabrirSiCambia(previo, { ...copia(v), rev: Math.max(previo?.rev || 0, v.rev || 0) + 1 });
+    /* Una caja que sale de la vista pierde su posición (si vuelve, se coloca sola). */
+    if (obj.posiciones) obj.posiciones = Object.fromEntries(Object.entries(obj.posiciones).filter(([id]) => (obj.elementos || []).includes(id)));
     const ids = await escribir('vistas', obj);
     return ids ? { conflictos: ids } : { obj };
   }
@@ -186,7 +187,6 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
        por caja (gana el ts más reciente), sin avisos de conflicto; tras 3 intentos, error de conflicto. */
     async moverCajas(vistaId, cambios) {
       const p = ruta('vistas', vistaId);
-      let ultimos = [];
       for (let i = 0; i < MAX_MOVER; i++) {
         if (i) { await espera(20 * i); await col.pollNow(); }
         const actual = M.vistas.get(vistaId);
@@ -199,9 +199,8 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
         let ids;
         try { ids = await escribir('vistas', obj); } finally { creando.delete(p); }
         if (!ids) return copia(obj);
-        ultimos = ids;
       }
-      throw errorConflicto(MSG_CONFLICTO_VISTA, ultimos);
+      throw errorConflicto(MSG_MOVER, []);    // sus registros ya se borraron: no hay nada que revisar en Conflictos
     },
 
     /* «Aplicar mi versión» de un conflicto {k, mia}: relee la carpeta y guarda sobre la versión actual.

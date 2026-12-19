@@ -10,7 +10,6 @@ const igualXY = (a, b) => !!a && !!b && a.x === b.x && a.y === b.y;
 /* crearDisposicion({ almacen, colocacion(vistaId) → { nodos: Map }, avisar(msg), alCambiar() })
    → { guardar(vistaId, {id: {x, y}}, etiqueta), deshacer, rehacer, estado, vaciar } */
 export function crearDisposicion({ almacen, colocacion, avisar = () => {}, alCambiar = () => {} }) {
-  const ts = () => new Date().toISOString();
   const clave = (v, id) => v + '/' + id, partes = c => { const i = c.indexOf('/'); return [c.slice(0, i), c.slice(i + 1)]; };
 
   /* Lee las posiciones actuales, comprueba que nadie las cambió después del paso y escribe las del sentido pedido. */
@@ -26,7 +25,8 @@ export function crearDisposicion({ almacen, colocacion, avisar = () => {}, alCam
       if (vivos.length < cs.length) avisar(`${cs.length - vivos.length} caja(s) ya no están en la vista; se omiten`);
       const actual = new Map(vivos.map(c => [c.clave, xy(vista.posiciones?.[partes(c.clave)[1]])]));
       if (comprobar(actual, vivos, sentido).length) throw new ErrorCambiado('otro usuario movió esas cajas');
-      const t = ts();
+      const visto = Math.max(0, ...vivos.map(c => Date.parse(vista.posiciones?.[partes(c.clave)[1]]?.ts) || 0));
+      const t = new Date(Math.max(Date.now(), visto + 1)).toISOString();
       escrituras.push([v, Object.fromEntries(vivos.map(c => { const d = destino(c, sentido); return [partes(c.clave)[1], d ? { ...d, ts: t } : null]; }))]);
     }
     for (const [v, pos] of escrituras) await almacen.moverCajas(v, pos);
@@ -44,7 +44,10 @@ export function crearDisposicion({ almacen, colocacion, avisar = () => {}, alCam
     const en = new Set(vista.elementos || []), actuales = vista.posiciones || {};
     const primera = ![...en].some(id => actuales[id]);
     const vistas = primera || Object.keys(pos).some(id => !actuales[id]) ? colocacion(vistaId).nodos : new Map();
-    const t = ts(), escribir = {}, cambios = [];
+    /* La hora del movimiento es posterior a la de toda posición que se ve: un equipo con el reloj adelantado no deja
+       las cajas bloqueadas para los demás (por caja gana el ts más reciente). */
+    const visto = Math.max(0, ...Object.keys(pos).map(id => Date.parse(actuales[id]?.ts) || 0));
+    const t = new Date(Math.max(Date.now(), visto + 1)).toISOString(), escribir = {}, cambios = [];
     if (primera) for (const [id, c] of vistas) if (en.has(id)) escribir[id] = { x: c.x, y: c.y, ts: t };
     for (const [id, p] of Object.entries(pos)) {
       if (!en.has(id)) continue;

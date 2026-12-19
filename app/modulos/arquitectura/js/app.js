@@ -13,7 +13,7 @@ import { validar } from './validacion.js';
 import { formularioElemento, formularioRelacion, formularioVista, confirmar, esc } from './formularios.js';
 import { pintarPanel, pintarAvisos } from './panel.js';
 import { dibujarVista, entradaDisposicion } from './dibujo.js';
-import { colocarVista, disponer, recolocarSeleccion } from './disposicion.js';
+import { colocarVista, disponerCajas, recolocarSeleccion } from './disposicion.js';
 import { alinear as alinearCajas, distribuir as distribuirCajas } from './edicion.js';
 import { crearDisposicion, pintarBarra } from './barra.js';
 import { montarLienzo } from './lienzo.js';
@@ -75,7 +75,7 @@ async function iniciar() {
     conRol: () => roles().length > 0, recargar: cargar, toast, claseBoton: 'btn sm' });
   cab.ponerBuzon(buzon.boton);
   X.almacen = await abrirModelo(X.io, X.P, { quien: () => X.ident.cuenta, cliente: X.ident.equipo || '', alCambio: () => programar(), alConflicto });
-  X.disp = crearDisposicion({ almacen: X.almacen, colocacion: v => colocarVista(entradaDisposicion(modelo(), v)), avisar: m => toast(m, true), alCambiar: pintarBarraActual });
+  X.disp = crearDisposicion({ almacen: X.almacen, colocacion: v => colocarVista({ ...entradaDisposicion(modelo(), v), rutas: false }), avisar: m => toast(m, true), alCambiar: pintarBarraActual });
   document.addEventListener('keydown', tecladoDisposicion);
   if (!PR.ESCRITORIO) window.__arq = { almacen: X.almacen, redibujar, recargarMarcas, conflicto: alConflicto, lienzo: () => X.lienzo };      // solo para las pruebas
   X.vista = new URLSearchParams(location.search).get('vista');
@@ -337,20 +337,21 @@ async function exportarProyecto() {
   } catch (e) { falla(e); }
 }
 
-async function moverCajas(pos, etiqueta = 'mover cajas') {
-  if (!exige(puedeEditar()) || !X.vista) return;
-  try { await X.disp.guardar(X.vista, pos, etiqueta); }
+async function moverCajas(pos, etiqueta = 'mover cajas', vista = X.vista) {
+  if (!exige(puedeEditar()) || !vista) return;
+  try { await X.disp.guardar(vista, pos, etiqueta); }
   catch (e) { toast(e.message, true); }
   programar();
 }
 /* Barra de disposición: recolocar, alinear, distribuir, rejilla, deshacer y rehacer. */
 const entrada = () => entradaDisposicion(modelo(), X.vista);
+const cajasVista = () => colocarVista({ ...entrada(), rutas: false }).nodos;
 const seleccionLienzo = () => X.lienzo ? X.lienzo.seleccion() : [];
 const accionesBarra = {
-  recolocarVista: () => moverCajas(Object.fromEntries([...disponer(entrada()).nodos].map(([id, c]) => [id, { x: c.x, y: c.y }])), 'recolocar vista'),
-  recolocarSeleccion: () => { const e = entrada(); moverCajas(recolocarSeleccion({ ...e, cajas: colocarVista(e).nodos, seleccion: seleccionLienzo() }), 'recolocar selección'); },
-  alinear: m => moverCajas(alinearCajas(colocarVista(entrada()).nodos, seleccionLienzo(), m), 'alinear'),
-  distribuir: m => moverCajas(distribuirCajas(colocarVista(entrada()).nodos, seleccionLienzo(), m), 'distribuir'),
+  recolocarVista: () => moverCajas(Object.fromEntries([...disponerCajas(entrada())].map(([id, c]) => [id, { x: c.x, y: c.y }])), 'recolocar vista'),
+  recolocarSeleccion: () => { const e = entrada(); moverCajas(recolocarSeleccion({ ...e, cajas: cajasVista(), seleccion: seleccionLienzo() }), 'recolocar selección'); },
+  alinear: m => moverCajas(alinearCajas(cajasVista(), seleccionLienzo(), m), 'alinear'),
+  distribuir: m => moverCajas(distribuirCajas(cajasVista(), seleccionLienzo(), m), 'distribuir'),
   rejilla: on => { X.rejilla = on; try { localStorage.setItem('arq-rejilla', on ? '1' : '0'); } catch { } },
   deshacer: () => exige(puedeEditar()) && X.disp.deshacer().then(programar),
   rehacer: () => exige(puedeEditar()) && X.disp.rehacer().then(programar),
@@ -361,7 +362,7 @@ function pintarBarraActual() {
 /* Ctrl+Z / Ctrl+Y (y Ctrl+Mayús+Z) deshacen y rehacen la disposición, fuera de los campos de texto y de los diálogos. */
 function tecladoDisposicion(ev) {
   if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !X.lienzo || X.matriz || !puedeEditar()) return;
-  if (ev.target?.closest?.('input, textarea, select, [contenteditable], dialog')) return;
+  if (ev.target?.closest?.('input, textarea, select, [contenteditable], dialog') || document.querySelector('[role="dialog"], dialog[open]')) return;
   const k = ev.key.toLowerCase();
   if (k === 'z' && !ev.shiftKey) { ev.preventDefault(); accionesBarra.deshacer(); }
   else if (k === 'y' || (k === 'z' && ev.shiftKey)) { ev.preventDefault(); accionesBarra.rehacer(); }
@@ -386,7 +387,8 @@ function redibujar(vistaId) {
   if (!X.vista) { cont.innerHTML = '<p class="muted" style="padding:16px">Todavía no hay vistas en este proyecto.</p>'; X.lienzo = null; X.seleccion = null; pintarPanelActual(); pintarAvisosActual(); pintarBarraActual(); return; }
   X.lienzo = montarLienzo(cont, dibujarVista(modelo(), X.vista, { colorPor: X.colorPor, marcas: X.marcas }), {
     estado, alSeleccionar: id => { if (id || !X.ficha) seleccionado(id); pintarBarraActual(); },
-    editable: puedeEditar(), rejilla: () => X.rejilla, alMover: pos => moverCajas(pos),
+    /* La vista va fijada: unas flechas pendientes se guardan en su vista aunque se cambie de vista antes. */
+    editable: puedeEditar(), rejilla: () => X.rejilla, alMover: (vista => pos => moverCajas(pos, undefined, vista))(X.vista),
   });
   cont.classList.toggle('editable', puedeEditar());
   X.seleccion = null;

@@ -146,3 +146,14 @@ test('recolocarSeleccion: solo devuelve la selección, en su esquina de antes', 
   assert.equal(Math.min(r.B.x, r.C.x), 400); assert.equal(Math.min(r.B.y, r.C.y), 120);
   assert.ok(r.C.y > r.B.y);    // B→C en árbol: C debajo de B
 });
+
+test('colocarVista acota coordenadas absurdas de un fichero dañado', () => {
+  const r = colocarVista({ nodos: n('A', 'B'), aristas: [e('1', 'A', 'B')], modo: 'capas', posiciones: { A: { x: 1e9, y: -1e9, ts: 't' } } });
+  assert.deepEqual([r.nodos.get('A').x, r.nodos.get('A').y], [20000, -20000]);
+});
+
+test('colocarVista sin rutas (para alinear, distribuir y guardar) no traza aristas', () => {
+  const r = colocarVista({ nodos: n('A', 'B'), aristas: [e('1', 'A', 'B')], modo: 'capas', rutas: false });
+  assert.deepEqual(r.aristas, []);
+  assert.equal(r.nodos.size, 2);
+});

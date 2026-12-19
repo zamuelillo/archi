@@ -52,10 +52,11 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 
 ## Editor del lienzo (fase 2)
 
-- Arrastrar una caja la mueve (con «Rejilla», a múltiplos de 8 px); Mayús+clic o Mayús+arrastre en el fondo seleccionan varias; las flechas mueven la selección 8 px (Alt: 1 px).
+- Arrastrar una caja la mueve (con «Rejilla», a múltiplos de 8 px); Mayús+clic o Mayús+arrastre en el fondo seleccionan varias; las flechas mueven la selección 8 px (Alt: 1 px); una tanda de flechas seguidas se guarda junta y es un solo paso de deshacer. Con un diálogo abierto, el teclado no mueve cajas.
 - Barra: «Recolocar vista», «Recolocar selección», «Alinear», «Distribuir», «Rejilla», «Deshacer» y «Rehacer» (Ctrl+Z, Ctrl+Y). Deshacer guarda 20 pasos de la vista abierta y no pisa una caja que otro usuario movió después.
 - Las líneas son ortogonales y rodean las cajas (`js/rutas.js`); si no hay camino, se dibuja la ruta simple de 4 puntos.
 - No se cambia el tamaño de las cajas ni se editan las rutas a mano.
+- Las posiciones se guardan dentro de ±20000 y, si una caja sale de la vista, pierde su posición. Un equipo con el reloj adelantado no bloquea las cajas: cada movimiento lleva una hora posterior a la de la posición que reemplaza.
 
 ## Pendiente
 

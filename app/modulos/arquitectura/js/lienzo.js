@@ -127,7 +127,7 @@ export function montarLienzo(contenedor, svg, { alSeleccionar = () => {}, estado
   const soltar = () => {
     contenedor.classList.remove('arrastrando');
     const a = arrastre;
-    if (a?.mov && a.modo === 'cajas' && a.pos) { a.modo = 'hecho'; alMover(a.pos); }
+    if (a?.mov && a.modo === 'cajas' && a.pos) { a.modo = 'hecho'; guardar(a.pos); }
     if (a?.mov && a.modo === 'rect') {
       a.rect.remove();
       const z = a.zona;
@@ -150,15 +150,30 @@ export function montarLienzo(contenedor, svg, { alSeleccionar = () => {}, estado
   svg.addEventListener('keydown', ev => {
     if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches?.('g[data-id]')) { ev.preventDefault(); seleccionar(ev.target.getAttribute('data-id')); }
   });
-  function ocupado() { return !!(arrastre && arrastre.mov && arrastre.modo === 'cajas' && !arrastre.fin); }
+  /* Ocupado: arrastrando (cajas, fondo o rectángulo), guardando lo que se soltó o con flechas pendientes de guardar.
+     Mientras tanto la página no redibuja (se perdería el gesto o la caja volvería un instante a su sitio). */
+  let guardando = 0, flechas = null;
+  const arrastrando = () => !!(arrastre && arrastre.mov && !arrastre.fin);
+  function ocupado() { return arrastrando() || guardando > 0 || !!flechas; }
+  function guardar(pos) {
+    guardando++;
+    Promise.resolve().then(() => alMover(pos)).catch(() => {}).finally(() => { guardando--; });
+  }
+  /* Las flechas seguidas se guardan juntas al parar (un solo paso de deshacer). */
+  const ESPERA_FLECHAS = 400;
+  function guardarFlechas() { if (!flechas) return; clearTimeout(flechas.t); const p = flechas.pos; flechas = null; guardar(p); }
+  const hayDialogo = () => !!document.querySelector('[role="dialog"], dialog[open]');
   const FLECHAS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   const alTeclado = ev => {
+    if (hayDialogo()) return;
     if (ev.key === 'Escape' && sel.length) { seleccionar(null); return; }
-    if (!editable || !sel.length || !FLECHAS[ev.key] || ocupado()) return;
+    if (!editable || !sel.length || !FLECHAS[ev.key] || arrastrando()) return;
     if (ev.target?.closest?.('input, textarea, select, [contenteditable]')) return;
     ev.preventDefault();
     const d = ev.altKey ? 1 : 8, [fx, fy] = FLECHAS[ev.key], pos = mover(sel, fx * d, fy * d, false);
-    colocar(pos); alMover(pos);
+    colocar(pos);
+    if (!flechas) flechas = { pos: {} };
+    Object.assign(flechas.pos, pos); clearTimeout(flechas.t); flechas.t = setTimeout(guardarFlechas, ESPERA_FLECHAS);
   };
   document.addEventListener('keydown', alTeclado);
 
@@ -175,6 +190,6 @@ export function montarLienzo(contenedor, svg, { alSeleccionar = () => {}, estado
     ajustar, zoom, seleccionar, seleccion: () => sel.slice(),
     ocupado,
     estado: () => ({ w: cw, h: ch, base: { ...base }, vb: { ...vb }, tocado }),
-    destruir: () => document.removeEventListener('keydown', alTeclado),
+    destruir: () => { guardarFlechas(); document.removeEventListener('keydown', alTeclado); },
   };
 }

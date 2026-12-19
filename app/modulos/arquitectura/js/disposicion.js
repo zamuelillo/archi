@@ -133,6 +133,19 @@ function disponerCapas(ids, validas, m) {
   return cajas;
 }
 
+/** Coordenadas guardadas dentro de ±LIMITE_POSICION (también al leer un fichero dañado). */
+export const LIMITE_POSICION = 20000;
+export const acotar = v => Math.max(-LIMITE_POSICION, Math.min(LIMITE_POSICION, Math.round(+v || 0)));
+
+/** Solo las cajas de `disponer`, sin trazar rutas. */
+export function disponerCajas({ nodos, aristas, modo, medida } = {}) {
+  const m = { ...MEDIDA_POR_DEFECTO, ...(medida || {}) };
+  const ids = [], vistos = new Set();
+  for (const n of nodos || []) if (!vistos.has(n.id)) { vistos.add(n.id); ids.push(n.id); }
+  const validas = (aristas || []).filter((a) => vistos.has(a.de) && vistos.has(a.a));
+  return modo === 'arbol' ? disponerArbol(ids, validas, m) : disponerCapas(ids, validas, m);
+}
+
 export function disponer({ nodos, aristas, modo, medida } = {}) {
   const m = { ...MEDIDA_POR_DEFECTO, ...(medida || {}) };
   const ids = [];
@@ -154,27 +167,27 @@ export function disponer({ nodos, aristas, modo, medida } = {}) {
 /** Coloca una vista con posiciones guardadas: las cajas con posición van en ella; las demás se disponen entre sí
     y el bloque va debajo de las colocadas. Sin ninguna posición, igual que `disponer`. Las rutas rodean todas las cajas.
     minX/minY (pueden ser negativos) y ancho/alto describen el rectángulo que contiene cajas y rutas. */
-export function colocarVista({ nodos, aristas, modo, posiciones = {}, medida } = {}) {
+export function colocarVista({ nodos, aristas, modo, posiciones = {}, medida, rutas: conRutas = true } = {}) {
   const m = { ...MEDIDA_POR_DEFECTO, ...(medida || {}) };
   const lista = [], vistos = new Set();
   for (const n of nodos || []) if (!vistos.has(n.id)) { vistos.add(n.id); lista.push(n); }
   const pos = posiciones || {};
   const conPos = lista.filter(n => pos[n.id] && Number.isFinite(pos[n.id].x) && Number.isFinite(pos[n.id].y));
   let cajas;
-  if (!conPos.length) cajas = disponer({ nodos: lista, aristas, modo, medida }).nodos;
+  if (!conPos.length) cajas = disponerCajas({ nodos: lista, aristas, modo, medida });
   else {
     cajas = new Map();
-    for (const n of conPos) cajas.set(n.id, { x: pos[n.id].x, y: pos[n.id].y, w: m.w, h: m.h });
+    for (const n of conPos) cajas.set(n.id, { x: acotar(pos[n.id].x), y: acotar(pos[n.id].y), w: m.w, h: m.h });
     const resto = lista.filter(n => !cajas.has(n.id));
     if (resto.length) {
       const ids = new Set(resto.map(n => n.id));
-      const bloque = disponer({ nodos: resto, aristas: (aristas || []).filter(a => ids.has(a.de) && ids.has(a.a)), modo, medida }).nodos;
+      const bloque = disponerCajas({ nodos: resto, aristas: (aristas || []).filter(a => ids.has(a.de) && ids.has(a.a)), modo, medida });
       const ox = Math.min(...[...cajas.values()].map(c => c.x)), oy = Math.max(...[...cajas.values()].map(c => c.y + c.h)) + m.sepY;
       for (const n of resto) { const c = bloque.get(n.id); cajas.set(n.id, { ...c, x: c.x + ox, y: c.y + oy }); }
     }
   }
   const validas = (aristas || []).filter(a => vistos.has(a.de) && vistos.has(a.a));
-  const rutas = trazarRutas({ cajas, aristas: validas });
+  const rutas = conRutas ? trazarRutas({ cajas, aristas: validas }) : [];
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   const anota = (x, y) => { minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); };
   for (const c of cajas.values()) { anota(c.x, c.y); anota(c.x + c.w, c.y + c.h); }
@@ -188,7 +201,7 @@ export function recolocarSeleccion({ nodos, aristas, modo, cajas, seleccion, med
   const sel = [...new Set(seleccion || [])].filter(id => cajas.has(id) && (nodos || []).some(n => n.id === id));
   if (!sel.length) return {};
   const ids = new Set(sel);
-  const d = disponer({ nodos: sel.map(id => ({ id })), aristas: (aristas || []).filter(a => ids.has(a.de) && ids.has(a.a)), modo, medida }).nodos;
+  const d = disponerCajas({ nodos: sel.map(id => ({ id })), aristas: (aristas || []).filter(a => ids.has(a.de) && ids.has(a.a)), modo, medida });
   const ox = Math.min(...sel.map(id => cajas.get(id).x)), oy = Math.min(...sel.map(id => cajas.get(id).y));
   const dx = Math.min(...[...d.values()].map(c => c.x)), dy = Math.min(...[...d.values()].map(c => c.y));
   return Object.fromEntries(sel.map(id => [id, { x: d.get(id).x - dx + ox, y: d.get(id).y - dy + oy }]));

@@ -877,3 +877,83 @@ test('disposición: «Enviar a revisión» justo después de que otro movió caj
     assert.equal(await page.locator('#lista-conflictos li').count(), 0);
   } finally { await page.cerrar(); }
 });
+
+/* ---- Detalles menores de la fase 2 ---- */
+test('flechas seguidas: un solo paso de deshacer', async () => {
+  const page = await abrir();
+  try {
+    const { vista, ids } = await crearC1(page);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${ids[3]}"]`);
+    const x = await page.evaluate(id => +document.querySelector(`#lienzo g.caja[data-id="${id}"]`).dataset.x, ids[3]);
+    const c = await centroCaja(page, ids[3]); await page.mouse.click(c.x, c.y);
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(([v, id, x]) => window.__arq.almacen.modelo().vistas.get(v).posiciones?.[id]?.x === x, [vista, ids[3], x + 24]);
+    await page.locator('#btn-deshacer:not([disabled])').click();
+    await page.waitForFunction(([v, id, x]) => window.__arq.almacen.modelo().vistas.get(v).posiciones?.[id]?.x === x, [vista, ids[3], x]);
+    assert.equal(await page.locator('#btn-deshacer[disabled]').count(), 1);
+  } finally { await page.cerrar(); }
+});
+
+test('con un diálogo abierto, las flechas y Ctrl+Z no mueven cajas', async () => {
+  const page = await abrir();
+  try {
+    const { vista, ids } = await crearC1(page);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${ids[3]}"]`);
+    const c = await centroCaja(page, ids[3]); await page.mouse.click(c.x, c.y);
+    await page.locator('#btn-nuevo-elem').click();
+    await page.waitForSelector('[role="dialog"]');
+    await page.locator('[role="dialog"] h2').click();
+    await page.keyboard.press('ArrowRight');
+    await new Promise(r => setTimeout(r, 800));
+    assert.deepEqual(await posiciones(page, vista), {});
+    assert.equal(await page.evaluate(id => document.querySelector(`#lienzo g.caja[data-id="${id}"]`).dataset.x, ids[3]), '440');
+  } finally { await page.cerrar(); }
+});
+
+test('desplazar el fondo no se corta por un redibujado', async () => {
+  const page = await abrir();
+  try {
+    const { ids } = await crearC1(page);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${ids[1]}"]`);
+    const b = await page.locator('#lienzo').boundingBox(), p = { x: b.x + 40, y: b.y + b.height - 40 };
+    await page.mouse.move(p.x, p.y); await page.mouse.down(); await page.mouse.move(p.x + 30, p.y - 10); await page.mouse.move(p.x + 60, p.y - 20);
+    await page.evaluate(() => { window.__svgAntes = document.querySelector('#lienzo svg'); window.__arq.redibujar(); });
+    assert.equal(await page.evaluate(() => document.querySelector('#lienzo svg') === window.__svgAntes), true);
+    await page.mouse.up();
+    await page.waitForFunction(() => document.querySelector('#lienzo svg') !== window.__svgAntes);
+  } finally { await page.cerrar(); }
+});
+
+test('al soltar una caja no vuelve un instante a su sitio', async () => {
+  const page = await abrir();
+  try {
+    const { ids } = await crearC1(page);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${ids[1]}"]`);
+    await page.evaluate(id => {
+      window.__xs = [];
+      new MutationObserver(() => { const g = document.querySelector(`#lienzo g.caja[data-id="${id}"]`); if (g) window.__xs.push(g.dataset.x); }).observe(document.querySelector('#lienzo'), { childList: true });
+    }, ids[1]);
+    const c = await centroCaja(page, ids[1]);
+    await page.mouse.move(c.x, c.y); await page.mouse.down(); await page.mouse.move(c.x + 60, c.y); await page.mouse.move(c.x + 120, c.y);
+    await page.evaluate(() => window.__arq.redibujar());      // redibujado pendiente al soltar
+    await page.mouse.up();
+    await page.waitForFunction(id => +document.querySelector(`#lienzo g.caja[data-id="${id}"]`).dataset.x > 40, ids[1]);
+    await new Promise(r => setTimeout(r, 300));
+    assert.ok(!(await page.evaluate(() => window.__xs)).includes('0'), JSON.stringify(await page.evaluate(() => window.__xs)));
+  } finally { await page.cerrar(); }
+});
+
+test('el responsable que solo movió cajas puede aprobar la vista', async () => {
+  const page = await abrir();
+  try {
+    const { vista, ids } = await crearC1(page);
+    await page.evaluate(async v => { const A = window.__arq.almacen; await A.guardarVista({ ...A.modelo().vistas.get(v), estado: 'En revisión', porUltimo: 'DEMO\\luis' }); }, vista);
+    await page.goto(page.url().split('?')[0] + '?usuario=' + encodeURIComponent('DEMO\\eva'));
+    await page.waitForFunction(() => window.__arq && window.__arq.almacen);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${ids[1]}"]`);
+    await arrastrarRaton(page, await centroCaja(page, ids[1]), 80, 0);
+    await page.waitForFunction(([v, id]) => window.__arq.almacen.modelo().vistas.get(v).posiciones?.[id], [vista, ids[1]]);
+    await page.locator('#v-aprobar:not([disabled])').click();
+    await page.waitForFunction(v => window.__arq.almacen.modelo().vistas.get(v).estado === 'Aprobado', vista);
+  } finally { await page.cerrar(); }
+});

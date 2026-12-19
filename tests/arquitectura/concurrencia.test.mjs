@@ -226,3 +226,13 @@ test('moverCajas acota las coordenadas a ±20000', async () => {
   const r = await a.moverCajas(v.id, { [e.id]: { x: 1e9, y: -1e9, ts: 't' } });
   assert.deepEqual([r.posiciones[e.id].x, r.posiciones[e.id].y], [20000, -20000]);
 });
+
+test('quitar un elemento de la vista quita también su posición', async () => {
+  const a = await abrir(new KvMemoria(), 'A');
+  const e1 = await a.crearElemento({ tipo: 'capacidad', nombre: '1' }), e2 = await a.crearElemento({ tipo: 'capacidad', nombre: '2' });
+  const v = await a.crearVista({ codigoNaf: 'C1' });
+  await a.guardarVista({ ...a.modelo().vistas.get(v.id), elementos: [e1.id, e2.id] });
+  await a.moverCajas(v.id, { [e1.id]: { x: 8, y: 8, ts: 't' }, [e2.id]: { x: 16, y: 16, ts: 't' } });
+  const r = await a.guardarVista({ ...a.modelo().vistas.get(v.id), elementos: [e1.id] });
+  assert.deepEqual(Object.keys(r.posiciones), [e1.id]);
+});

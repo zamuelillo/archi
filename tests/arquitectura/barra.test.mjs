@@ -35,3 +35,20 @@ test('tres flechas seguidas se deshacen paso a paso hasta el principio', async (
   assert.deepEqual(pos(A, v, ids[0]), { x: 24, y: 0 });
   for (const x of [16, 8, 0]) { assert.equal(await D.deshacer(), true, avisos.join(' | ')); assert.deepEqual(pos(A, v, ids[0]), { x, y: 0 }); }
 });
+
+test('un movimiento guardado con un reloj adelantado no bloquea los siguientes', async () => {
+  const { A, D, v, ids } = await preparar();
+  await A.moverCajas(v, { [ids[1]]: { x: 300, y: 0, ts: '2099-01-01T00:00:00.000Z' } });
+  await D.guardar(v, { [ids[1]]: { x: 640, y: 8 } });
+  assert.deepEqual(pos(A, v, ids[1]), { x: 640, y: 8 });
+});
+
+test('deshacer el movimiento de una caja que ya se quitó de la vista avisa y no la vuelve a meter', async () => {
+  const { A, D, v, ids, avisos } = await preparar();
+  await D.guardar(v, { [ids[1]]: { x: 400, y: 0 } });
+  const vista = A.modelo().vistas.get(v);
+  await A.guardarVista({ ...vista, elementos: vista.elementos.filter(x => x !== ids[1]) });
+  await D.deshacer();
+  assert.ok(avisos.some(m => /ya no están/.test(m)), avisos.join(' | '));
+  assert.ok(!A.modelo().vistas.get(v).elementos.includes(ids[1]));
+});
