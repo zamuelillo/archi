@@ -1415,3 +1415,48 @@ test('flujos: un bloqueante impide enviar la L3 a revisión y se explica', async
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
+
+/* Modelo de flujos para las pruebas: N1→N2 «Órdenes», R1–R2 por K1 y K2, P3 con R1, R2, K1 y K2. */
+async function modeloFlujos(page) {
+  return page.evaluate(async () => {
+    const A = window.__arq.almacen, F = await import('./js/flujos.js');
+    const nuevo = (tipo, codigo, nombre = codigo) => A.crearElemento({ tipo, codigo, nombre }).then(e => e.id);
+    const n1 = await nuevo('nodo', 'N1', 'Mando'), n2 = await nuevo('nodo', 'N2', 'Unidad'), r1 = await nuevo('recurso', 'R1'), r2 = await nuevo('recurso', 'R2');
+    const k1 = await nuevo('conexion', 'K1'), k2 = await nuevo('conexion', 'K2');
+    for (const k of [k1, k2]) { await A.crearRelacion({ tipo: 'conecta', de: r1, a: k }); await A.crearRelacion({ tipo: 'conecta', de: k, a: r2 }); }
+    const { flujo } = await F.crearFlujo(A, { datos: { codigo: 'IE-1', nombre: 'Órdenes', atributos: { contenido: 'Órdenes', criticidad: 'Crítica' } }, emisor: n1, receptor: n2 });
+    const p3 = await A.crearVista({ codigoNaf: 'P3' }); await A.guardarVista({ ...A.modelo().vistas.get(p3.id), elementos: [r1, r2, k1, k2] });
+    window.__arq.redibujar(p3.id);
+    return { n1, n2, r1, r2, k1, k2, f: flujo.id, p3: p3.id };
+  });
+}
+
+test('flujos: atributos de la conexión, flujos en la ficha del nodo y asignar con deshacer', async () => {
+  const page = await abrir();
+  try {
+    const ids = await modeloFlujos(page);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${ids.k1}"]`);
+    await page.evaluate(id => window.__arq.seleccionar(id), ids.k1);
+    await page.click('#p-editar');
+    await page.fill('input[name="at-medio"]', 'SATCOM'); await page.selectOption('select[name="at-horizonte"]', 'Objetivo');
+    await page.click('#f-ok');
+    await page.waitForFunction(id => window.__arq.almacen.modelo().elementos.get(id).atributos.medio === 'SATCOM', ids.k1);
+    await page.reload(); await page.waitForFunction(() => window.__arq && window.__arq.almacen);
+    await page.evaluate(id => window.__arq.redibujar(id), ids.p3); await page.waitForSelector(`#lienzo g.caja[data-id="${ids.k1}"]`);
+    await page.evaluate(id => window.__arq.seleccionar(id), ids.k1);
+    await page.waitForFunction(() => /SATCOM/.test(document.querySelector('#panel').textContent) && /Objetivo/.test(document.querySelector('#panel').textContent));
+    assert.match(await page.locator('#panel').textContent(), /Extremos.*R1.*R2/s);
+    await page.evaluate(id => window.__arq.seleccionar(id), ids.n1);
+    await page.waitForFunction(() => /Flujos que emite.*IE-1/s.test(document.querySelector('#panel').textContent));
+    await page.evaluate(id => window.__arq.seleccionar(id), ids.f);
+    await page.waitForFunction(() => /SIN ASIGNAR/.test(document.querySelector('#panel').textContent));
+    assert.match(await page.locator('#panel').textContent(), /Crítica/);
+    await page.click('#p-asignar');
+    await page.check(`input[name="cnx"][value="${ids.k1}"]`); await page.check(`input[name="cnx"][value="${ids.k2}"]`);
+    await page.click('#f-ok');
+    await page.waitForFunction(() => /2 rutas \(redundante\)/.test(document.querySelector('#panel').textContent));
+    await page.click('#lienzo'); await page.keyboard.press('Control+z');
+    await page.waitForFunction(() => [...window.__arq.almacen.modelo().relaciones.values()].every(r => r.tipo !== 'transporta'));
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});

@@ -4,6 +4,8 @@
    ===================================================================== */
 import { TIPOS, RELACIONES, VISTAS } from './catalogo.js';
 import { cadena, usosDe } from './modelo.js';
+import { ATRIBUTOS } from './catalogo.js';
+import { extremosFlujo, extremosConexion, needlineDe, coberturaFlujos } from './flujos.js';
 import { esc } from './formularios.js';
 
 const etiqueta = e => `${e.codigo ? e.codigo + ' · ' : ''}${e.nombre}`;
@@ -25,7 +27,8 @@ export function pintarPanel(cont, { M, id, vista, puede, impacto, acciones }) {
     <p class="muted small mono">${esc(e.id)}${e.codigo ? ' · ' + esc(e.codigo) : ''}</p>
     <dl class="ficha"><dt>Tipo</dt><dd>${esc(def ? `${def.nombre} (${def.nombreNaf})` : e.tipo)}</dd>
       <dt>Estado</dt><dd>${esc(e.estado)}</dd>${e.capaC3 ? `<dt>Capa C3</dt><dd>${esc(e.capaC3)}</dd>` : ''}
-      ${e.descripcion ? `<dt>Descripción</dt><dd>${esc(e.descripcion)}</dd>` : ''}</dl>
+      ${e.descripcion ? `<dt>Descripción</dt><dd>${esc(e.descripcion)}</dd>` : ''}${(ATRIBUTOS[e.tipo] || []).map(a => e.atributos?.[a.clave] ? `<dt>${esc(a.nombre)}</dt><dd>${esc(e.atributos[a.clave])}</dd>` : '').join('')}</dl>
+    ${seccionFlujos(M, e, puede)}
     <div class="row">${puede ? '<button type="button" class="btn sm" id="p-editar">Editar</button><button type="button" class="btn sm" id="p-relacion">Nueva relación</button>' : ''}
       <button type="button" class="btn sm${impacto ? ' primary' : ''}" id="p-impacto" aria-pressed="${!!impacto}">Impacto</button></div>
     ${impacto ? `<div class="note warn" id="p-impacto-fuera">${fuera.length ? `Fuera de esta vista (${fuera.length}):<ul>${fuera.map(x => `<li>${enlace(x)}</li>`).join('')}</ul>` : 'Todo lo afectado (' + impacto.length + ') está en esta vista.'}</div>` : ''}
@@ -37,7 +40,22 @@ export function pintarPanel(cont, { M, id, vista, puede, impacto, acciones }) {
   const q = s => cont.querySelector(s);
   cont.querySelectorAll('[data-sel]').forEach(b => b.onclick = () => acciones.seleccionar(b.dataset.sel));
   cont.querySelectorAll('[data-borrar-rel]').forEach(b => b.onclick = () => acciones.borrarRelacion(b.dataset.borrarRel));
+  if (q('#p-asignar')) q('#p-asignar').onclick = () => acciones.asignar(e);
   for (const [s, f] of [['#p-editar', 'editar'], ['#p-relacion', 'relacion'], ['#p-impacto', 'impacto'], ['#p-quitar', 'quitar'], ['#p-borrar', 'borrar']]) if (q(s)) q(s).onclick = () => acciones[f](e);
+}
+
+/* Flujos en la ficha: un nodo lista lo que emite y recibe; un flujo, sus nodos, needline y conexiones; una conexión,
+   sus extremos y lo que transporta. */
+function seccionFlujos(M, e, puede) {
+  const els = ids => ids.map(id => M.elementos.get(id)).filter(Boolean);
+  const vivos = (tipo, lado) => [...M.relaciones.values()].filter(r => r.tipo === tipo && r[lado] === e.id).map(r => M.elementos.get(lado === 'de' ? r.a : r.de)).filter(x => x && x.estado !== 'Retirado');
+  if (e.tipo === 'nodo') return lista('Flujos que emite', vivos('emite', 'de')) + lista('Flujos que recibe', vivos('recibe', 'a'));
+  if (e.tipo === 'conexion') return lista('Extremos', els(extremosConexion(M, e.id))) + lista('Transporta', vivos('transporta', 'de'));
+  if (e.tipo !== 'informacion') return '';
+  const { emisores, receptores } = extremosFlujo(M, e.id), nl = needlineDe(M, e.id), cob = coberturaFlujos(M).find(c => c.flujo.id === e.id);
+  return `${lista('Origen', els(emisores))}${lista('Destino', els(receptores))}
+    <p class="small">Needline: ${nl ? esc(nl) : '<span class="muted">—</span>'} · Cobertura: <strong id="p-cobertura">${esc(cob?.estado || 'SIN ASIGNAR')}</strong></p>
+    ${lista('Transportado por', cob?.enlaces || [])}${puede ? '<div class="row"><button type="button" class="btn sm" id="p-asignar">Asignar conexiones</button></div>' : ''}`;
 }
 
 /* pintarAvisos(cont, { avisos, conflictos, copias, puede, acciones }) — rellena el interior de <details>.

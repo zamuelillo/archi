@@ -2,7 +2,7 @@
    Vértice · Arquitectura — formularios modales (elemento, relación, vista y confirmación).
    Cada función devuelve una promesa: el objeto rellenado, o null si se cancela. Todo texto entra escapado.
    ===================================================================== */
-import { TIPOS, RELACIONES, VISTAS, CAPAS_C3, ESTADOS } from './catalogo.js';
+import { TIPOS, RELACIONES, VISTAS, CAPAS_C3, ESTADOS, ATRIBUTOS, HORIZONTE_DEFECTO } from './catalogo.js';
 import { relacionPermitida } from './modelo.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -35,9 +35,25 @@ export function dialogo({ titulo, cuerpo, boton = 'Aceptar', peligro = false, le
   });
 }
 
-/* formularioElemento(el|null, { tiposPermitidos }) → Promise<El|null>  (en alta, sin id ni rev). */
-export function formularioElemento(el, { tiposPermitidos = Object.keys(TIPOS) } = {}) {
-  const e = el || { tipo: tiposPermitidos[0], codigo: '', nombre: '', descripcion: '', capaC3: '', estado: 'Propuesto' };
+/* Campos de los atributos propios de un tipo (flujos y conexiones): select si la lista es cerrada; el escenario sugiere los ya usados. */
+const escenariosDe = M => [...new Set([...(M?.elementos?.values() || [])].map(e => e.atributos?.escenario).filter(Boolean))].sort();
+function camposAtributos(tipo, valores = {}, M) {
+  return (ATRIBUTOS[tipo] || []).map(a => {
+    const v = valores[a.clave] ?? (a.clave === 'horizonte' ? HORIZONTE_DEFECTO : a.valores ? a.valores[0] : '');
+    const campo = a.valores ? `<select class="inp" name="at-${a.clave}">${opciones(a.valores.map(x => [x, x]), v)}</select>`
+      : `<input class="inp" name="at-${a.clave}" value="${esc(v)}" maxlength="200"${a.clave === 'escenario' ? ' list="f-escenarios"' : ''}>`;
+    return `<label class="f"><span>${esc(a.nombre)}</span>${campo}</label>`;
+  }).join('') + (tipo === 'informacion' ? `<datalist id="f-escenarios">${escenariosDe(M).map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : '');
+}
+const leerAtributos = (f, tipo, previos = {}) => {
+  const out = { ...previos };
+  for (const a of ATRIBUTOS[tipo] || []) { const c = f.querySelector(`[name="at-${a.clave}"]`); if (c) out[a.clave] = c.value.trim(); }
+  return out;
+};
+
+/* formularioElemento(el|null, { tiposPermitidos, M }) → Promise<El|null>  (en alta, sin id ni rev). */
+export function formularioElemento(el, { tiposPermitidos = Object.keys(TIPOS), M } = {}) {
+  const e = el || { tipo: tiposPermitidos[0], codigo: '', nombre: '', descripcion: '', capaC3: '', estado: 'Propuesto', atributos: {} };
   const tipos = el ? [e.tipo] : tiposPermitidos;
   return dialogo({
     titulo: el ? 'Editar elemento' : 'Nuevo elemento', boton: el ? 'Guardar' : 'Crear',
@@ -46,13 +62,57 @@ export function formularioElemento(el, { tiposPermitidos = Object.keys(TIPOS) } 
       <label class="f"><span>Nombre</span><input class="inp" name="nombre" value="${esc(e.nombre)}" maxlength="200"></label>
       <label class="f"><span>Descripción</span><textarea class="inp" name="descripcion" rows="3">${esc(e.descripcion)}</textarea></label>
       <label class="f" id="f-capa"><span>Capa de la Taxonomía C3 (C3 Taxonomy)</span><select class="inp" name="capaC3"><option value="">Sin capa</option>${opciones(CAPAS_C3.map(c => [c, c]), e.capaC3)}</select></label>
+      <div id="f-atributos"></div>
       <label class="f"><span>Estado</span><select class="inp" name="estado">${opciones(ESTADOS.map(s => [s, s]), e.estado)}</select></label>`,
-    alMontar: f => { const ver = () => { f.querySelector('#f-capa').hidden = !['S', 'P'].includes(TIPOS[f.tipo.value]?.fila); }; f.tipo.onchange = ver; ver(); },
+    alMontar: f => {
+      const ver = () => {
+        const t = f.tipo.value;
+        f.querySelector('#f-capa').hidden = !['S', 'P'].includes(TIPOS[t]?.fila) || t === 'conexion';
+        f.querySelector('#f-atributos').innerHTML = camposAtributos(t, t === e.tipo ? e.atributos : {}, M);
+      };
+      f.tipo.onchange = ver; ver();
+    },
     leer: f => {
       if (!f.nombre.value.trim()) return 'El nombre es obligatorio.';
-      const capa = ['S', 'P'].includes(TIPOS[f.tipo.value].fila) ? f.capaC3.value : '';
-      return { ...e, tipo: f.tipo.value, codigo: f.codigo.value.trim(), nombre: f.nombre.value.trim(), descripcion: f.descripcion.value, capaC3: capa, estado: f.estado.value };
+      const t = f.tipo.value, capa = ['S', 'P'].includes(TIPOS[t].fila) && t !== 'conexion' ? f.capaC3.value : '';
+      return { ...e, tipo: t, codigo: f.codigo.value.trim(), nombre: f.nombre.value.trim(), descripcion: f.descripcion.value, capaC3: capa, estado: f.estado.value,
+        atributos: leerAtributos(f, t, t === e.tipo ? e.atributos : {}) };
     },
+  });
+}
+
+/* formularioFlujo({ M }) → Promise<{ datos, emisor, receptor }|null>: alta de un flujo con su nodo origen y destino. */
+export function formularioFlujo({ M }) {
+  const nodos = [...M.elementos.values()].filter(e => e.tipo === 'nodo' && e.estado !== 'Retirado')
+    .sort((a, b) => String(a.codigo || a.id).localeCompare(String(b.codigo || b.id), 'es', { numeric: true })).map(n => [n.id, `${n.codigo ? n.codigo + ' · ' : ''}${n.nombre}`]);
+  const sel = (name, t) => `<label class="f"><span>${t}</span><select class="inp" name="${name}"><option value="">Elige un nodo…</option>${opciones(nodos, '')}</select></label>`;
+  return dialogo({
+    titulo: 'Nuevo flujo de información', boton: 'Crear',
+    cuerpo: `<label class="f"><span>Código (ID)</span><input class="inp" name="codigo" maxlength="40" placeholder="IE-001"></label>
+      <label class="f"><span>Nombre</span><input class="inp" name="nombre" maxlength="200"></label>
+      ${sel('emisor', 'Nodo origen')}${sel('receptor', 'Nodo destino')}
+      ${camposAtributos('informacion', {}, M)}
+      <label class="f"><span>Descripción</span><textarea class="inp" name="descripcion" rows="2"></textarea></label>`,
+    leer: f => {
+      if (!f.nombre.value.trim()) return 'El nombre es obligatorio.';
+      if (!f.emisor.value || !f.receptor.value) return 'Elige el nodo origen y el nodo destino.';
+      if (f.emisor.value === f.receptor.value) return 'El nodo origen y el destino deben ser distintos.';
+      return { emisor: f.emisor.value, receptor: f.receptor.value,
+        datos: { codigo: f.codigo.value.trim(), nombre: f.nombre.value.trim(), descripcion: f.descripcion.value, atributos: leerAtributos(f, 'informacion') } };
+    },
+  });
+}
+
+/* dialogoAsignar({ M, flujo, actuales }) → Promise<[idConexión]|null>: qué conexiones físicas transportan el flujo. */
+export function dialogoAsignar({ M, flujo, actuales = [] }) {
+  const cnx = [...M.elementos.values()].filter(e => e.tipo === 'conexion' && e.estado !== 'Retirado')
+    .sort((a, b) => String(a.codigo || a.id).localeCompare(String(b.codigo || b.id), 'es', { numeric: true }));
+  const marcadas = new Set(actuales);
+  return dialogo({
+    titulo: `Conexiones que transportan ${flujo.codigo || flujo.id}`, boton: 'Guardar',
+    cuerpo: cnx.length ? `<p class="muted small">Marca una o varias (varias = rutas redundantes).</p><div class="lista-casillas">${cnx.map(k => `<label class="f chk"><input type="checkbox" name="cnx" value="${esc(k.id)}"${marcadas.has(k.id) ? ' checked' : ''}> <span>${esc(k.codigo || k.id)} · ${esc(k.nombre)}${k.atributos?.medio ? ' (' + esc(k.atributos.medio) + ')' : ''}</span></label>`).join('')}</div>`
+      : '<p class="muted">No hay conexiones físicas. Créalas en una vista P3.</p>',
+    leer: f => [...f.querySelectorAll('input[name="cnx"]:checked')].map(c => c.value),
   });
 }
 

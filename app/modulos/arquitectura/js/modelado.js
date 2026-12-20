@@ -46,7 +46,7 @@ export function crearModelado(ctx) {
     const v = vistaActual(), def = v && VISTAS[v.codigoNaf];
     if (!def) return;
     if (!def.tipos.includes(tipo)) return toast(`Esta vista no admite elementos de tipo ${TIPOS[tipo]?.nombre || tipo}`, true);
-    const d = await formularioElemento(null, { tiposPermitidos: [tipo] }); if (!d) return;
+    const d = await formularioElemento(null, { tiposPermitidos: [tipo], M: modelo() }); if (!d) return;
     const vistaId = v.id, a = n => rejilla() ? ajustarARejilla(n) : Math.round(n);
     const esquina = punto ? { x: a(punto.x - MEDIA.w), y: a(punto.y - MEDIA.h) } : null;
     await intentar(async () => {
@@ -65,7 +65,7 @@ export function crearModelado(ctx) {
   async function nuevoElemento() {
     if (!exige(puedeEditar())) return;
     const v = vistaActual(), def = v && VISTAS[v.codigoNaf]; if (!def) return;
-    const d = await formularioElemento(null, { tiposPermitidos: def.tipos }); if (!d) return;
+    const d = await formularioElemento(null, { tiposPermitidos: def.tipos, M: modelo() }); if (!d) return;
     const vistaId = v.id;
     await intentar(async () => {
       const e = await almacen().crearElemento(d);

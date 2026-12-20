@@ -10,7 +10,8 @@ import { abrirModelo } from './almacen.js';
 import { VISTAS } from './catalogo.js';
 import { impacto as impactoDe, resumenUsos, cambiaContenidoVista } from './modelo.js';
 import { validar, bloqueantesDeVista } from './validacion.js';
-import { formularioElemento, formularioVista, formularioAjustes, dialogoImportar, confirmar, esc } from './formularios.js';
+import { formularioElemento, formularioVista, formularioAjustes, dialogoImportar, dialogoAsignar, confirmar, esc } from './formularios.js';
+import { asignarConexiones } from './flujos.js';
 import { plantilla as plantillaExcel, leerLibro, analizar as analizarExcel, ejecutar as ejecutarImportacion } from './importar.js';
 import { pintarPanel, pintarAvisos } from './panel.js';
 import { dibujarVista, entradaDisposicion } from './dibujo.js';
@@ -93,7 +94,7 @@ async function iniciar() {
     sesion: (X.ident.equipo || 'equipo') + '-' + Math.random().toString(36).slice(2, 10), alCambiar: c => { X.presentes = c; pintarPresencia(); } });
   addEventListener('pagehide', () => X.presencia?.parar());
   setInterval(releerAjustes, ms);
-  if (!PR.ESCRITORIO) window.__arq = { almacen: X.almacen, redibujar, recargarMarcas, conflicto: alConflicto, lienzo: () => X.lienzo };      // solo para las pruebas
+  if (!PR.ESCRITORIO) window.__arq = { almacen: X.almacen, redibujar, seleccionar: id => accionesPanel.seleccionar(id), recargarMarcas, conflicto: alConflicto, lienzo: () => X.lienzo };      // solo para las pruebas
   X.vista = new URLSearchParams(location.search).get('vista');
   await recargarMarcas(false);
   const ir = refPedida(ID);
@@ -340,7 +341,15 @@ function elementoExistente() {
 
 const accionesPanel = {
   seleccionar: id => { X.ficha = !(vistaActual()?.elementos || []).includes(id); if (X.ficha) { X.lienzo?.seleccionar(null); seleccionado(id); } else X.lienzo?.seleccionar(id); },
-  async editar(e) { if (!exige(puedeEditar())) return; const d = await formularioElemento(e, { tiposPermitidos: [e.tipo] }); if (d) await intentar(() => X.almacen.guardarElemento(d), 'Elemento guardado'); },
+  async asignar(e) {
+    if (!exige(puedeEditar())) return;
+    const actuales = [...modelo().relaciones.values()].filter(r => r.tipo === 'transporta' && r.a === e.id).map(r => r.de);
+    const ids = await dialogoAsignar({ M: modelo(), flujo: e, actuales }); if (!ids || !exige(puedeEditar())) return;
+    const r = await intentar(() => asignarConexiones(X.almacen, e.id, ids), 'Conexiones asignadas');
+    if (r?.cambios.length) await X.disp.anotar('asignar conexiones', r.cambios);
+    redibujar();
+  },
+  async editar(e) { if (!exige(puedeEditar())) return; const d = await formularioElemento(e, { tiposPermitidos: [e.tipo], M: modelo() }); if (d) await intentar(() => X.almacen.guardarElemento(d), 'Elemento guardado'); },
   relacion: e => MOD.relacionPanel(e),
   async borrarRelacion(id) { if (exige(puedeEditar()) && await confirmar('Borrar relación', 'Se borrará la relación ' + id + '. ¿Borrar?', { boton: 'Borrar', peligro: true })) await intentar(() => X.almacen.borrarRelacion(id), 'Relación borrada'); },
   impacto: e => { X.impacto = X.impacto ? null : impactoDe(modelo(), e.id); redibujar(); },
