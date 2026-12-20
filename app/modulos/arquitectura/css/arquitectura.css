@@ -93,3 +93,4 @@ body.pagina>main#main{max-width:none;padding-bottom:16px}
 .lineas-base td.acciones { white-space: nowrap; }
 .lineas-base #lb-detalle { margin-top: 12px; }
 .lineas-base td.aviso-fl{background:#fff4d6;font-weight:600;color:#b3261e}
+.lineas-base .aviso-lb{background:#fff4d6;padding:4px 6px}

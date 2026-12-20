@@ -8,7 +8,7 @@ import { elementosDeVista, relacionesDeVista } from './modelo.js';
 import { flujosPorNeedline } from './flujos.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const ANCHO_CAJA = 180, ALTO_CAJA = 64, MARGEN = 24, CAR_LINEA = 26, MAX_LINEAS = 2;
+const ANCHO_CAJA = 180, ALTO_CAJA = 64, MARGEN = 24, CAR_LINEA = 22, MAX_LINEAS = 2;   // 22 caracteres a 12,5 px caben en los 160 px útiles de la caja
 
 /* Un color por fila NAF (nunca solo el color: cada tipo lleva además su letra). */
 const COLOR_FILA = { C: '#2f7fd8', S: '#7a52c4', L: '#1f9a6a', P: '#d9822b', A: '#7a8794' };

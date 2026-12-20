@@ -1656,3 +1656,30 @@ test('documento PDF: estado actual y línea base, y aviso sin vistas aprobadas',
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
+
+test('líneas base: el visor conserva el zoom si otro usuario cambia el modelo, y avisa si no hay trazas', async () => {
+  const page = await abrir();
+  try {
+    const ids = await modeloLineasBase(page);
+    await como(page, 'eva');
+    await page.click('#btn-lineas'); await page.click('#btn-nueva-lb');
+    await page.fill('.modal input[name="nombre"]', 'Hito zoom'); await page.click('#f-ok');
+    await esperaTexto(page, '#tabla-lb', /Hito zoom/);
+    const id = await page.locator('#tabla-lb [data-lb]').first().getAttribute('data-lb');
+    await page.click(`[data-comparar="${id}"]`); await page.click(`[data-ver-vista="${ids.l3}"]`);
+    await page.waitForSelector('#lienzo svg g.caja');
+    const vb = () => page.locator('#lienzo svg').getAttribute('viewBox');
+    const caja = await page.locator('#lienzo').boundingBox();
+    await page.mouse.move(caja.x + caja.width / 2, caja.y + caja.height / 2); await page.mouse.wheel(0, -300); await page.waitForTimeout(100);
+    const zoom = await vb();
+    await page.evaluate(async n2 => { const A = window.__arq.almacen; await A.guardarElemento({ ...A.modelo().elementos.get(n2), nombre: 'Otro' }); window.__arq.redibujar(); }, ids.n2);
+    await page.waitForTimeout(200);
+    assert.equal(await vb(), zoom, 'mismo zoom tras redibujar');
+    await esperaTexto(page, '#cab-vista', /solo lectura/);
+    /* Sin ninguna lectura de trazas buena, la comparación no inventa requisitos quitados y lo dice. */
+    await page.click('#btn-volver-lb');
+    await page.evaluate(() => { window.__arq.sinTrazas(); window.__arq.redibujar(); });
+    await esperaTexto(page, '#lb-cambios', /No se han podido leer las trazas/);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});

@@ -103,7 +103,7 @@ async function iniciar() {
     sesion: (X.ident.equipo || 'equipo') + '-' + Math.random().toString(36).slice(2, 10), alCambiar: c => { X.presentes = c; pintarPresencia(); } });
   addEventListener('pagehide', () => X.presencia?.parar());
   setInterval(releerAjustes, ms);
-  if (!PR.ESCRITORIO) window.__arq = { almacen: X.almacen, redibujar, seleccionar: id => accionesPanel.seleccionar(id), recargarMarcas, conflicto: alConflicto, lienzo: () => X.lienzo, io: X.io, rutaLineasBase: rutaLineasBase(X.P) };      // solo para las pruebas
+  if (!PR.ESCRITORIO) window.__arq = { almacen: X.almacen, redibujar, seleccionar: id => accionesPanel.seleccionar(id), recargarMarcas, conflicto: alConflicto, lienzo: () => X.lienzo, io: X.io, rutaLineasBase: rutaLineasBase(X.P), sinTrazas: () => { X.trazasLeidas = false; } };      // solo para las pruebas
   X.vista = new URLSearchParams(location.search).get('vista');
   await recargarMarcas(false);
   const ir = refPedida(ID);
@@ -332,13 +332,15 @@ function pintarPantallaLineas() {
     $('#cab-vista').innerHTML = `<strong>Línea base ${esc(lb.nombre)} · ${esc(nombreVista(v))}</strong> <span class="muted small">(solo lectura, ${esc(lb.estado)})</span>`;
     $('#acc-vista').innerHTML = '<button type="button" class="btn sm" id="btn-volver-lb">Volver</button>';
     $('#btn-volver-lb').onclick = () => { X.lineasUI.ver = null; redibujar(); };
-    X.lienzo = montarLienzo(cont, dibujarVista(modeloDe(lb), v.id, { colorPor: X.colorPor }), { editable: false });
+    const clave = lb.id + '|' + v.id, estado = X.lineasUI.estadoVisor?.clave === clave ? X.lineasUI.estadoVisor.estado : undefined;
+    X.lienzo = montarLienzo(cont, dibujarVista(modeloDe(lb), v.id, { colorPor: X.colorPor }), { editable: false, estado });
+    X.lineasUI.estadoVisor = { clave };
     cont.classList.remove('editable');
     return;
   }
   U.ver = null;
   $('#cab-vista').innerHTML = '<strong>Líneas base</strong> <span class="muted small">vistas aprobadas congeladas y sus cambios</span>'; $('#acc-vista').innerHTML = '';
-  pintarLineasBase(cont, { lineas: U.lineas, integridad: U.integridad, sel: U.sel, diff: lb ? compararLinea(lb, modelo(), X.reqs) : null,
+  pintarLineasBase(cont, { lineas: U.lineas, integridad: U.integridad, sel: U.sel, diff: lb ? compararLinea(lb, modelo(), X.trazasLeidas ? X.reqs : null) : null,
     puede: { proponer: tieneRol('resp') || esAdmin(), cerrar: tieneRol('resp') }, acciones: accionesLineas });
 }
 /* Antes de proponer o cerrar se releen las trazas: una línea base sin ellas parecería decir que no había ninguna. */
@@ -366,7 +368,7 @@ const accionesLineas = {
   ver: vista => { X.lineasUI.ver = vista; redibujar(); },
   async excel(id) {
     const lb = X.lineasUI.lineas.find(x => x.id === id); if (!lb) return;
-    try { const XL = await cargarXlsx(); descargar(new Blob([XL.write(libroLineaBase(XL, lb, compararLinea(lb, modelo(), X.reqs)), { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `linea-base-${lb.id}.xlsx`); }
+    try { const XL = await cargarXlsx(); descargar(new Blob([XL.write(libroLineaBase(XL, lb, compararLinea(lb, modelo(), X.trazasLeidas ? X.reqs : null)), { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `linea-base-${lb.id}.xlsx`); }
     catch (e) { falla(e); }
   },
 };
@@ -571,6 +573,8 @@ function redibujar(vistaId) {
   if (vistaId) { X.vista = vistaId; X.matriz = false; }
   if (!modelo().vistas.has(X.vista)) X.vista = vs[0]?.id || null;
   pintarLista(); pintarCabecera(); anunciarPresencia();
+  /* El visor de una línea base conserva zoom y desplazamiento al redibujarse por cambios de otros usuarios. */
+  if (X.matriz && X.pantalla === 'lineas' && X.lineasUI.ver && X.lienzo && X.lineasUI.estadoVisor) X.lineasUI.estadoVisor.estado = X.lienzo.estado();
   if (X.matriz) { X.lienzo?.destruir(); X.lienzo = null; if (X.pantalla !== 'flujos') X.seleccion = null; X.pantalla === 'flujos' ? pintarPantallaFlujos() : X.pantalla === 'lineas' ? pintarPantallaLineas() : pintarMatriz(); pintarPanelActual(); pintarAvisosActual(); pintarBarraActual(); return; }
   const cont = $('#lienzo'), estado = mismo && X.lienzo ? X.lienzo.estado() : undefined, previa = mismo ? X.seleccion : null, ficha = X.ficha, imp = X.impacto;
   /* La selección múltiple se conserva al redibujar la misma vista; la principal (la última) es la del panel. */

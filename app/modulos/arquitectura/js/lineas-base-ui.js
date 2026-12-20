@@ -41,7 +41,7 @@ export function pintarLineasBase(cont, { lineas, integridad, sel, diff, puede, a
       ${lb.comentario ? `<p class="small">${esc(lb.comentario)}</p>` : ''}
       <p class="small"><strong>Vistas incluidas</strong></p><ul>${lb.vistas.map(v => `<li>${esc(`${v.codigoNaf || ''} · ${v.nombre || v.id}`)} <span class="muted small">${esc(v.estado)} · rev ${esc(v.rev ?? '')}</span> ${b('data-ver-vista', v.id, 'Ver')}</li>`).join('') || '<li class="muted">Ninguna.</li>'}</ul>
       ${lb.excluidas?.length ? `<p class="small"><strong>Fuera por no estar aprobadas</strong></p><ul>${lb.excluidas.map(v => `<li>${esc(v.nombre || v.id)} <span class="muted small">${esc(v.estado)}</span></li>`).join('')}</ul>` : ''}
-      <div id="lb-cambios"><p class="small"><strong>Cambios desde la línea base</strong></p>${F.length
+      <div id="lb-cambios"><p class="small"><strong>Cambios desde la línea base</strong></p>${diff && !diff.trazasComparadas ? '<p class="small aviso-lb">No se han podido leer las trazas a requisitos: no se comparan los requisitos.</p>' : ''}${F.length
         ? `<table class="tabla"><thead><tr><th>Ámbito</th><th>Elemento</th><th>Cambio</th></tr></thead><tbody>${F.map(f => `<tr>${f.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
         : '<p class="muted small">Sin cambios desde la línea base.</p>'}</div></section>`;
   }

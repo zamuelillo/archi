@@ -149,3 +149,10 @@ test('regenerar por id en otro día escribe el mismo fichero', async () => {
   assert.equal((await listar(io, P)).length, 1);
   await assert.rejects(proponer(io, P, M, { id: '../x', nombre: 'Hito', por: 'a', reqs }), /No existe esa línea base/);
 });
+
+test('comparar sin trazas leídas (reqs null): no inventa requisitos quitados', async () => {
+  const { M, lb } = await cerrada();
+  const d = comparar(lb, M, null);
+  assert.deepEqual(d.trazas, []); assert.equal(d.trazasComparadas, false); assert.equal(d.iguales, true);
+  assert.equal(comparar(lb, M, reqs).trazasComparadas, true);
+});

@@ -74,7 +74,8 @@ export async function cerrar(io, P, M, id, { por, comentario = '', reqs }) {
 
 export async function verificar(lb) { return !!lb.hash && lb.hash === await sha256(canon(contenido(lb))); }
 
-/* Diferencias entre la línea base y el estado actual de sus mismas vistas. Las posiciones de las cajas no cuentan. */
+/* Diferencias entre la línea base y el estado actual de sus mismas vistas. Las posiciones de las cajas no cuentan.
+   reqs null = no se han podido leer las trazas: no se comparan (si no, todas parecerían quitadas). */
 export const CAMPOS_ELEMENTO = ['codigo', 'nombre', 'descripcion', 'capaC3', 'estado'];
 const CAMPOS_VISTA = ['nombre', 'proposito', 'supuestos', 'elementos'];
 const valorVista = (v, k) => k === 'elementos' ? [...(v.elementos || [])].sort() : v[k] ?? '';
@@ -92,7 +93,8 @@ export function comparar(lb, M, reqs = new Map()) {
   }
   const enLb = new Set(lb.vistas.map(v => v.id));
   const nuevasAprobadas = [...M.vistas.values()].filter(v => v.estado === 'Aprobado' && !enLb.has(v.id)).sort(porId).map(nomV);
-  const hoy = foto(M, lb.vistas.map(v => v.id).filter(id => M.vistas.get(id) && M.vistas.get(id).estado !== 'Retirado'), reqs);
+  const trazasComparadas = reqs !== null;
+  const hoy = foto(M, lb.vistas.map(v => v.id).filter(id => M.vistas.get(id) && M.vistas.get(id).estado !== 'Retirado'), reqs || new Map());
 
   const B = new Map(lb.elementos.map(e => [e.id, e])), A = new Map(hoy.elementos.map(e => [e.id, e]));
   const cambiados = [];
@@ -109,14 +111,14 @@ export function comparar(lb, M, reqs = new Map()) {
   const relaciones = { anadidas: hoy.relaciones.filter(r => !RB.has(r.id + '|' + firmaRel(r))), quitadas: lb.relaciones.filter(r => !RA.has(r.id + '|' + firmaRel(r))) };
 
   const trazas = [];
-  for (const id of [...new Set([...Object.keys(lb.trazas || {}), ...Object.keys(hoy.trazas)])].sort()) {
+  if (trazasComparadas) for (const id of [...new Set([...Object.keys(lb.trazas || {}), ...Object.keys(hoy.trazas)])].sort()) {
     const b = new Set(lb.trazas?.[id] || []), a = new Set(hoy.trazas[id] || []);
     const anadidas = [...a].filter(x => !b.has(x)), quitadas = [...b].filter(x => !a.has(x));
     if (anadidas.length || quitadas.length) trazas.push({ id, anadidas, quitadas });
   }
   const iguales = !vistas.length && !nuevasAprobadas.length && !elementos.anadidos.length && !elementos.quitados.length && !cambiados.length
     && !relaciones.anadidas.length && !relaciones.quitadas.length && !trazas.length;
-  return { vistas, nuevasAprobadas, elementos, relaciones, trazas, iguales };
+  return { vistas, nuevasAprobadas, elementos, relaciones, trazas, trazasComparadas, iguales };
 }
 
 /* Modelo M (Maps) con el contenido congelado, para dibujarlo en solo lectura. */
