@@ -10,6 +10,7 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4 + Taxonomía C3 d
 | `index.html`, `css/` | La página y sus estilos |
 | `js/app.js` | Página: lista de vistas, cabecera, lienzo, panel, avisos y tutorial |
 | `js/salidas.js` | Matriz de trazabilidad en pantalla y a Excel; exportación de vistas y proyecto (`descargar()`) |
+| `js/presencia.js`, `js/ajustes.js` | Aviso «También aquí» de quién más tiene abierta la vista, y ajustes del módulo comunes al equipo |
 | `js/modelado.js`, `js/paleta.js`, `js/altas.js` | Modelado desde el lienzo: relaciones dibujadas, paleta de elementos y deshacer de las altas |
 | `js/catalogo.js` | Tipos de elemento, relaciones admitidas, capas C3, vistas NAF y estados (solo datos) |
 | `js/modelo.js` | Operaciones puras sobre el modelo: ids, relaciones permitidas, usos e impacto |
@@ -29,6 +30,9 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4 + Taxonomía C3 d
 ## Datos en la carpeta compartida
 
 ```
+<proyecto>/arquitectura/
+  ajustes.json           ajustes del módulo (solo los cambia el administrador)
+  presencia/             <cuenta>-<sesión>.json por pestaña abierta: { cuenta, vista, ts }
 <proyecto>/arquitectura/vertice/
   elementos/<id>.json    CAP-0001, SRV-0001, NOD-0001…  (un fichero por elemento)
   relaciones/<id>.json   REL-0001…
@@ -67,6 +71,11 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 - Las altas (paleta, punto de conexión, «Añadir elemento nuevo» y «Nueva relación» del panel) son pasos de deshacer. Deshacer un elemento no lo borra si ya tiene relaciones, está en otra vista o alguien lo cambió; rehacer lo repone con el mismo id, en su vista y su posición.
 - Añadir un elemento reabre una vista aprobada (pasa a «En revisión»); una relación nueva no toca la vista.
 - Borrar un elemento avisa de en qué vistas está y cuántas relaciones de cada tipo se borrarán con él.
+
+## Presencia y ajustes (fase 4)
+
+- En la cabecera de la vista, «También aquí: …» con las demás personas que la tienen abierta. Cada pestaña reescribe su marca al cambiar de vista y cada 20 s con la hora del servidor; cuenta lo del último minuto. No bloquea nada. La propia cuenta no se muestra; las marcas de más de 10 minutos (pestañas cerradas sin avisar) se borran al leer.
+- «Ajustes», en la lista de vistas, solo para el administrador: «Exigir requisito también en servicios». Vale para todo el equipo; con él, Avisos muestra los servicios sin traza a requisitos. Se relee cada 20 s; si el fichero falta o está dañado, queda desactivado.
 
 ## Pendiente
 
