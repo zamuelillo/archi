@@ -10,8 +10,9 @@ import { abrirModelo } from './almacen.js';
 import { VISTAS } from './catalogo.js';
 import { impacto as impactoDe, resumenUsos, cambiaContenidoVista } from './modelo.js';
 import { validar, bloqueantesDeVista } from './validacion.js';
-import { formularioElemento, formularioVista, formularioAjustes, dialogoImportar, dialogoAsignar, confirmar, esc } from './formularios.js';
-import { asignarConexiones } from './flujos.js';
+import { formularioElemento, formularioVista, formularioAjustes, dialogoImportar, dialogoAsignar, formularioFlujo, confirmar, esc } from './formularios.js';
+import { asignarConexiones, crearFlujo, convertirEnlacesDirectos, enlacesDirectos } from './flujos.js';
+import { pintarFlujos, libroFlujos } from './flujos-ui.js';
 import { plantilla as plantillaExcel, leerLibro, analizar as analizarExcel, ejecutar as ejecutarImportacion } from './importar.js';
 import { pintarPanel, pintarAvisos } from './panel.js';
 import { dibujarVista, entradaDisposicion } from './dibujo.js';
@@ -59,7 +60,7 @@ function irAElemento(id) {
 const falla = e => toast((e && e.message) || String(e), true);
 async function intentar(f, ok) { try { const r = await f(); if (ok) toast(ok); return r; } catch (e) { falla(e); } }
 
-const { pintarMatriz, exportarVista, exportarProyecto, cargarXlsx, descargar } = crearSalidas({ $, modelo, vistaActual, reqs: () => X.reqs, colorPor: () => X.colorPor, io: () => X.io, P: () => X.P, falla });
+const { pintarMatriz, exportarVista, exportarProyecto, cargarXlsx, descargar, codigoProyecto } = crearSalidas({ $, modelo, vistaActual, reqs: () => X.reqs, colorPor: () => X.colorPor, io: () => X.io, P: () => X.P, falla });
 
 let tutorial = null;
 const ITINERARIOS = [{ id: 'basico', titulo: 'Primeros pasos', desc: 'Vistas, lienzo, panel, trazas a requisitos, avisos y exportar.', pasos: [
@@ -151,7 +152,7 @@ function pintar() {
       <div class="row barra-disp" id="barra-disp" role="toolbar" aria-label="Disposición de la vista" hidden></div>
     </div>
     <div id="disposicion">
-      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><button type="button" class="btn sm vista-item" id="btn-exp-proyecto" title="Todas las vistas aprobadas en un solo Markdown">Exportar proyecto (Markdown)</button>${ed ? '<button type="button" class="btn sm vista-item" id="btn-importar" title="Añadir elementos y relaciones desde una hoja de Excel">Importar Excel…</button>' : ''}${esAdmin() ? '<button type="button" class="btn sm vista-item" id="btn-ajustes" title="Ajustes del módulo para todo el equipo">Ajustes</button>' : ''}<div id="vistas-grupos"></div><div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div></nav>
+      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz && X.pantalla !== 'flujos' ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'flujos' ? ' on' : ''}" id="btn-flujos" title="Flujos de información L3 y su cobertura en P3">Flujos</button><button type="button" class="btn sm vista-item" id="btn-exp-proyecto" title="Todas las vistas aprobadas en un solo Markdown">Exportar proyecto (Markdown)</button>${ed ? '<button type="button" class="btn sm vista-item" id="btn-importar" title="Añadir elementos y relaciones desde una hoja de Excel">Importar Excel…</button>' : ''}${esAdmin() ? '<button type="button" class="btn sm vista-item" id="btn-ajustes" title="Ajustes del módulo para todo el equipo">Ajustes</button>' : ''}<div id="vistas-grupos"></div><div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div></nav>
       <div id="lienzo" aria-label="Lienzo de la vista"></div>
       <aside id="panel" aria-label="Elemento seleccionado"></aside>
     </div>
@@ -160,7 +161,8 @@ function pintar() {
   $('#btn-exp-proyecto').onclick = exportarProyecto;
   if ($('#btn-ajustes')) $('#btn-ajustes').onclick = editarAjustes;
   if ($('#btn-importar')) $('#btn-importar').onclick = importarExcel;
-  $('#btn-matriz').onclick = () => { X.matriz = true; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(); };
+  $('#btn-matriz').onclick = () => { X.matriz = true; X.pantalla = 'matriz'; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(); };
+  $('#btn-flujos').onclick = () => { X.matriz = true; X.pantalla = 'flujos'; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(); };
   $('#chk-resaltar').checked = X.resaltar; $('#chk-resaltar').onchange = e => { X.resaltar = e.target.checked; marcarResaltado(); };
   $('#sel-color').value = X.colorPor;
   $('#sel-color').onchange = e => { X.colorPor = e.target.value; redibujar(); };
@@ -193,7 +195,8 @@ new ResizeObserver(() => ajustarAltura()).observe(document.body);
 
 function pintarLista() {
   const vs = vistasOrdenadas(), g = $('#vistas-grupos'); if (!g) return;
-  $('#btn-matriz')?.classList.toggle('on', X.matriz);
+  $('#btn-matriz')?.classList.toggle('on', X.matriz && X.pantalla !== 'flujos');
+  $('#btn-flujos')?.classList.toggle('on', X.matriz && X.pantalla === 'flujos');
   g.innerHTML = FILAS.map(([f, t]) => { const l = vs.filter(v => (v.codigoNaf || '?')[0] === f); return l.length ? `<h4>${esc(t)}</h4>${l.map(v => `<button type="button" class="btn sm vista-item${v.id === X.vista && !X.matriz ? ' on' : ''}" data-vista="${esc(v.id)}" title="${esc(VISTAS[v.codigoNaf] ? VISTAS[v.codigoNaf].nombreNaf : '')}">${esc(nombreVista(v))}</button>`).join('')}` : ''; }).join('') || '<p class="muted small">Todavía no hay vistas.</p>';
   g.querySelectorAll('[data-vista]').forEach(b => b.onclick = () => { X.matriz = false; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(b.dataset.vista); });
 }
@@ -259,10 +262,12 @@ function pintarCabecera() {
     ed && v.estado !== 'En revisión' && v.estado !== 'Aprobado' && b('v-revision', 'Enviar a revisión'),
     rs.includes('rev') && v.estado === 'En revisión' && b('v-visto', 'Visto bueno'),
     rs.includes('resp') && v.estado !== 'Aprobado' && b('v-aprobar', 'Aprobar', v.estado !== 'En revisión' || propia ? ` disabled title="${propia ? 'No puedes aprobar una vista que editaste por último' : 'Primero debe estar en revisión'}"` : ''),
+    ed && v.codigoNaf === 'P3' && enlacesDirectos(modelo()).length && b('btn-convertir', 'Convertir enlaces directos', ' title="Pasa cada «se conecta con» directo entre recursos a una conexión física"'),
     ed && b('btn-borrar-vista', 'Borrar vista'),
     b('btn-exp-svg', 'SVG', ' title="Exportar la vista como SVG"'), b('btn-exp-png', 'PNG', ' title="Exportar la vista como imagen PNG"'), b('btn-exp-md', 'Markdown', ' title="Exportar la vista como Markdown"')].filter(Boolean).join('');
   const on = (id, f) => { const e = $('#' + id); if (e) e.onclick = f; };
   on('btn-exp-svg', () => exportarVista('svg')); on('btn-exp-png', () => exportarVista('png')); on('btn-exp-md', () => exportarVista('md'));
+  on('btn-convertir', convertirEnlaces);
   on('btn-nuevo-elem', elementoNuevo); on('btn-existente', elementoExistente); on('btn-borrar-vista', borrarVista);
   on('v-revision', () => exige(puedeEditar()) && sinBloqueantes('enviar a revisión') && cambiarEstado(v => ({ ...v, estado: 'En revisión', vistoBueno: null })));
   on('v-visto', () => exige(tieneRol('rev')) && cambiarEstado(v => ({ ...v, vistoBueno: { por: X.ident.cuenta, ts: new Date().toISOString() } })));
@@ -273,6 +278,39 @@ function pintarCabecera() {
     if (!sinBloqueantes('aprobar')) return;
     cambiarEstado(x => ({ ...x, estado: 'Aprobado' }));
   });
+}
+/* Pantalla «Flujos» (sustituye al lienzo, como la Matriz). Cada alta, asignación o conversión es un paso de deshacer. */
+X.flujosUI = { pestana: 'catalogo', escenario: '', texto: '' };
+function pintarPantallaFlujos() {
+  $('#cab-vista').innerHTML = '<strong>Flujos de información</strong> <span class="muted small">L3 Node Interactions · P3 Resource Connectivity</span>'; $('#acc-vista').innerHTML = '';
+  pintarFlujos($('#lienzo'), { M: modelo(), estado: X.flujosUI, puede: puedeEditar(), acciones: accionesFlujos });
+}
+const accionesFlujos = {
+  pestana: p => { X.flujosUI.pestana = p; pintarPantallaFlujos(); },
+  filtro: (escenario, texto) => { Object.assign(X.flujosUI, { escenario, texto }); pintarPantallaFlujos(); const t = $('#fl-texto'); if (t && document.activeElement !== t && texto) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } },
+  async nuevo() {
+    if (!exige(puedeEditar())) return;
+    const d = await formularioFlujo({ M: modelo() }); if (!d || !exige(puedeEditar())) return;
+    const r = await intentar(() => crearFlujo(X.almacen, d), 'Flujo creado');
+    if (r) await X.disp.anotar('nuevo flujo', r.cambios);
+    redibujar();
+  },
+  editar: id => { const e = modelo().elementos.get(id); if (e) accionesPanel.editar(e); },
+  asignar: id => { const e = modelo().elementos.get(id); if (e) accionesPanel.asignar(e); },
+  borrar: id => { const e = modelo().elementos.get(id); if (e) accionesPanel.borrar(e); },
+  ir: id => accionesPanel.seleccionar(id),
+  async excel() {
+    try { const XL = await cargarXlsx(); descargar(new Blob([XL.write(libroFlujos(XL, modelo()), { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `flujos-${await codigoProyecto()}.xlsx`); }
+    catch (e) { falla(e); }
+  },
+};
+async function convertirEnlaces() {
+  if (!exige(puedeEditar())) return;
+  const r = await intentar(() => convertirEnlacesDirectos(X.almacen, { quien: () => X.ident.cuenta }));
+  if (!r) return;
+  if (r.cambios.length) await X.disp.anotar('convertir enlaces directos', r.cambios);
+  toast(`${r.creados.length} enlace${r.creados.length === 1 ? '' : 's'} convertido${r.creados.length === 1 ? '' : 's'} en conexión física (Ctrl+Z lo deshace)`);
+  redibujar();
 }
 /* Avisos del modelo (los mismos que se pintan) y bloqueantes de flujos de la vista abierta. */
 const avisosModelo = () => validar(modelo(), { requisitosDe: requisitosParaValidar(), exigirRequisitoEnServicios: X.ajustes.exigirRequisitoEnServicios });
@@ -442,7 +480,7 @@ function redibujar(vistaId) {
   if (vistaId) { X.vista = vistaId; X.matriz = false; }
   if (!modelo().vistas.has(X.vista)) X.vista = vs[0]?.id || null;
   pintarLista(); pintarCabecera(); anunciarPresencia();
-  if (X.matriz) { X.lienzo?.destruir(); X.lienzo = null; X.seleccion = null; pintarMatriz(); pintarPanelActual(); pintarAvisosActual(); pintarBarraActual(); return; }
+  if (X.matriz) { X.lienzo?.destruir(); X.lienzo = null; if (X.pantalla !== 'flujos') X.seleccion = null; X.pantalla === 'flujos' ? pintarPantallaFlujos() : pintarMatriz(); pintarPanelActual(); pintarAvisosActual(); pintarBarraActual(); return; }
   const cont = $('#lienzo'), estado = mismo && X.lienzo ? X.lienzo.estado() : undefined, previa = mismo ? X.seleccion : null, ficha = X.ficha, imp = X.impacto;
   /* La selección múltiple se conserva al redibujar la misma vista; la principal (la última) es la del panel. */
   const previas = mismo && X.lienzo ? X.lienzo.seleccion() : [];

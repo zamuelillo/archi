@@ -82,3 +82,9 @@ body.pagina>main#main{max-width:none;padding-bottom:16px}
 .imp-errores{max-height:220px;overflow:auto;margin:6px 0}
 .imp-errores table{border-collapse:collapse;width:100%;font-size:12px}
 .imp-errores th,.imp-errores td{border-bottom:1px solid var(--line,#ddd);padding:3px 6px;text-align:left;vertical-align:top}
+
+/* Flujos (fase 5.2): pestañas, estados de cobertura y etiqueta de las needlines. */
+.flujos .pestanas{gap:6px;flex-wrap:wrap}.flujos .espacio{flex:1}
+.flujos td.aviso-fl{background:#fff4d6;font-weight:600}.flujos td.si-cae.critico{color:#b3261e;font-weight:600}
+.flujos td.acciones{white-space:nowrap}
+#lienzo text.etiqueta-arista{font-size:11px;fill:#2f5f9e;paint-order:stroke;stroke:#fff;stroke-width:3px}

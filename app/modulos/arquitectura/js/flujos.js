@@ -115,6 +115,13 @@ export function bloqueantes(M) {
   return out;
 }
 
+/* Map<idNeedline, nº de flujos> para la etiqueta de las flechas de la L3. */
+export function flujosPorNeedline(M) {
+  const I = indice(M), out = new Map();
+  for (const f of I.flujos()) { const id = needlineDe(M, f.id, I); if (id) out.set(id, (out.get(id) || 0) + 1); }
+  return out;
+}
+
 export function enlacesDirectos(M) {
   return [...M.relaciones.values()].filter(r => esEnlaceDirecto(r, M)).sort((a, b) => String(a.id).localeCompare(String(b.id), 'es', { numeric: true }));
 }

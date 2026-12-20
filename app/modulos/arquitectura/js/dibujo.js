@@ -5,6 +5,7 @@
 import { TIPOS, VISTAS, CAPAS_C3 } from './catalogo.js';
 import { colocarVista } from './disposicion.js';
 import { elementosDeVista, relacionesDeVista } from './modelo.js';
+import { flujosPorNeedline } from './flujos.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const ANCHO_CAJA = 180, ALTO_CAJA = 64, MARGEN = 24, CAR_LINEA = 26, MAX_LINEAS = 2;
@@ -162,6 +163,7 @@ export function dibujarVista(M, vistaId, { colorPor = 'tipo', marcas } = {}) {
   const mundo = el('g', { class: 'mundo', transform: `translate(${MARGEN - dis.minX},${MARGEN - dis.minY})` });
   const gAristas = el('g', { class: 'aristas' }), gCajas = el('g', { class: 'cajas' });
   const trazaDe = new Map(aristas.map(a => [a.id, a.real]));
+  const nFlujos = rels.some(r => r.tipo === 'intercambia') ? flujosPorNeedline(M) : new Map();
   for (const ar of dis.aristas) {
     const real = trazaDe.get(ar.id);
     /* La flecha va siempre en el sentido real de→a, aunque la disposición use otro padre. */
@@ -170,6 +172,12 @@ export function dibujarVista(M, vistaId, { colorPor = 'tipo', marcas } = {}) {
     const p = el('path', { d: trazado(puntos), class: 'arista ' + real.tipo, ...(real.tipo === 'descompone' ? {} : { 'marker-end': `url(#${prefijo}flecha)` }), 'data-rel': real.id, 'data-de': real.de, 'data-a': real.a });
     p.append(el('title', {}, real.tipo + (real.descripcion ? ': ' + real.descripcion : '')));
     gAristas.append(p);
+    /* En la L3, cada needline dice cuántos flujos de información lleva. */
+    const n = real.tipo === 'intercambia' ? nFlujos.get(real.id) : 0;
+    if (n) {
+      const m = puntos[Math.floor((puntos.length - 1) / 2)], s = puntos[Math.floor((puntos.length - 1) / 2) + 1] || m;
+      gAristas.append(el('text', { class: 'etiqueta-arista', x: (m.x + s.x) / 2, y: (m.y + s.y) / 2 - 4, 'text-anchor': 'middle', 'data-rel': real.id }, `${n} flujo${n === 1 ? '' : 's'}`));
+    }
   }
   for (const e of elementos) {
     const caja = dis.nodos.get(e.id);

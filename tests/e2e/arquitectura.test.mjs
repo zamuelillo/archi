@@ -1460,3 +1460,64 @@ test('flujos: atributos de la conexión, flujos en la ficha del nodo y asignar c
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
+
+test('flujos: pantalla Flujos con catálogo, cobertura, impacto, Excel, etiqueta en L3 y conversión de enlaces en P3', async () => {
+  const page = await abrir();
+  try {
+    await page.goto(page.url().split('?')[0] + '?usuario=' + encodeURIComponent('DEMO\\luis'));
+    await page.waitForFunction(() => window.__arq && window.__arq.almacen);
+    const ids = await page.evaluate(async () => {
+      const A = window.__arq.almacen, nuevo = (tipo, codigo, nombre = codigo) => A.crearElemento({ tipo, codigo, nombre }).then(e => e.id);
+      const n1 = await nuevo('nodo', 'N1', 'Mando'), n2 = await nuevo('nodo', 'N2', 'Unidad'), r1 = await nuevo('recurso', 'R1'), r2 = await nuevo('recurso', 'R2');
+      const vista = async (codigoNaf, elementos) => { const v = await A.crearVista({ codigoNaf }); await A.guardarVista({ ...A.modelo().vistas.get(v.id), elementos }); return v.id; };
+      const l3 = await vista('L3', [n1, n2]), p3 = await vista('P3', [r1, r2]);
+      window.__arq.redibujar(); return { n1, n2, r1, r2, l3, p3 };
+    });
+    await page.click('#btn-flujos');
+    await page.waitForSelector('#tabla-fl-catalogo');
+    await page.click('#btn-nuevo-flujo');
+    await page.fill('.modal input[name="codigo"]', 'IE-1'); await page.fill('.modal input[name="nombre"]', 'Órdenes');
+    await page.selectOption('.modal select[name="emisor"]', ids.n1); await page.selectOption('.modal select[name="receptor"]', ids.n2);
+    await page.selectOption('.modal select[name="at-criticidad"]', 'Crítica');
+    await page.click('#f-ok');
+    await page.waitForFunction(() => /IE-1.*Órdenes.*N1.*N2.*REL-/s.test(document.querySelector('#tabla-fl-catalogo')?.textContent || ''));
+    await page.click('#fl-cobertura'); await page.waitForFunction(() => /SIN ASIGNAR/.test(document.querySelector('#tabla-fl-cobertura')?.textContent || ''));
+    /* La L3 muestra «1 flujo» en la flecha. */
+    await page.click(`[data-vista="${ids.l3}"]`);
+    await page.waitForFunction(() => [...document.querySelectorAll('#lienzo text.etiqueta-arista')].some(t => t.textContent === '1 flujo'));
+    /* La P3 ofrece la conexión física en la paleta; se crea una por código y se asigna desde Cobertura. */
+    await page.click(`[data-vista="${ids.p3}"]`); await page.waitForSelector('#lienzo g.caja');
+    assert.match(await page.locator('#paleta').textContent(), /Conexión física/);
+    const k1 = await page.evaluate(async ({ r1, r2, p3 }) => {
+      const A = window.__arq.almacen, k = await A.crearElemento({ tipo: 'conexion', codigo: 'K1', nombre: 'SATCOM' });
+      await A.crearRelacion({ tipo: 'conecta', de: r1, a: k.id }); await A.crearRelacion({ tipo: 'conecta', de: k.id, a: r2 });
+      await A.guardarVista({ ...A.modelo().vistas.get(p3), elementos: [r1, r2, k.id] }); window.__arq.redibujar(); return k.id;
+    }, ids);
+    await page.click('#btn-flujos'); await page.click('#fl-cobertura');
+    await page.click('#tabla-fl-cobertura [data-asignar]');
+    await page.check(`.modal input[name="cnx"][value="${k1}"]`); await page.click('#f-ok');
+    await page.waitForFunction(() => /1 ruta/.test(document.querySelector('#tabla-fl-cobertura')?.textContent || ''));
+    await page.click('#fl-impacto');
+    await page.waitForFunction(() => /K1.*IE-1/s.test(document.querySelector('#tabla-fl-impacto .si-cae.critico')?.closest('tr')?.textContent || ''));
+    await page.click('#fl-calidad'); await page.waitForSelector('#tabla-fl-calidad');
+    const fs = await import('node:fs');
+    const [d] = await Promise.all([page.waitForEvent('download'), page.click('#btn-fl-excel')]);
+    assert.match(d.suggestedFilename(), /^flujos-.+\.xlsx$/);
+    assert.deepEqual(XLN.read(fs.readFileSync(await d.path())).SheetNames, ['Catálogo L3', 'Cobertura L3-P3', 'Impacto P3-L3', 'Calidad']);
+    /* Un enlace directo antiguo: aviso y botón para convertirlo en la P3. */
+    await page.evaluate(async ({ r1, r2 }) => { await window.__arq.almacen.restaurar('relaciones', { id: 'REL-0900', tipo: 'conecta', de: r1, a: r2, descripcion: '' }); window.__arq.redibujar(); }, ids);
+    await page.click(`[data-vista="${ids.p3}"]`);
+    await page.waitForFunction(() => /es directo/.test(document.querySelector('#avisos').textContent));
+    await page.click('#btn-convertir');
+    await page.waitForFunction(() => [...window.__arq.almacen.modelo().elementos.values()].some(e => e.codigo === 'CNX-1'));
+    const cnx = await page.evaluate(() => [...window.__arq.almacen.modelo().elementos.values()].find(e => e.codigo === 'CNX-1').id);
+    await page.waitForSelector(`#lienzo g.caja[data-id="${cnx}"]`);
+    await page.waitForFunction(() => !/es directo/.test(document.querySelector('#avisos').textContent));
+    /* Sin rol: ve Flujos, pero no puede crear ni convertir. */
+    await page.goto(page.url().split('?')[0] + '?usuario=' + encodeURIComponent('DEMO\\marta'));
+    await page.waitForFunction(() => window.__arq && window.__arq.almacen);
+    await page.click('#btn-flujos'); await page.waitForSelector('#tabla-fl-catalogo');
+    assert.equal(await page.locator('#btn-nuevo-flujo').count(), 0);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});

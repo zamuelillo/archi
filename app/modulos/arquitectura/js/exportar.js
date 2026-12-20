@@ -78,6 +78,7 @@ text.vacio{fill:#5b6876;font-size:14px}
 text.leyenda-txt{fill:#5b6876;font-size:11.5px}
 .arista{fill:none;stroke:#5b6876;stroke-width:1.5}
 .arista.depende,.arista.intercambia,.arista.conecta{stroke:#2f7fd8}
+.etiqueta-arista{font:11px sans-serif;fill:#2f5f9e;paint-order:stroke;stroke:#fff;stroke-width:3px}
 .arista.contribuye{stroke-dasharray:6 3}
 .punta{fill:#5b6876}`;
 

@@ -55,5 +55,5 @@ export function crearSalidas({ $, modelo, vistaActual, reqs, colorPor, io, P, fa
     } catch (e) { falla(e); }
   }
 
-  return { pintarMatriz, exportarExcel, exportarVista, exportarProyecto, cargarXlsx, descargar };
+  return { pintarMatriz, exportarExcel, exportarVista, exportarProyecto, cargarXlsx, descargar, codigoProyecto };
 }
