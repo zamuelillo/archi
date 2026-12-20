@@ -1321,3 +1321,18 @@ test('gesto de pellizco de Safari (gesturechange) acerca', async () => {
     assert.ok(w0 / w1 > 1.7 && w0 / w1 < 2.3, `gesto: ${w0 / w1}`);
   } finally { await page.cerrar(); }
 });
+
+test('en un móvil el lienzo se ve sin desplazar: va antes que la lista y la barra cabe en pocas filas', async () => {
+  const page = await pagina(E, { ancho: 412, alto: 915 });
+  try {
+    await page.ir('modulos/arquitectura/index.html');
+    await page.waitForFunction(() => window.__arq && window.__arq.almacen, null, { timeout: 20000 });
+    await page.waitForSelector('svg g[data-id]');
+    const m = await page.evaluate(() => ({ lienzo: document.querySelector('#lienzo').getBoundingClientRect().toJSON(), lista: document.querySelector('#lista-vistas').getBoundingClientRect().toJSON(), barra: document.querySelector('.barra-vista').getBoundingClientRect().toJSON(), ancho: document.documentElement.scrollWidth }));
+    assert.ok(m.lienzo.top < 915 * 0.5, `el lienzo empieza en ${m.lienzo.top}`);
+    assert.ok(m.lienzo.bottom <= 915, `el lienzo cabe en la pantalla (${m.lienzo.bottom})`);
+    assert.ok(m.lista.top >= m.lienzo.bottom, 'la lista va debajo del lienzo');
+    assert.ok(m.ancho <= 412, `sin desplazamiento horizontal de la página (${m.ancho})`);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});

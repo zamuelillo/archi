@@ -1,6 +1,7 @@
 /* Arquitectura: barra de la vista, lienzo y dibujo SVG (colores del tema común). */
 .barra-vista{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end}
-.barra-vista{align-items:center}
+.barra-vista{align-items:center;min-width:0}
+#disposicion,#avisos{min-width:0}
 .barra-vista label.f{display:inline-flex;align-items:center;gap:6px;min-width:0;margin:0}
 .barra-vista label.f select.inp{width:auto;padding-top:3px;padding-bottom:3px}
 #ver-cols{margin-left:auto}
@@ -52,6 +53,10 @@ body.pagina>main#main{max-width:none;padding-bottom:16px}
 #avisos .cuerpo-avisos{max-height:220px;overflow:auto;font-size:13px}
 #avisos .nivel{font-weight:600;font-size:12px}#avisos .nivel.error{color:var(--fail)}
 .vista-svg .caja.impacto .fondo{stroke:#e0a100;stroke-width:4;stroke-dasharray:6 3}
+/* Pantallas estrechas (móvil, tableta vertical): el lienzo justo bajo la barra, y cada fila de botones en una línea que se desliza. */
+@media (max-width:1000px){#lienzo{order:-1;height:max(360px,min(var(--alto-lienzo,60vh),75vh))}#disposicion{margin-top:6px}
+  .barra-vista{gap:6px 8px}.barra-vista>.row{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:thin}.barra-vista>.row>*{flex:none}
+  #cab-vista{flex-wrap:wrap}#ver-cols{margin-left:0}}
 @media (max-width:1000px){#disposicion,#disposicion.sin-lista,#disposicion.sin-panel{grid-template-columns:1fr}#lista-vistas,#panel{max-height:none}}
 
 .vista-svg g.atenuada{opacity:.3}
