@@ -9,7 +9,7 @@ import * as MEN from '../../../motor/mensajes.js';
 import { abrirModelo } from './almacen.js';
 import { VISTAS } from './catalogo.js';
 import { impacto as impactoDe, resumenUsos, cambiaContenidoVista } from './modelo.js';
-import { validar } from './validacion.js';
+import { validar, bloqueantesDeVista } from './validacion.js';
 import { formularioElemento, formularioVista, formularioAjustes, dialogoImportar, confirmar, esc } from './formularios.js';
 import { plantilla as plantillaExcel, leerLibro, analizar as analizarExcel, ejecutar as ejecutarImportacion } from './importar.js';
 import { pintarPanel, pintarAvisos } from './panel.js';
@@ -263,14 +263,23 @@ function pintarCabecera() {
   const on = (id, f) => { const e = $('#' + id); if (e) e.onclick = f; };
   on('btn-exp-svg', () => exportarVista('svg')); on('btn-exp-png', () => exportarVista('png')); on('btn-exp-md', () => exportarVista('md'));
   on('btn-nuevo-elem', elementoNuevo); on('btn-existente', elementoExistente); on('btn-borrar-vista', borrarVista);
-  on('v-revision', () => exige(puedeEditar()) && cambiarEstado(v => ({ ...v, estado: 'En revisión', vistoBueno: null })));
+  on('v-revision', () => exige(puedeEditar()) && sinBloqueantes('enviar a revisión') && cambiarEstado(v => ({ ...v, estado: 'En revisión', vistoBueno: null })));
   on('v-visto', () => exige(tieneRol('rev')) && cambiarEstado(v => ({ ...v, vistoBueno: { por: X.ident.cuenta, ts: new Date().toISOString() } })));
   on('v-aprobar', () => {
     const v = vistaActual(); if (!v || !exige(tieneRol('resp'))) return;
     if (v.estado !== 'En revisión') return toast('Primero debe estar en revisión', true);
     if (v.porUltimo === X.ident.cuenta) return toast('No puedes aprobar una vista que editaste por último', true);
+    if (!sinBloqueantes('aprobar')) return;
     cambiarEstado(x => ({ ...x, estado: 'Aprobado' }));
   });
+}
+/* Avisos del modelo (los mismos que se pintan) y bloqueantes de flujos de la vista abierta. */
+const avisosModelo = () => validar(modelo(), { requisitosDe: requisitosParaValidar(), exigirRequisitoEnServicios: X.ajustes.exigirRequisitoEnServicios });
+function sinBloqueantes(accion) {
+  const b = bloqueantesDeVista(modelo(), X.vista, avisosModelo());
+  if (!b.length) return true;
+  toast(`No se puede ${accion}: ${b.length} bloqueante${b.length === 1 ? '' : 's'}. ${b.slice(0, 3).map(a => a.texto).join(' ')}${b.length > 3 ? ' (ver Avisos)' : ''}`, true);
+  return false;
 }
 /* Toda escritura de la vista anota quién fue el último. */
 const guardarVista = v => X.almacen.guardarVista({ ...v, porUltimo: X.ident.cuenta });
@@ -365,7 +374,7 @@ const puedeConflicto = c => puedeEditar() || (!!c?.por && c.por === X.ident.cuen
 function alConflicto(r) { X.conflictos.push(r); toast('Conflicto en ' + r.k + ': revisa Avisos', true); pintarAvisosActual(); }
 function pintarAvisosActual() {
   const a = $('#avisos'); if (!a || !X.almacen) return;
-  pintarAvisos(a, { M: modelo(), avisos: validar(modelo(), { requisitosDe: requisitosParaValidar(), exigirRequisitoEnServicios: X.ajustes.exigirRequisitoEnServicios }), conflictos: X.conflictos, copias: X.almacen.estado?.copias || [], puede: puedeConflicto, acciones: {
+  pintarAvisos(a, { M: modelo(), avisos: avisosModelo(), conflictos: X.conflictos, copias: X.almacen.estado?.copias || [], puede: puedeConflicto, acciones: {
     seleccionar: accionesPanel.seleccionar,
     async descartar(id) {
       const c = X.conflictos.find(x => x.id === id); if (!c || !exige(puedeConflicto(c))) return;

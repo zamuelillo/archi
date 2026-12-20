@@ -99,3 +99,18 @@ test('una relación hacia un tipo equivocado no cuenta como «sale»', () => {
   assert.ok(reglas(av).includes('servicio-sin-actividad'));
   assert.ok(reglas(av).includes('relacion-no-permitida'));
 });
+
+import { bloqueantesDeVista } from '../../app/modulos/arquitectura/js/validacion.js';
+test('flujos: enlace directo es aviso (no «no permitida»), los bloqueantes son errores y bloquean solo sus vistas L3/P3', () => {
+  const m = modelo([el('R-1', 'recurso'), el('R-2', 'plataforma'), el('N-1', 'nodo', { capaC3: '' }), el('F-1', 'informacion', { capaC3: '', atributos: {} })],
+    [rel('X1', 'conecta', 'R-1', 'R-2'), rel('X2', 'emite', 'N-1', 'F-1')]);
+  m.vistas.set('L', { id: 'L', codigoNaf: 'L3', elementos: ['N-1'] }); m.vistas.set('C', { id: 'C', codigoNaf: 'C1', elementos: ['N-1'] });
+  const av = validar(m);
+  assert.ok(!reglas(av).includes('relacion-no-permitida'));
+  const ed = av.find(a => a.regla === 'enlace-directo');
+  assert.equal(ed.nivel, 'aviso'); assert.equal(ed.elemento, 'X1'); assert.match(ed.texto, /conviértelo en conexión física/);
+  const sd = av.find(a => a.regla === 'flujo-sin-dueno');
+  assert.equal(sd.nivel, 'error'); assert.equal(sd.elemento, 'F-1');
+  assert.deepEqual(bloqueantesDeVista(m, 'L', av).map(a => a.regla), ['flujo-sin-dueno']);
+  assert.deepEqual(bloqueantesDeVista(m, 'C', av), []);
+});

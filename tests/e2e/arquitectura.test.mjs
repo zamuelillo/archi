@@ -1393,3 +1393,25 @@ test('importar Excel: la plantilla se descarga, un fichero que no es Excel avisa
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
+
+/* Flujos (fase 5.2) */
+test('flujos: un bloqueante impide enviar la L3 a revisión y se explica', async () => {
+  const page = await abrir();
+  try {
+    const v = await page.evaluate(async () => {
+      const A = window.__arq.almacen;
+      const n = await A.crearElemento({ tipo: 'nodo', codigo: 'N1', nombre: 'Mando' });
+      const f = await A.crearElemento({ tipo: 'informacion', codigo: 'IE-1', nombre: 'Órdenes', atributos: {} });
+      await A.crearRelacion({ tipo: 'emite', de: n.id, a: f.id });
+      const v = await A.crearVista({ codigoNaf: 'L3' }); await A.guardarVista({ ...A.modelo().vistas.get(v.id), elementos: [n.id] });
+      window.__arq.redibujar(v.id); return v.id;
+    });
+    await page.waitForSelector('#v-revision');
+    await page.click('#v-revision');
+    await page.waitForFunction(() => /No se puede enviar a revisión: 1 bloqueante/.test(document.querySelector('#toast').textContent));
+    assert.match(await page.locator('#toast').textContent(), /IE-1 «Órdenes» no tiene nodo destino/);
+    assert.equal(await page.evaluate(id => window.__arq.almacen.modelo().vistas.get(id).estado, v), 'Propuesto');
+    assert.match(await page.locator('#avisos').textContent(), /no tiene nodo destino/);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});

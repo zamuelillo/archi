@@ -1,5 +1,7 @@
 // Reglas de validación del modelo de arquitectura. Lógica pura, sin DOM.
 import { relacionPermitida } from './modelo.js';
+import { esEnlaceDirecto } from './catalogo.js';
+import { bloqueantes } from './flujos.js';
 
 const porCodigo = (a, b) => String(a.codigo).localeCompare(String(b.codigo), 'es', { numeric: true });
 const etiqueta = e => `${e.codigo} «${e.nombre}»`;
@@ -28,7 +30,10 @@ export function validar(M, { requisitosDe = () => [], exigirRequisitoEnServicios
   for (const r of rels.sort((a, b) => String(a.id).localeCompare(String(b.id), 'es', { numeric: true }))) {
     const d = M.elementos.get(r.de), a = M.elementos.get(r.a);
     if (d.estado === 'Retirado' || a.estado === 'Retirado') continue;
-    if (!relacionPermitida(r.tipo, d.tipo, a.tipo)) {
+    if (esEnlaceDirecto(r, M)) {
+      out.push({ regla: 'enlace-directo', elemento: r.id, nivel: 'aviso',
+        texto: `El enlace ${r.id} entre ${etiqueta(d)} y ${etiqueta(a)} es directo: conviértelo en conexión física («Convertir enlaces directos» en una P3).` });
+    } else if (!relacionPermitida(r.tipo, d.tipo, a.tipo)) {
       out.push({ regla: 'relacion-no-permitida', elemento: r.id, nivel: 'error',
         texto: `La relación ${r.id} («${r.tipo}») no está permitida entre ${etiqueta(d)} y ${etiqueta(a)}.` });
     }
@@ -49,5 +54,15 @@ export function validar(M, { requisitosDe = () => [], exigirRequisitoEnServicios
     reglaEl('servicio-sin-requisito', ['servicio'], 'aviso', e => !(requisitosDe(e.id) || []).length,
       e => `El servicio ${etiqueta(e)} no está trazado a ningún requisito.`);
   }
+  out.push(...bloqueantes(M));
   return out;
+}
+
+/* Bloqueantes de flujos que afectan a una vista L3 o P3: impiden enviarla a revisión y aprobarla. */
+const REGLAS_FLUJO = new Set(['nodo-aislado', 'flujo-sin-dueno', 'flujo-duplicado', 'flujo-contradictorio', 'horizonte-incoherente', 'conexion-mal-formada']);
+export function bloqueantesDeVista(M, vistaId, avisos) {
+  const v = M.vistas.get(vistaId);
+  if (!v || !['L3', 'P3'].includes(v.codigoNaf)) return [];
+  const en = new Set(v.elementos || []);
+  return avisos.filter(a => a.nivel === 'error' && REGLAS_FLUJO.has(a.regla) && [a.elemento, ...(a.relacionados || [])].some(id => en.has(id)));
 }
