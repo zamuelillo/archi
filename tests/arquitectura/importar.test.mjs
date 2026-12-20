@@ -98,3 +98,72 @@ test('analizar relaciones: extremos en error, no permitida, repetida en la hoja 
   assert.match(r[6].motivo, /no existe/);
   assert.deepEqual([a.resumen.relNuevas, a.resumen.relExisten, a.resumen.relErrores], [1, 1, 5]);
 });
+
+/* ---- Ejecutar y deshacer (Task 2) ---- */
+import { afterEach } from 'node:test';
+import { IoSimulado, KvMemoria } from '../../app/motor/almacen/io.js';
+import { abrirModelo } from '../../app/modulos/arquitectura/js/almacen.js';
+import { crearDisposicion } from '../../app/modulos/arquitectura/js/barra.js';
+import { ejecutar } from '../../app/modulos/arquitectura/js/importar.js';
+
+const abiertos = [];
+afterEach(() => { abiertos.splice(0).forEach(x => x.parar()); });
+async function almacen() {
+  const io = new IoSimulado(new KvMemoria());
+  const A = await abrirModelo(io, 'Z:/p', { quien: () => 'DEMO\\luis', cliente: 'A', sondeoMs: 50 });
+  abiertos.push(A);
+  return { A, io, D: crearDisposicion({ almacen: A, colocacion: () => ({}), quien: () => 'DEMO\\luis' }) };
+}
+const HOJAS = { Elementos: [CAB_E, ['objetivo', 'O1', 'Objetivo', '', '', ''], ['capacidad', 'C1', 'Uno', '', '', 'O1'], ['servicio', 'S1', 'Servicio', '', '', '']],
+  Relaciones: [CAB_R, ['depende', 'C1', 'C1']] };
+
+test('ejecutar crea lo nuevo como Propuesto y, con vista, solo mete los tipos que admite', async () => {
+  const { A } = await almacen();
+  const v = await A.crearVista({ codigoNaf: 'C1', nombre: 'C1' });
+  const an = analizar(A.modelo(), leerLibro(XL, libro(HOJAS)));
+  const pasos = [];
+  const r = await ejecutar(A, an, { vista: v.id, quien: () => 'DEMO\\luis', progreso: (h, t) => pasos.push([h, t]) });
+  assert.deepEqual(r.creados, { elementos: 3, relaciones: 2 });
+  assert.equal(r.faltan, 0); assert.equal(r.error, undefined);
+  const M = A.modelo(), porCodigo = c => [...M.elementos.values()].find(e => e.codigo === c);
+  assert.ok(['O1', 'C1', 'S1'].every(c => porCodigo(c)?.estado === 'Propuesto'));
+  assert.deepEqual([...M.relaciones.values()].map(x => x.tipo).sort(), ['depende', 'descompone']);
+  assert.deepEqual(M.vistas.get(v.id).elementos.sort(), [porCodigo('O1').id, porCodigo('C1').id].sort());
+  assert.deepEqual(pasos.at(-1), [5, 5]);
+});
+
+test('deshacer quita toda la importación en un paso y rehacer la repone con los mismos ids', async () => {
+  const { A, D } = await almacen();
+  const v = await A.crearVista({ codigoNaf: 'C1', nombre: 'C1' });
+  const r = await ejecutar(A, analizar(A.modelo(), leerLibro(XL, libro(HOJAS))), { vista: v.id, quien: () => 'DEMO\\luis' });
+  const ids = r.cambios.map(c => c.despues.id).sort();
+  await D.anotar('importar Excel', r.cambios);
+  await D.deshacer();
+  assert.equal(A.modelo().elementos.size, 0); assert.equal(A.modelo().relaciones.size, 0);
+  assert.deepEqual(A.modelo().vistas.get(v.id).elementos, []);
+  await D.rehacer();
+  assert.deepEqual([...A.modelo().elementos.keys(), ...A.modelo().relaciones.keys()].sort(), ids);
+  assert.equal(A.modelo().vistas.get(v.id).elementos.length, 2);
+});
+
+test('si alguien enlaza algo importado con otro elemento, deshacer no borra nada', async () => {
+  const { A, D } = await almacen();
+  const otra = await A.crearElemento({ tipo: 'capacidad', codigo: 'X', nombre: 'Otra' });
+  const r = await ejecutar(A, analizar(A.modelo(), leerLibro(XL, libro(HOJAS))), {});
+  await D.anotar('importar Excel', r.cambios);
+  const c1 = [...A.modelo().elementos.values()].find(e => e.codigo === 'C1');
+  await A.crearRelacion({ tipo: 'depende', de: otra.id, a: c1.id });
+  const antes = A.modelo().elementos.size;
+  assert.equal(await D.deshacer(), false);
+  assert.equal(A.modelo().elementos.size, antes);
+});
+
+test('si la carpeta falla a mitad, lo creado se queda y se dice cuántos faltan', async () => {
+  const { A, io } = await almacen();
+  const r = await ejecutar(A, analizar(A.modelo(), leerLibro(XL, libro(HOJAS))), { progreso: h => { if (h === 2) io.caida = true; } });
+  io.caida = false;
+  assert.equal(r.creados.elementos, 2);
+  assert.equal(r.faltan, 3);
+  assert.match(r.error, /carpeta/);
+  assert.equal(r.cambios.length, 2);
+});

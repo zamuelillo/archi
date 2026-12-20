@@ -152,3 +152,46 @@ export function analizar(M, libro) {
     nuevos: cuenta(elementos, 'nuevo'), existen: cuenta(elementos, 'existe'), errores: cuenta(elementos, 'error'),
     relNuevas: cuenta(relaciones, 'nuevo'), relExisten: cuenta(relaciones, 'existe'), relErrores: cuenta(relaciones, 'error') } };
 }
+
+/* Crea lo «nuevo» del análisis: primero los elementos (como Propuesto) y luego las relaciones. Con vista, mete en
+   ella, de una sola escritura, los elementos creados cuyo tipo admite. Devuelve los cambios con forma de alta para
+   deshacerlo todo en un paso. Si algo falla a mitad, lo creado se queda y se devuelve con el error. */
+export async function ejecutar(almacen, analisis, { vista = null, quien = () => '', progreso = () => {} } = {}) {
+  const els = analisis.elementos.filter(e => e.accion === 'nuevo'), rels = analisis.relaciones.filter(r => r.accion === 'nuevo');
+  const total = els.length + rels.length, creadosE = [], creadosR = [], ids = new Map();
+  let hechos = 0, error;
+  const id = ref => ref.id || ids.get(ref.clave);
+  try {
+    for (const e of els) {
+      const d = e.datos;
+      const nuevo = await almacen.crearElemento({ tipo: d.tipo, codigo: d.codigo, nombre: d.nombre, descripcion: d.descripcion, capaC3: d.capaC3, estado: 'Propuesto' });
+      ids.set(norm(d.codigo), nuevo.id); creadosE.push(nuevo); progreso(++hechos, total);
+    }
+  } catch (e) { error = e.message || String(e); }
+  let enVista = new Set();
+  if (vista && creadosE.length) {
+    try {
+      await almacen.pollNow();
+      const v = almacen.modelo().vistas.get(vista), admite = new Set(VISTAS[v?.codigoNaf]?.tipos || []);
+      if (v) {
+        const nuevos = creadosE.filter(e => admite.has(e.tipo) && !(v.elementos || []).includes(e.id)).map(e => e.id);
+        if (nuevos.length) { await almacen.guardarVista({ ...v, elementos: [...(v.elementos || []), ...nuevos], porUltimo: quien() }); enVista = new Set(nuevos); }
+      }
+    } catch (e) { error = error || e.message || String(e); }
+  }
+  if (!error) {
+    try {
+      for (const r of rels) {
+        const de = id(r.de), a = id(r.a);
+        if (!de || !a) throw new Error(`la relación de la fila ${r.fila} se quedó sin extremo`);
+        creadosR.push(await almacen.crearRelacion({ tipo: r.tipo, de, a, descripcion: '' })); progreso(++hechos, total);
+      }
+    } catch (e) { error = e.message || String(e); }
+  }
+  const M = almacen.modelo(), actual = (mapa, o) => M[mapa].get(o.id) || o;
+  const cambios = [
+    ...creadosE.map(e => ({ clave: 'elem:' + e.id, doc: 'elemento', antes: undefined, despues: actual('elementos', e), ...(enVista.has(e.id) ? { vista } : {}) })),
+    ...creadosR.map(r => ({ clave: 'rel:' + r.id, doc: 'relacion', antes: undefined, despues: actual('relaciones', r) })),
+  ];
+  return { cambios, creados: { elementos: creadosE.length, relaciones: creadosR.length }, faltan: total - hechos, ...(error ? { error } : {}) };
+}
