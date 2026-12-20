@@ -12,7 +12,7 @@ const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '
 const GRAVES = new Set(['Crítica', 'Alta']);
 
 /* Filas de cada tabla como texto (las comparten la pantalla y el Excel). */
-const CAB = {
+export const CAB = {
   catalogo: ['ID', 'Nombre', 'Origen', 'Destino', 'Sentido', 'Información', 'Needline', 'Criticidad', 'Periodicidad', 'Latencia', 'Volumen', 'Clasificación', 'Escenario', 'Horizonte'],
   cobertura: ['ID', 'Flujo', 'Origen → destino', 'Criticidad', 'Enlaces asignados', 'Estado'],
   impacto: ['Conexión', 'Extremos', 'Medio', 'Flujos', 'Estado', 'Si cae (flujos sin otra ruta)'],

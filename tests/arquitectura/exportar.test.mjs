@@ -99,3 +99,15 @@ test('nombreFichero: sin caracteres raros y nunca vacío', () => {
   assert.equal(nombreFichero('***'), 'proyecto');
   assert.equal(nombreFichero(''), 'proyecto');
 });
+
+test('proyectoMarkdown: sección de flujos con atributos y cobertura (solo si hay flujos)', () => {
+  assert.ok(!proyectoMarkdown(M, opts).includes('## Flujos de información'));
+  const F = { ...M, elementos: new Map(M.elementos), relaciones: new Map(M.relaciones) };
+  F.elementos.set('NOD-1', el('NOD-1', 'nodo', 'N1', 'Mando')); F.elementos.set('NOD-2', el('NOD-2', 'nodo', 'N2', 'Unidad'));
+  F.elementos.set('INF-1', el('INF-1', 'informacion', 'IE-1', 'Órdenes', { atributos: { contenido: 'OPORD', criticidad: 'Crítica', clasificacion: 'RESERVADO' } }));
+  F.relaciones.set('R8', rel('R8', 'emite', 'NOD-1', 'INF-1')); F.relaciones.set('R9', rel('R9', 'recibe', 'INF-1', 'NOD-2'));
+  const t = proyectoMarkdown(F, opts);
+  assert.match(t, /## Flujos de información/);
+  assert.match(t, /\| IE-1 \| Órdenes \| N1 · Mando \| N2 · Unidad \|.*OPORD.*Crítica.*RESERVADO/);
+  assert.match(t, /### Cobertura L3 → P3[\s\S]*IE-1.*SIN ASIGNAR/);
+});

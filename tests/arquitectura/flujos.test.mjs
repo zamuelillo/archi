@@ -174,3 +174,17 @@ test('convertir enlaces directos: una conexión con dos extremos por enlace, en 
   assert.equal(cuenta('conecta'), 2);
   assert.ok(creados.every(k => !A.modelo().elementos.has(k.id) && !A.modelo().vistas.get(v.id).elementos.includes(k.id)));
 });
+
+test('convertir: la conexión entra en todas las P3 que tienen sus dos extremos', async () => {
+  const { A, D } = await almacen();
+  const r1 = await A.crearElemento({ tipo: 'recurso', codigo: 'R1', nombre: 'R1' }), r2 = await A.crearElemento({ tipo: 'recurso', codigo: 'R2', nombre: 'R2' });
+  const vista = async els => { const v = await A.crearVista({ codigoNaf: 'P3' }); await A.guardarVista({ ...A.modelo().vistas.get(v.id), elementos: els }); return v.id; };
+  const v1 = await vista([r1.id, r2.id]), v2 = await vista([r1.id, r2.id]), v3 = await vista([r1.id]);
+  await A.restaurar('relaciones', { id: 'REL-0200', tipo: 'conecta', de: r1.id, a: r2.id, descripcion: '' });
+  const { creados: [k], cambios } = await convertirEnlacesDirectos(A);
+  const en = id => A.modelo().vistas.get(id).elementos.includes(k.id);
+  assert.deepEqual([en(v1), en(v2), en(v3)], [true, true, false]);
+  await D.anotar('convertir', cambios);
+  assert.equal(await D.deshacer(), true); assert.deepEqual([en(v1), en(v2)], [false, false]);
+  assert.equal(await D.rehacer(), true); assert.deepEqual([en(v1), en(v2), en(v3)], [true, true, false]);
+});

@@ -152,7 +152,8 @@ export async function asignarConexiones(almacen, flujoId, cnxIds) {
   return { cambios };
 }
 
-/* Cada «se conecta con» directa A→B pasa a A → CNX-n → B; la conexión entra en la primera P3 donde estaban sus extremos. */
+/* Cada «se conecta con» directa A→B pasa a A → CNX-n → B; la conexión entra en todas las P3 que tienen sus dos extremos
+   (o, si ninguna, en la primera que tenga uno). */
 export async function convertirEnlacesDirectos(almacen, { quien = () => '' } = {}) {
   await almacen.pollNow();
   const M = almacen.modelo(), cambios = [], creados = [];
@@ -161,9 +162,11 @@ export async function convertirEnlacesDirectos(almacen, { quien = () => '' } = {
   for (const r of enlacesDirectos(M)) {
     const a = M.elementos.get(r.de), b = M.elementos.get(r.a);
     const k = await almacen.crearElemento({ tipo: 'conexion', codigo: 'CNX-' + (++n), nombre: `${a.codigo || a.nombre} – ${b.codigo || b.nombre}`, descripcion: r.descripcion || '', atributos: { horizonte: HORIZONTE_DEFECTO } });
-    const v = p3.find(v => [r.de, r.a].every(x => (v.elementos || []).includes(x))) || p3.find(v => [r.de, r.a].some(x => (v.elementos || []).includes(x)));
-    if (v) { const actual = almacen.modelo().vistas.get(v.id); await almacen.guardarVista({ ...actual, elementos: [...(actual.elementos || []), k.id], porUltimo: quien() }); }
-    cambios.push(alta('elemento', k, v ? { vista: v.id } : {}));
+    const tiene = v => (v.elementos || []).includes(r.de) + (v.elementos || []).includes(r.a);
+    const vs = p3.filter(v => tiene(v) === 2).map(v => v.id);
+    if (!vs.length) { const v = p3.find(v => tiene(v)); if (v) vs.push(v.id); }
+    for (const id of vs) { const actual = almacen.modelo().vistas.get(id); await almacen.guardarVista({ ...actual, elementos: [...(actual.elementos || []), k.id], porUltimo: quien() }); }
+    cambios.push(alta('elemento', k, vs.length ? { vistas: vs } : {}));
     cambios.push(alta('relacion', await almacen.crearRelacion({ tipo: 'conecta', de: r.de, a: k.id })));
     cambios.push(alta('relacion', await almacen.crearRelacion({ tipo: 'conecta', de: k.id, a: r.a })));
     await almacen.borrarRelacion(r.id); cambios.push(baja(r));

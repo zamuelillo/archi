@@ -1683,3 +1683,27 @@ test('líneas base: el visor conserva el zoom si otro usuario cambia el modelo, 
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
+
+test('flujos: Ctrl+Z y Ctrl+Y deshacen y rehacen dentro de la pantalla Flujos', async () => {
+  const page = await abrir();
+  try {
+    const ids = await page.evaluate(async () => {
+      const A = window.__arq.almacen, n1 = (await A.crearElemento({ tipo: 'nodo', codigo: 'N1', nombre: 'N1' })).id, n2 = (await A.crearElemento({ tipo: 'nodo', codigo: 'N2', nombre: 'N2' })).id;
+      const v = await A.crearVista({ codigoNaf: 'L3' }); await A.guardarVista({ ...A.modelo().vistas.get(v.id), elementos: [n1, n2] }); window.__arq.redibujar(v.id); return { n1, n2 };
+    });
+    await page.click('#btn-flujos'); await page.waitForSelector('#tabla-fl-catalogo');
+    await page.click('#btn-nuevo-flujo');
+    await page.fill('.modal input[name="codigo"]', 'IE-9'); await page.fill('.modal input[name="nombre"]', 'Prueba');
+    await page.selectOption('.modal select[name="emisor"]', ids.n1); await page.selectOption('.modal select[name="receptor"]', ids.n2);
+    await page.click('#f-ok');
+    const hay = () => page.evaluate(() => [...window.__arq.almacen.modelo().elementos.values()].some(e => e.codigo === 'IE-9'));
+    await page.waitForFunction(() => /IE-9/.test(document.querySelector('#tabla-fl-catalogo')?.textContent || ''));
+    await page.click('#cab-vista'); await page.keyboard.press('Control+z');
+    await page.waitForFunction(() => !/IE-9/.test(document.querySelector('#tabla-fl-catalogo')?.textContent || ''));
+    assert.equal(await hay(), false);
+    await page.keyboard.press('Control+y');
+    await page.waitForFunction(() => /IE-9/.test(document.querySelector('#tabla-fl-catalogo')?.textContent || ''));
+    assert.equal(await hay(), true);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});

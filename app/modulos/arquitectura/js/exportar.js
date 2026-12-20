@@ -3,6 +3,7 @@
    Todo texto del modelo se escapa: & < > como entidades (no llega HTML crudo), | y saltos de línea en las tablas,
    comillas y < > & en Mermaid, y la sintaxis de bloque (```, #, listas…) al principio de un párrafo propio.
    ===================================================================== */
+import { tablasFlujos, CAB } from './flujos-ui.js';
 import { TIPOS, RELACIONES, VISTAS } from './catalogo.js';
 import { elementosDeVista, relacionesDeVista, cadena } from './modelo.js';
 import { validar } from './validacion.js';
@@ -65,7 +66,16 @@ export function proyectoMarkdown(M, opts = {}) {
     const fa = FILAS.indexOf((a.codigoNaf || '?')[0]), fb = FILAS.indexOf((b.codigoNaf || '?')[0]);
     return (fa < 0 ? 9 : fa) - (fb < 0 ? 9 : fb) || orden.compare(a.codigoNaf || '', b.codigoNaf || '') || orden.compare(a.id, b.id);
   });
-  return [`# Arquitectura — ${texto(opts.proyecto) || 'proyecto'}\n`, ...vs.map(v => vistaMarkdown(M, v.id, opts))].join('\n');
+  return [`# Arquitectura — ${texto(opts.proyecto) || 'proyecto'}\n`, ...vs.map(v => vistaMarkdown(M, v.id, opts)), flujosMarkdown(M)].filter(Boolean).join('\n');
+}
+
+/* Flujos de información del proyecto (todas las L3/P3): catálogo con atributos, cobertura y conexiones. Vacío si no hay flujos. */
+function flujosMarkdown(M) {
+  const T = tablasFlujos(M);
+  if (!T.catalogo.length) return '';
+  const tabla = (titulo, cab, filas) => [`### ${titulo}`, '', `| ${cab.join(' | ')} |`, `|${cab.map(() => '---').join('|')}|`, ...filas.map(f => `| ${f.celdas.map(celda).join(' | ')} |`), ''];
+  return ['## Flujos de información', '', ...tabla('Catálogo L3', CAB.catalogo, T.catalogo), ...tabla('Cobertura L3 → P3', CAB.cobertura, T.cobertura),
+    ...(T.impacto.length ? tabla('Conexiones físicas (impacto P3 → L3)', CAB.impacto, T.impacto) : [])].join('\n');
 }
 
 /* ---- SVG y PNG (necesitan DOM) ---- */

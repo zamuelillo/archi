@@ -6,7 +6,7 @@
    - analizar(M, libro) → qué se creará, qué ya existe y qué filas tienen error y por qué.
    - ejecutar(almacen, analisis, { vista, quien, progreso }) → lo creado y los cambios para deshacerlo en un paso.
    ===================================================================== */
-import { TIPOS, RELACIONES, CAPAS_C3, VISTAS } from './catalogo.js';
+import { TIPOS, RELACIONES, CAPAS_C3, VISTAS, ATRIBUTOS } from './catalogo.js';
 import { relacionPermitida } from './modelo.js';
 
 export const COLUMNAS_ELEMENTOS = ['Tipo', 'Código', 'Nombre', 'Descripción', 'Capa C3', 'Padre'];
@@ -16,10 +16,26 @@ const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '
 const texto = s => String(s ?? '').trim();
 const CLAVE_E = { tipo: 'tipo', codigo: 'codigo', nombre: 'nombre', descripcion: 'descripcion', 'capa c3': 'capa', capa: 'capa', padre: 'padre' };
 const CLAVE_R = { tipo: 'tipo', origen: 'origen', destino: 'destino' };
+/* Atributos de flujos y conexiones: columnas opcionales con su nombre (o su clave), p. ej. «Criticidad», «Medio». */
+const DEF_ATRIBUTOS = [...new Map(Object.values(ATRIBUTOS).flat().map(a => [a.clave, a])).values()];
+for (const a of DEF_ATRIBUTOS) CLAVE_E[norm(a.nombre)] = CLAVE_E[norm(a.clave)] = 'at:' + a.clave;
+/* Atributos de la fila: {clave: valor} con los valores cerrados en su forma canónica, o el motivo del error. */
+function atributosDe(f, tipo) {
+  const out = {};
+  for (const a of DEF_ATRIBUTOS) {
+    const v = texto(f['at:' + a.clave]); if (!v) continue;
+    const def = ATRIBUTOS[tipo]?.find(x => x.clave === a.clave);
+    if (!def) return { motivo: `«${a.nombre}» no se aplica a ${TIPOS[tipo]?.nombre || tipo}` };
+    const val = def.valores ? def.valores.find(x => norm(x) === norm(v)) : v;
+    if (val === undefined) return { motivo: `valor de «${def.nombre}» desconocido «${v}»` };
+    out[a.clave] = val;
+  }
+  return { atributos: out };
+}
 
 export function plantilla(XL) {
   const wb = XL.utils.book_new();
-  XL.utils.book_append_sheet(wb, XL.utils.aoa_to_sheet([COLUMNAS_ELEMENTOS]), 'Elementos');
+  XL.utils.book_append_sheet(wb, XL.utils.aoa_to_sheet([[...COLUMNAS_ELEMENTOS, ...DEF_ATRIBUTOS.map(a => a.nombre)]]), 'Elementos');
   XL.utils.book_append_sheet(wb, XL.utils.aoa_to_sheet([COLUMNAS_RELACIONES]), 'Relaciones');
   const valores = [
     ['Cómo rellenar', 'Una fila por elemento. «Padre» es el código del elemento que lo descompone (crea la relación «descompone»). En «Relaciones», Origen y Destino son códigos de esta hoja o del modelo. Lo que ya existe (mismo código) no se modifica.'],
@@ -32,6 +48,9 @@ export function plantilla(XL) {
     [],
     ['Capas C3 (columna Capa C3)'],
     ...CAPAS_C3.map(c => [c]),
+    [],
+    ['Atributos (columnas opcionales; solo flujos de información y conexiones físicas)', 'Se aplica a', 'Valores admitidos'],
+    ...DEF_ATRIBUTOS.map(a => [a.nombre, Object.keys(ATRIBUTOS).filter(t => ATRIBUTOS[t].some(x => x.clave === a.clave)).map(t => TIPOS[t].nombre).join(', '), (a.valores || ['texto libre']).join(' · ')]),
   ];
   XL.utils.book_append_sheet(wb, XL.utils.aoa_to_sheet(valores), 'Valores');
   return wb;
@@ -92,7 +111,8 @@ export function analizar(M, libro) {
     else if (!r.datos.nombre) mal('falta el nombre');
     else if (capa === null && texto(f.capa)) mal(`capa C3 desconocida «${texto(f.capa)}»`);
     else if (vistos.has(k)) mal(`código repetido en la hoja «${r.datos.codigo}»`);
-    else if (delModelo.has(k)) Object.assign(r, { accion: 'existe', id: delModelo.get(k).id, datos: { ...r.datos, tipo: delModelo.get(k).tipo } });
+    else { const at = atributosDe(f, tipo); if (at.motivo) mal(at.motivo); else if (Object.keys(at.atributos).length) r.datos.atributos = at.atributos; }
+    if (r.accion !== 'error' && delModelo.has(k)) Object.assign(r, { accion: 'existe', id: delModelo.get(k).id, datos: { ...r.datos, tipo: delModelo.get(k).tipo } });
     if (k) vistos.add(k);
     return r;
   });
@@ -164,7 +184,7 @@ export async function ejecutar(almacen, analisis, { vista = null, quien = () => 
   try {
     for (const e of els) {
       const d = e.datos;
-      const nuevo = await almacen.crearElemento({ tipo: d.tipo, codigo: d.codigo, nombre: d.nombre, descripcion: d.descripcion, capaC3: d.capaC3, estado: 'Propuesto' });
+      const nuevo = await almacen.crearElemento({ tipo: d.tipo, codigo: d.codigo, nombre: d.nombre, descripcion: d.descripcion, capaC3: d.capaC3, estado: 'Propuesto', atributos: d.atributos || {} });
       ids.set(norm(d.codigo), nuevo.id); creadosE.push(nuevo); progreso(++hechos, total);
     }
   } catch (e) { error = e.message || String(e); }

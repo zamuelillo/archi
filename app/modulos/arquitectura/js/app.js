@@ -553,9 +553,11 @@ function pintarBarraActual() {
     acciones: { elegir: t => MOD.soltarTipo(t, X.lienzo?.centroVisible() || null) } });
   pintarBarra($('#barra-disp'), { puede: puedeEditar() && !!X.vista && !X.matriz && !!X.lienzo, nSel: seleccionLienzo().length, rejilla: X.rejilla, estado: X.disp ? X.disp.estado() : {}, acciones: accionesBarra });
 }
-/* Ctrl+Z / Ctrl+Y (y Ctrl+Mayús+Z) deshacen y rehacen la disposición, fuera de los campos de texto y de los diálogos. */
+/* Ctrl+Z / Ctrl+Y (y Ctrl+Mayús+Z) deshacen y rehacen la disposición, fuera de los campos de texto y de los diálogos.
+   En la pantalla Flujos deshacen sus altas, asignaciones y conversiones (la pila es la de la vista abierta). */
 function tecladoDisposicion(ev) {
-  if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !X.lienzo || X.matriz || !puedeEditar()) return;
+  const enFlujos = X.matriz && X.pantalla === 'flujos' && !!X.disp;
+  if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !((X.lienzo && !X.matriz) || enFlujos) || !puedeEditar()) return;
   if (ev.target?.closest?.('input, textarea, select, [contenteditable], dialog') || document.querySelector('[role="dialog"], dialog[open]')) return;
   const k = ev.key.toLowerCase();
   if (k === 'z' && !ev.shiftKey) { ev.preventDefault(); accionesBarra.deshacer(); }

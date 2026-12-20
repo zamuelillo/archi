@@ -89,6 +89,8 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 - Opcionalmente, lo nuevo se mete en una vista (solo los tipos que esa vista admite). Todo queda en un paso de deshacer «importar Excel» de esa vista; si después alguien enlazó o metió en otra vista algo de lo importado, no se deshace nada y se avisa.
 - Si la carpeta falla a mitad, lo ya creado se queda y el aviso dice cuántas filas faltan.
 
+- **Atributos de flujos y conexiones:** columnas opcionales en «Elementos» con el nombre del atributo (Criticidad, Clasificación, Horizonte, Medio, Información intercambiada…; la hoja «Valores» de la plantilla los lista). Los valores cerrados se aceptan sin mayúsculas ni tildes; un valor desconocido o un atributo que no corresponde al tipo es error de la fila.
+
 ## Flujos de información (fase 5.2)
 
 - **Modelo.** Un flujo es un elemento «Flujo de información» (Information Exchange, código IE-…): su nodo origen lo *emite* y su nodo destino lo *recibe*; su needline es la «intercambia con» entre los dos, que se crea si falta. Una conexión física (Physical Connection, CNX-…) es un elemento de la P3 que *se conecta con* exactamente dos recursos o plataformas (A → CNX → B) y *transporta* flujos; varias conexiones para un flujo son rutas redundantes.
@@ -96,9 +98,9 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 - **Pantalla «Flujos»** (junto a Matriz): Catálogo L3 (con filtro por escenario y texto; editores: nuevo, editar, asignar, borrar), Cobertura L3 → P3 («SIN ASIGNAR», «1 ruta», «N rutas (redundante)»), Impacto P3 → L3 («HUÉRFANO» y «Si cae»: flujos sin otra ruta, los Críticos y Altos en rojo; también recursos de una P3 sin flujos) y Calidad. «Exportar a Excel» baja `flujos-<proyecto>.xlsx` con las cuatro hojas.
 - **Bloqueantes** (errores en Avisos): nodo aislado en una L3, flujo sin origen o destino (o con varios), flujo duplicado (mismos nodos, información y escenario, también cruzado si es bidireccional), flujo contradictorio (igual pero distinta clasificación o criticidad), horizonte incoherente (flujo actual cuyas conexiones son todas solo objetivo) y conexión sin dos extremos. Impiden enviar a revisión y aprobar las L3/P3 donde están. «SIN ASIGNAR» y «HUÉRFANO» no bloquean.
 - **En el dibujo.** Cada flecha de la L3 dice cuántos flujos lleva; la P3 dibuja las conexiones como cajas entre sus extremos. Las fichas de nodo, flujo y conexión listan lo relacionado; la del flujo tiene «Asignar conexiones».
-- **Enlaces directos antiguos** («se conecta con» entre dos recursos): se siguen dibujando, salen como aviso y «Convertir enlaces directos» (cabecera de una P3, editores) los pasa a conexiones CNX-n en un paso de deshacer. La conexión entra en la primera P3 donde estaban sus extremos.
-- Crear un flujo, asignar conexiones y convertir enlaces son un paso de deshacer cada uno; desde la pantalla Flujos se deshacen al volver a la vista (Ctrl+Z), como en la Matriz.
-- Flujos y conexiones se trazan a requisitos (categorías `flujo` y `recurso`). No se comprueba qué recurso despliega cada nodo (no hay relación nodo–recurso) ni se importan flujos desde Excel.
+- **Enlaces directos antiguos** («se conecta con» entre dos recursos): se siguen dibujando, salen como aviso y «Convertir enlaces directos» (cabecera de una P3, editores) los pasa a conexiones CNX-n en un paso de deshacer. La conexión entra en todas las P3 que tienen sus dos extremos (si ninguna, en la primera que tenga uno).
+- Crear un flujo, asignar conexiones y convertir enlaces son un paso de deshacer cada uno; Ctrl+Z y Ctrl+Y también funcionan dentro de la pantalla Flujos.
+- Flujos y conexiones se trazan a requisitos (categorías `flujo` y `recurso`). No se comprueba qué recurso despliega cada nodo (no hay relación nodo–recurso). «Exportar proyecto (Markdown)» añade una sección «Flujos de información» con el catálogo, la cobertura y las conexiones.
 
 ## Líneas base (fase 5.3)
 

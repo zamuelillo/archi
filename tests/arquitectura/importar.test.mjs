@@ -167,3 +167,23 @@ test('si la carpeta falla a mitad, lo creado se queda y se dice cuántos faltan'
   assert.match(r.error, /carpeta/);
   assert.equal(r.cambios.length, 2);
 });
+
+test('atributos de flujos y conexiones: columnas opcionales, valores sin mayúsculas, errores claros', async () => {
+  const cab = [...CAB_E, 'Criticidad', 'Clasificación', 'Horizonte', 'Medio', 'Información intercambiada'];
+  const an = analizar(modelo(), leerLibro(XL, libro({ Elementos: [cab,
+    ['informacion', 'IE-1', 'Órdenes', '', '', '', 'crítica', 'reservado', '', '', 'OPORD'],
+    ['conexion', 'K1', 'SATCOM', '', '', '', '', '', 'objetivo', 'SATCOM', ''],
+    ['informacion', 'IE-2', 'Mal', '', '', '', 'Urgentísima', '', '', '', ''],
+    ['capacidad', 'C9', 'Cap', '', '', '', 'Alta', '', '', '', '']] })));
+  const [f, k, mal, cap] = an.elementos;
+  assert.deepEqual(f.datos.atributos, { criticidad: 'Crítica', clasificacion: 'RESERVADO', contenido: 'OPORD' });
+  assert.deepEqual(k.datos.atributos, { horizonte: 'Objetivo', medio: 'SATCOM' });
+  assert.equal(mal.accion, 'error'); assert.match(mal.motivo, /valor de «Criticidad» desconocido «Urgentísima»/);
+  assert.equal(cap.accion, 'error'); assert.match(cap.motivo, /«Criticidad» no se aplica a Capacidad/);
+  const { A } = await almacen();
+  const an2 = analizar(A.modelo(), leerLibro(XL, libro({ Elementos: [cab, ['informacion', 'IE-1', 'Órdenes', '', '', '', 'Alta', '', '', '', '']] })));
+  await ejecutar(A, an2, { quien: () => 'DEMO\\luis' });
+  assert.equal([...A.modelo().elementos.values()][0].atributos.criticidad, 'Alta');
+  const cols = XL.utils.sheet_to_json(plantilla(XL).Sheets.Elementos, { header: 1 })[0];
+  assert.ok(['Criticidad', 'Clasificación', 'Medio', 'Horizonte'].every(c => cols.includes(c)), cols.join());
+});
