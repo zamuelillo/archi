@@ -11,6 +11,7 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4 + Taxonomía C3 d
 | `js/app.js` | Página: lista de vistas, cabecera, lienzo, panel, avisos y tutorial |
 | `js/salidas.js` | Matriz de trazabilidad en pantalla y a Excel; exportación de vistas y proyecto (`descargar()`) |
 | `js/presencia.js`, `js/ajustes.js` | Aviso «También aquí» de quién más tiene abierta la vista, y ajustes del módulo comunes al equipo |
+| `js/lineas-base.js`, `js/lineas-base-ui.js` | Líneas base: foto de vistas, propuesta, cierre sellado con hash, comparación con el estado actual, pantalla «Líneas base», visor congelado y Excel |
 | `js/flujos.js`, `js/flujos-ui.js` | Flujos de información (L3) y conexiones físicas (P3): catálogo, cobertura, impacto, bloqueantes, operaciones con deshacer, pantalla «Flujos» y su Excel |
 | `js/importar.js` | Importar desde Excel: plantilla, lectura, análisis (qué es nuevo, qué existe, qué filas fallan) y ejecución en un paso de deshacer |
 | `js/modelado.js`, `js/paleta.js`, `js/altas.js` | Modelado desde el lienzo: relaciones dibujadas, paleta de elementos y deshacer de las altas |
@@ -97,6 +98,15 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 - **Enlaces directos antiguos** («se conecta con» entre dos recursos): se siguen dibujando, salen como aviso y «Convertir enlaces directos» (cabecera de una P3, editores) los pasa a conexiones CNX-n en un paso de deshacer. La conexión entra en la primera P3 donde estaban sus extremos.
 - Crear un flujo, asignar conexiones y convertir enlaces son un paso de deshacer cada uno; desde la pantalla Flujos se deshacen al volver a la vista (Ctrl+Z), como en la Matriz.
 - Flujos y conexiones se trazan a requisitos (categorías `flujo` y `recurso`). No se comprueba qué recurso despliega cada nodo (no hay relación nodo–recurso) ni se importan flujos desde Excel.
+
+## Líneas base (fase 5.3)
+
+- **Qué guarda.** Un fichero por línea base en `<carpeta>/arquitectura/lineas-base/<id>.json` (`id` = nombre normalizado + fecha). Lleva las vistas, sus elementos (con atributos), los flujos de información que emiten o reciben sus nodos, las relaciones con los dos extremos dentro y las trazas a requisitos de esos elementos.
+- **Propuesta y cierre.** «Nueva propuesta» (responsable o administrador) recoge todas las vistas no retiradas y se puede regenerar. «Cerrar» (solo responsable) congela las vistas **aprobadas** en ese momento, anota las que quedaron fuera y sella el contenido con SHA-256; después no se modifica. Antes de proponer o cerrar se releen las trazas; si no se pueden leer, no se hace.
+- **Integridad.** Una línea base cerrada cuyo fichero no cuadra con su hash sale como «ALTERADA».
+- **Comparar** con el estado actual de esas vistas: vistas eliminadas o retiradas, cambios de estado y de contenido (nombre, propósito, supuestos, elementos), vistas aprobadas después, elementos añadidos, quitados o cambiados (con los campos y atributos), relaciones añadidas o quitadas y requisitos añadidos o quitados. Mover cajas no cuenta.
+- **Ver** dibuja la vista tal como quedó, en solo lectura; **Excel** baja `linea-base-<id>.xlsx` con las hojas Vistas, Elementos, Relaciones, Trazas y Cambios.
+- No se restaura el modelo desde una línea base ni se comparan dos líneas base entre sí.
 
 ## Tamaño del lienzo
 
