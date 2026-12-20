@@ -1245,3 +1245,79 @@ test('ocultar la lista de vistas y la ficha agranda el lienzo y se recuerda', as
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
+
+/* Zoom: rueda proporcional, pellizco en el panel táctil (rueda con Ctrl), pellizco con dos dedos y gestos de Safari. */
+const anchoVista = page => page.evaluate(() => +document.querySelector('#lienzo svg').getAttribute('viewBox').split(' ')[2]);
+async function lienzoDemo() {
+  const page = await abrir('modulos/arquitectura/index.html', { demo: true });
+  await page.waitForSelector('svg g[data-id]');
+  return page;
+}
+
+test('zoom con la rueda: un golpe acerca un 15 % y el pellizco del panel táctil va suave', async () => {
+  const page = await lienzoDemo();
+  try {
+    const w0 = await anchoVista(page);
+    const b = await page.locator('#lienzo').boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.wheel(0, -100); await page.waitForTimeout(100);
+    const w1 = await anchoVista(page);
+    assert.ok(w0 / w1 > 1.1 && w0 / w1 < 1.25, `rueda: ${w0 / w1}`);
+    /* Diez pasos pequeños de pellizco (Ctrl+rueda, deltaY -2) acercan poco, no se disparan. */
+    await page.evaluate(([x, y]) => { const s = document.querySelector('#lienzo svg'); for (let i = 0; i < 10; i++) s.dispatchEvent(new WheelEvent('wheel', { deltaY: -2, ctrlKey: true, clientX: x, clientY: y, bubbles: true, cancelable: true })); }, [b.x + b.width / 2, b.y + b.height / 2]);
+    const w2 = await anchoVista(page);
+    assert.ok(w1 / w2 > 1.1 && w1 / w2 < 1.5, `pellizco del panel: ${w1 / w2}`);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+/* Dos dedos sobre el lienzo (eventos de puntero táctiles). */
+async function pellizcar(page, desde, hasta) {
+  await page.evaluate(([desde, hasta]) => {
+    const s = document.querySelector('#lienzo svg');
+    const ev = (t, id, [x, y]) => s.dispatchEvent(new PointerEvent(t, { pointerId: id, pointerType: 'touch', isPrimary: id === 11, clientX: x, clientY: y, button: t === 'pointermove' ? -1 : 0, buttons: t === 'pointerup' ? 0 : 1, bubbles: true, cancelable: true }));
+    ev('pointerdown', 11, desde[0]); ev('pointerdown', 12, desde[1]);
+    for (let i = 1; i <= 5; i++) {
+      const p = k => [desde[k][0] + (hasta[k][0] - desde[k][0]) * i / 5, desde[k][1] + (hasta[k][1] - desde[k][1]) * i / 5];
+      ev('pointermove', 11, p(0)); ev('pointermove', 12, p(1));
+    }
+    ev('pointerup', 11, hasta[0]); ev('pointerup', 12, hasta[1]);
+  }, [desde, hasta]);
+  await page.waitForTimeout(200);
+}
+
+test('pellizco con dos dedos: separar acerca, juntar aleja, y no mueve cajas', async () => {
+  const page = await lienzoDemo();
+  try {
+    const b = await page.locator('#lienzo').boundingBox(), cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+    const antes = await page.evaluate(() => JSON.stringify([...window.__arq.almacen.modelo().vistas.values()].map(v => v.posiciones || {})));
+    const w0 = await anchoVista(page);
+    await pellizcar(page, [[cx - 50, cy], [cx + 50, cy]], [[cx - 100, cy], [cx + 100, cy]]);
+    const w1 = await anchoVista(page);
+    assert.ok(w0 / w1 > 1.7 && w0 / w1 < 2.3, `separar: ${w0 / w1}`);
+    await pellizcar(page, [[cx - 100, cy], [cx + 100, cy]], [[cx - 50, cy], [cx + 50, cy]]);
+    const w2 = await anchoVista(page);
+    assert.ok(Math.abs(w2 - w0) / w0 < 0.05, `juntar vuelve: ${w2} vs ${w0}`);
+    /* Un pellizco que empieza sobre una caja tampoco la mueve. */
+    const caja = await page.locator('svg g.caja[data-id]').first().boundingBox();
+    await pellizcar(page, [[caja.x + 20, caja.y + 20], [caja.x + 120, caja.y + 20]], [[caja.x - 30, caja.y + 20], [caja.x + 170, caja.y + 20]]);
+    await page.waitForTimeout(300);
+    const despues = await page.evaluate(() => JSON.stringify([...window.__arq.almacen.modelo().vistas.values()].map(v => v.posiciones || {})));
+    assert.equal(despues, antes);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('gesto de pellizco de Safari (gesturechange) acerca', async () => {
+  const page = await lienzoDemo();
+  try {
+    const w0 = await anchoVista(page), b = await page.locator('#lienzo').boundingBox();
+    await page.evaluate(([x, y]) => {
+      const s = document.querySelector('#lienzo svg');
+      const g = (t, scale) => { const e = new Event(t, { bubbles: true, cancelable: true }); Object.assign(e, { scale, clientX: x, clientY: y }); s.dispatchEvent(e); };
+      g('gesturestart', 1); g('gesturechange', 1.5); g('gesturechange', 2); g('gestureend', 2);
+    }, [b.x + b.width / 2, b.y + b.height / 2]);
+    const w1 = await anchoVista(page);
+    assert.ok(w0 / w1 > 1.7 && w0 / w1 < 2.3, `gesto: ${w0 / w1}`);
+  } finally { await page.cerrar(); }
+});

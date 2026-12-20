@@ -1,5 +1,6 @@
 /* =====================================================================
-   Vértice · Arquitectura — lienzo navegable: zoom con rueda, desplazar arrastrando el fondo,
+   Vértice · Arquitectura — lienzo navegable: zoom con rueda y pellizco (panel táctil, dos dedos, gesto de Safari),
+   desplazar arrastrando el fondo,
    seleccionar con clic (Esc deselecciona) y «Ajustar». Editable: arrastrar cajas, selección múltiple (Mayús+clic,
    Mayús+arrastre en el fondo) y mover con las flechas. Con una sola caja seleccionada, su punto de conexión se arrastra
    hasta otra caja para relacionarlas; y se pueden soltar tipos de la paleta (arrastrar y soltar HTML).
@@ -97,17 +98,64 @@ export function montarLienzo(contenedor, svg, { alSeleccionar = () => {}, estado
     const r = caja();
     return { x: vb.x + (ev.clientX - r.left) / r.width * vb.w, y: vb.y + (ev.clientY - r.top) / r.height * vb.h };
   }
-  svg.addEventListener('wheel', ev => { ev.preventDefault(); const p = puntoSvg(ev); zoom(ev.deltaY < 0 ? 1.15 : 1 / 1.15, p.x, p.y); }, { passive: false });
+  /* Rueda: el zoom es proporcional al giro. Un golpe de rueda (deltaY ±100) es un ±15 %; el pellizco del panel táctil
+     llega como rueda con Ctrl y pasos pequeños, y se amplifica para que siga a los dedos sin dispararse. */
+  svg.addEventListener('wheel', ev => {
+    ev.preventDefault();
+    const d = ev.deltaY * (ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 400 : 1);
+    const f = Math.min(2, Math.max(0.5, Math.exp(-d * (ev.ctrlKey ? 0.01 : 0.0014))));
+    const p = puntoSvg(ev); zoom(f, p.x, p.y);
+  }, { passive: false });
+  /* Safari (Mac e iPad) manda el pellizco como gesturestart/gesturechange con la escala acumulada. */
+  let escalaGesto = 1;
+  svg.addEventListener('gesturestart', ev => { ev.preventDefault(); escalaGesto = 1; });
+  svg.addEventListener('gesturechange', ev => {
+    ev.preventDefault();
+    if (toques.size >= 2) return;           // con eventos de puntero ya lo lleva el pellizco de dos dedos
+    const p = puntoSvg(ev); zoom(ev.scale / escalaGesto, p.x, p.y); escalaGesto = ev.scale;
+  });
+  svg.addEventListener('gestureend', ev => ev.preventDefault());
+
+  /* Pellizco con dos dedos: zoom alrededor del punto medio, que además desplaza si los dedos se mueven juntos.
+     Al poner el segundo dedo se anula lo que hacía el primero (las cajas vuelven a su sitio). */
+  const toques = new Map();
+  let pellizco = null;
+  const medio = () => { const [a, b] = [...toques.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; };
+  function empezarPellizco() {
+    const a = arrastre;
+    if (a?.mov && a.modo === 'cajas' && a.cajas) colocar(moverSeleccion(a.cajas, a.ids, 0, 0, false));
+    a?.linea?.remove(); a?.rect?.remove(); contenedor.classList.remove('arrastrando');
+    arrastre = { modo: 'cancelado' };
+    pellizco = { ...medio(), vb: { ...vb } };
+  }
+  function seguirPellizco() {
+    const m = medio(), r = caja(), v0 = pellizco.vb;
+    const zmin = Math.min(ZOOM_MIN, base.w / completo.w * 0.9);
+    const z = Math.min(ZOOM_MAX, Math.max(zmin, base.w / v0.w * m.d / pellizco.d)), w = base.w / z, h = w * v0.h / v0.w;
+    /* El punto del dibujo que estaba bajo el punto medio inicial queda bajo el punto medio actual. */
+    const px = v0.x + (pellizco.x - r.left) / r.width * v0.w, py = v0.y + (pellizco.y - r.top) / r.height * v0.h;
+    vb = { x: px - (m.x - r.left) / r.width * w, y: py - (m.y - r.top) / r.height * h, w, h }; aplicar(); tocado = true;
+  }
+  const quitarToque = ev => { toques.delete(ev.pointerId); if (toques.size < 2) pellizco = null; };
 
   /* Arrastre: 'fondo' desplaza el lienzo, 'cajas' mueve la selección, 'rect' dibuja el rectángulo de selección. */
   let arrastre = null;
   svg.addEventListener('pointerdown', ev => {
+    if (ev.pointerType === 'touch') {
+      toques.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (toques.size === 2) { ev.preventDefault(); empezarPellizco(); return; }
+      if (toques.size > 2) return;
+    }
     if (ev.button !== 0) return;
     const g = ev.target.closest('g.caja[data-id]'), conector = editable && ev.target.closest('circle.conector');
     const modo = !editable ? 'fondo' : conector ? 'enlace' : g ? 'cajas' : ev.shiftKey ? 'rect' : 'fondo';
     arrastre = { modo, x: ev.clientX, y: ev.clientY, vb: { ...vb }, mov: false, id: g?.dataset.id, inicio: puntoSvg(ev) };
   });
   svg.addEventListener('pointermove', ev => {
+    if (toques.has(ev.pointerId)) {
+      toques.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (pellizco && toques.size >= 2) { ev.preventDefault(); seguirPellizco(); return; }
+    }
     /* Un arrastre terminado (pendiente de limpiar tras el clic) o sin botón pulsado no mueve nada. */
     if (!arrastre || arrastre.fin || arrastre.modo === 'cancelado') return;
     if (!(ev.buttons & 1)) { if (arrastre.mov) soltar(); else arrastre = null; return; }
@@ -168,8 +216,8 @@ export function montarLienzo(contenedor, svg, { alSeleccionar = () => {}, estado
     if (a) a.fin = true;
     setTimeout(() => { if (arrastre === a) arrastre = null; }, 0);
   };
-  svg.addEventListener('pointerup', soltar);
-  svg.addEventListener('pointercancel', soltar);
+  svg.addEventListener('pointerup', ev => { quitarToque(ev); soltar(ev); });
+  svg.addEventListener('pointercancel', ev => { quitarToque(ev); soltar(ev); });
   svg.addEventListener('click', ev => {
     if (arrastre?.mov) return;
     const g = ev.target.closest('g[data-id]'), id = g ? g.getAttribute('data-id') : null;
