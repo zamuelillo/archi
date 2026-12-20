@@ -7,8 +7,8 @@ android {
         applicationId = "io.github.zamuelillo.archi"
         minSdk = 29          // Android 10: las descargas se guardan en Descargas sin pedir permisos
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1-prueba"
+        versionCode = 2
+        versionName = "0.2-prueba"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
