@@ -58,7 +58,7 @@ Relaciones nuevas o cambiadas:
 | `emite` «emite» | nodo → informacion | origen del flujo (exactamente uno) |
 | `recibe` «recibe» | informacion → nodo | destino del flujo (exactamente uno) |
 | `transporta` «transporta» | conexion → informacion | asignación L3 → P3 (0..N por flujo; N = rutas redundantes) |
-| `conecta` «se conecta con» | recurso / plataforma → conexion | extremos del enlace (exactamente dos por conexión) |
+| `conecta` «se conecta con» | recurso / plataforma → conexion, o conexion → recurso / plataforma | extremos del enlace (exactamente dos por conexión; al convertir, A → CNX → B, para que la disposición ponga la conexión entre sus extremos) |
 | `intercambia` «intercambia con» | nodo → nodo | la needline; sin cambios |
 
 La **needline** de un flujo es la relación `intercambia` entre su emisor y su receptor (en cualquier sentido). Al crear
