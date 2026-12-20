@@ -187,3 +187,13 @@ test('atributos de flujos y conexiones: columnas opcionales, valores sin mayúsc
   const cols = XL.utils.sheet_to_json(plantilla(XL).Sheets.Elementos, { header: 1 })[0];
   assert.ok(['Criticidad', 'Clasificación', 'Medio', 'Horizonte'].every(c => cols.includes(c)), cols.join());
 });
+
+test('analizar: respeta el motivo y la hoja que trae la fila', async () => {
+  const { analizar } = await import('../../app/modulos/arquitectura/js/importar.js');
+  const M = { elementos: new Map(), relaciones: new Map(), vistas: new Map() };
+  const a = analizar(M, { elementos: [{ fila: 1, hoja: 'H1', tipo: 'Requirement', nombre: 'x', motivo: 'no vale' }, { fila: 2, hoja: 'H1', tipo: 'capacidad', codigo: 'C-1', nombre: 'c' }],
+    relaciones: [{ fila: 1, hoja: 'H2', tipo: 'descompone', origen: 'C-1', destino: 'C-1', motivo: 'tampoco' }] });
+  assert.equal(a.elementos[0].accion, 'error'); assert.equal(a.elementos[0].motivo, 'no vale'); assert.equal(a.elementos[0].hoja, 'H1');
+  assert.equal(a.elementos[1].accion, 'nuevo'); assert.equal(a.elementos[1].hoja, 'H1');
+  assert.equal(a.relaciones[0].accion, 'error'); assert.equal(a.relaciones[0].motivo, 'tampoco'); assert.equal(a.relaciones[0].hoja, 'H2');
+});

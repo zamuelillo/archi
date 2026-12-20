@@ -3,11 +3,12 @@
    ArchiMate es formato de intercambio y notación, no un segundo metamodelo: equivalencias fijas NAF ↔ ArchiMate.
    - tipoArchimate(e), relacionArchimate(r, M): tipo ArchiMate de un elemento o relación NAF.
    - exportarArchimate(M, { proyecto, requisitosDe }) → { xml, avisos }.
+   - arbolDeDocumento(doc) (navegador) y libroDeArchimate(arbol, M) → el libro { elementos, relaciones } de importar.js.
    ===================================================================== */
-import { VISTAS, ATRIBUTOS } from './catalogo.js';
+import { VISTAS, ATRIBUTOS, TIPOS, RELACIONES } from './catalogo.js';
 import { colocarVista } from './disposicion.js';
 import { entradaDisposicion } from './dibujo.js';
-import { relacionesDeVista } from './modelo.js';
+import { relacionesDeVista, relacionPermitida, siguienteId } from './modelo.js';
 
 export const NS_ARCHIMATE = 'http://www.opengroup.org/xsd/archimate/3.0/';
 export const NS_XSI = 'http://www.w3.org/2001/XMLSchema-instance';
@@ -118,4 +119,89 @@ export function exportarArchimate(M, { proyecto = '', requisitosDe = () => [] } 
     + `\n<propertyDefinitions>${PROPIEDADES.map(n => `<propertyDefinition identifier="${PD.get(n)}" type="string">${nombre(n)}</propertyDefinition>`).join('')}</propertyDefinitions>`
     + (vistas.length ? `\n<views><diagrams>${vistas.join('\n')}</diagrams></views>` : '') + '\n</model>\n';
   return { xml, avisos };
+}
+
+/* --- Importar --- */
+export const ILEGIBLE = 'No se pudo leer el fichero como ArchiMate (.xml)';
+const IMPORTA = {
+  Goal: 'objetivo', Outcome: 'objetivo', Capability: 'capacidad', Plateau: 'fase',
+  ApplicationService: 'servicio', TechnologyService: 'servicio', BusinessService: 'servicio',
+  ApplicationInterface: 'interfaz', TechnologyInterface: 'interfaz', BusinessInterface: 'interfaz',
+  BusinessActor: 'nodo', BusinessFunction: 'actividad', BusinessProcess: 'actividad',
+  ApplicationComponent: 'software', SystemSoftware: 'software', Node: 'recurso', Device: 'recurso',
+  Equipment: 'plataforma', Facility: 'plataforma', BusinessRole: 'rol', CommunicationNetwork: 'conexion', Path: 'conexion',
+  Constraint: 'estandar', Principle: 'estandar',
+};
+
+/* DOM (DOMParser) → árbol { nombre, atributos, hijos, texto } con nombres sin prefijo (xsi:type queda en atributos.type). */
+export function arbolDeDocumento(doc) {
+  const de = n => {
+    const atributos = {};
+    for (const a of n.attributes) if (a.prefix !== 'xmlns' && a.name !== 'xmlns') atributos[a.localName] = a.value;
+    const hijos = [...n.children].map(de);
+    return { nombre: n.localName, atributos, hijos, texto: hijos.length ? '' : n.textContent };
+  };
+  return doc?.documentElement ? de(doc.documentElement) : null;
+}
+
+const hijos = (n, nombre) => (n?.hijos || []).filter(h => h.nombre === nombre);
+const hijo = (n, nombre) => hijos(n, nombre)[0];
+const txt = n => String(n?.texto ?? '').trim();
+
+/* Libro para analizar(): una fila por elemento con equivalente (y las descartadas con su motivo) y una por relación. */
+export function libroDeArchimate(arbol, M) {
+  if (arbol?.nombre !== 'model') throw new Error(ILEGIBLE);
+  const defs = new Map(hijos(hijo(arbol, 'propertyDefinitions'), 'propertyDefinition').map(d => [d.atributos.identifier, txt(hijo(d, 'name'))]));
+  const props = n => new Map(hijos(hijo(n, 'properties'), 'property').map(p => [defs.get(p.atributos.propertyDefinitionRef), txt(hijo(p, 'value'))]));
+  const atributosDe = (pr, tipo) => Object.fromEntries((ATRIBUTOS[tipo] || []).filter(a => pr.get(a.nombre)).map(a => ['at:' + a.clave, pr.get(a.nombre)]));
+  const els = hijos(hijo(arbol, 'elements'), 'element'), rels = hijos(hijo(arbol, 'relationships'), 'relationship');
+
+  /* Códigos ya usados: los del modelo y los que trae el fichero; los nuevos siguen al mayor de su prefijo. */
+  const usados = [...M.elementos.values()].map(e => e.codigo).filter(Boolean);
+  for (const n of [...els, ...rels]) { const c = props(n).get('NAF código'); if (c) usados.push(c); }
+  const codigo = (pr, tipo) => { const c = pr.get('NAF código'); if (c) return c; const n = siguienteId(tipo, usados); usados.push(n); return n; };
+
+  const elementos = [], relaciones = [], porId = new Map();
+  const fe = f => elementos.push({ fila: elementos.length + 1, hoja: 'ArchiMate (elementos)', ...f });
+  const fr = f => relaciones.push({ fila: relaciones.length + 1, hoja: 'ArchiMate (relaciones)', ...f });
+  for (const n of els) {
+    const t = n.atributos.type, pr = props(n), nom = txt(hijo(n, 'name'));
+    const tipo = TIPOS[pr.get('NAF tipo')] ? pr.get('NAF tipo') : IMPORTA[t];
+    if (!tipo) {
+      fe({ tipo: t, nombre: nom, motivo: `«${nom}» — ${t}: ${t === 'Requirement' ? 'los requisitos van en el módulo Requisitos' : 'sin equivalente NAF'}` });
+      continue;
+    }
+    const c = codigo(pr, tipo);
+    porId.set(n.atributos.identifier, { codigo: c, tipo });
+    fe({ tipo, codigo: c, nombre: nom, descripcion: txt(hijo(n, 'documentation')), capa: pr.get('Capa C3') || '', ...atributosDe(pr, tipo) });
+  }
+
+  /* Needlines: una por par de nodos (en cualquier sentido), contando las del modelo. */
+  const par = (x, y) => [x, y].sort().join('|');
+  const needlines = new Set([...M.relaciones.values()].filter(r => r.tipo === 'intercambia').map(r => par(M.elementos.get(r.de)?.codigo, M.elementos.get(r.a)?.codigo)));
+  const intercambia = (o, d) => { const k = par(o, d); if (needlines.has(k)) return; needlines.add(k); fr({ tipo: 'intercambia', origen: o, destino: d }); };
+  /* Tipo NAF de una relación sin «NAF relación»: la primera cuyo tipo ArchiMate y par de tipos coinciden. */
+  const inferir = (t, de, a) => {
+    if ((t === 'Composition' || t === 'Aggregation') && de === a) return 'descompone';
+    const fx = { elementos: new Map([['d', { tipo: de }], ['a', { tipo: a }]]) };
+    return Object.keys(RELACIONES).find(k => relacionPermitida(k, de, a) && relacionArchimate({ tipo: k, de: 'd', a: 'a' }, fx) === t) || null;
+  };
+  for (const n of rels) {
+    const t = n.atributos.type, pr = props(n), nom = txt(hijo(n, 'name')) || t;
+    const o = porId.get(n.atributos.source), d = porId.get(n.atributos.target);
+    if (!o || !d) { fr({ tipo: pr.get('NAF relación') || t, origen: '', destino: '', motivo: `«${nom}»: ${!o ? 'el origen' : 'el destino'} no se ha importado` }); continue; }
+    if (t === 'Flow' && pr.get('NAF relación') !== 'intercambia') {
+      if (o.tipo !== 'nodo' || d.tipo !== 'nodo') { fr({ tipo: 'Flow', origen: o.codigo, destino: d.codigo, motivo: `«${nom}»: Flow solo entre nodos` }); continue; }
+      const c = codigo(pr, 'informacion');
+      fe({ tipo: 'informacion', codigo: c, nombre: txt(hijo(n, 'name')) || `Flujo ${o.codigo} → ${d.codigo}`, descripcion: txt(hijo(n, 'documentation')), ...atributosDe(pr, 'informacion') });
+      fr({ tipo: 'emite', origen: o.codigo, destino: c }); fr({ tipo: 'recibe', origen: c, destino: d.codigo }); intercambia(o.codigo, d.codigo);
+      for (const k of (pr.get('NAF transportado por') || '').split(',').map(x => x.trim()).filter(Boolean)) fr({ tipo: 'transporta', origen: k, destino: c });
+      continue;
+    }
+    const naf = RELACIONES[pr.get('NAF relación')] ? pr.get('NAF relación') : inferir(t, o.tipo, d.tipo);
+    if (!naf) { fr({ tipo: t, origen: o.codigo, destino: d.codigo, motivo: `«${nom}» — ${t}: sin equivalente NAF entre ${TIPOS[o.tipo].nombre} y ${TIPOS[d.tipo].nombre}` }); continue; }
+    if (naf === 'intercambia') intercambia(o.codigo, d.codigo);
+    else fr({ tipo: naf, origen: o.codigo, destino: d.codigo });
+  }
+  return { elementos, relaciones };
 }

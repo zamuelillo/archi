@@ -103,9 +103,10 @@ export function analizar(M, libro) {
   const vistos = new Set();
   const elementos = (libro.elementos || []).map(f => {
     const tipo = tipoDe(f.tipo), capa = capaDe(f.capa), k = norm(f.codigo);
-    const r = { fila: f.fila, accion: 'nuevo', padre: texto(f.padre), datos: { tipo, codigo: texto(f.codigo), nombre: texto(f.nombre), descripcion: texto(f.descripcion), capaC3: capa ?? '' } };
+    const r = { fila: f.fila, ...(f.hoja ? { hoja: f.hoja } : {}), accion: 'nuevo', padre: texto(f.padre), datos: { tipo, codigo: texto(f.codigo), nombre: texto(f.nombre), descripcion: texto(f.descripcion), capaC3: capa ?? '' } };
     const mal = m => Object.assign(r, { accion: 'error', motivo: m });
-    if (!texto(f.tipo)) mal('falta el tipo');
+    if (f.motivo) mal(f.motivo);
+    else if (!texto(f.tipo)) mal('falta el tipo');
     else if (!tipo) mal(`tipo desconocido «${texto(f.tipo)}»`);
     else if (!k) mal('falta el código');
     else if (!r.datos.nombre) mal('falta el nombre');
@@ -158,8 +159,9 @@ export function analizar(M, libro) {
     relacion({ fila: e.fila, hoja: 'Elementos' }, 'descompone', de, a);
   }
   for (const f of libro.relaciones || []) {
-    const base = { fila: f.fila, hoja: 'Relaciones' }, tipo = relDe(f.tipo);
+    const base = { fila: f.fila, hoja: f.hoja || 'Relaciones' }, tipo = relDe(f.tipo);
     const mal = m => relaciones.push({ ...base, tipo: tipo || texto(f.tipo), origen: texto(f.origen), destino: texto(f.destino), accion: 'error', motivo: m });
+    if (f.motivo) { mal(f.motivo); continue; }
     if (!tipo) { mal(texto(f.tipo) ? `tipo de relación desconocido «${texto(f.tipo)}»` : 'falta el tipo de relación'); continue; }
     const de = resolver(f.origen, 'origen'), a = resolver(f.destino, 'destino');
     if (de.motivo || a.motivo) { mal(de.motivo || a.motivo); continue; }

@@ -92,3 +92,95 @@ test('exportarArchimate: modelo vacío sin secciones vacías', () => {
   assert.doesNotMatch(xml, /<elements>|<relationships>|<views>/);
   assert.match(xml, /<propertyDefinitions>/);
 });
+
+/* --- Importar --- */
+import { libroDeArchimate } from '../../app/modulos/arquitectura/js/archimate.js';
+import { analizar } from '../../app/modulos/arquitectura/js/importar.js';
+
+/* Solo del test: XML bien formado → { nombre, atributos, hijos, texto } (nombres sin prefijo, como arbolDeDocumento). */
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const des = s => s.replace(/&(amp|lt|gt|quot|apos);/g, (_, e) => ENT[e]);
+const local = n => n.includes(':') ? n.split(':')[1] : n;
+function xmlAArbol(xml) {
+  const raiz = { hijos: [] }, pila = [raiz];
+  for (const [tok] of xml.matchAll(/<[^>]+>|[^<]+/g)) {
+    const cima = pila.at(-1);
+    if (tok.startsWith('<?') || tok.startsWith('<!')) continue;
+    if (tok.startsWith('</')) { pila.pop(); continue; }
+    if (tok.startsWith('<')) {
+      const [, n, resto] = tok.match(/^<([\w:.-]+)([\s\S]*?)\/?>$/);
+      const atributos = {};
+      for (const [, k, v] of resto.matchAll(/([\w:.-]+)="([^"]*)"/g)) if (!k.startsWith('xmlns')) atributos[local(k)] = des(v);
+      const nodo = { nombre: local(n), atributos, hijos: [], texto: '' };
+      cima.hijos.push(nodo);
+      if (!tok.endsWith('/>')) pila.push(nodo);
+      continue;
+    }
+    if (cima !== raiz) cima.texto += des(tok);
+  }
+  return raiz.hijos[0];
+}
+const vacio = () => ({ elementos: new Map(), relaciones: new Map(), vistas: new Map() });
+const clave = r => `${r.tipo}|${r.origen}|${r.destino}`;
+
+test('importar: ida y vuelta Vértice → ArchiMate → modelo vacío', () => {
+  const M = modelo();
+  const libro = libroDeArchimate(xmlAArbol(exportarArchimate(M, { proyecto: 'P' }).xml), vacio());
+  const a = analizar(vacio(), libro);
+  assert.equal(a.resumen.errores, 0, JSON.stringify(a.elementos.filter(e => e.accion === 'error')));
+  assert.equal(a.resumen.relErrores, 0, JSON.stringify(a.relaciones.filter(e => e.accion === 'error')));
+  const porCodigo = new Map(a.elementos.map(e => [e.datos.codigo, e.datos]));
+  for (const e of M.elementos.values()) {
+    const d = porCodigo.get(e.codigo);
+    assert.ok(d, e.codigo);
+    assert.equal(d.tipo, e.tipo, e.codigo); assert.equal(d.nombre, e.nombre); assert.equal(d.capaC3, e.capaC3);
+    assert.deepEqual(d.atributos || {}, e.atributos);
+  }
+  const cod = id => M.elementos.get(id).codigo;
+  const esperadas = [...M.relaciones.values()].map(r => `${r.tipo}|${cod(r.de)}|${cod(r.a)}`).sort();
+  assert.deepEqual(a.relaciones.map(clave).sort(), esperadas);
+  assert.ok(libro.elementos.every(f => f.hoja === 'ArchiMate (elementos)'));
+});
+
+const ajeno = `<?xml version="1.0"?><model xmlns="http://www.opengroup.org/xsd/archimate/3.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" identifier="m">
+<name>Otro</name><elements>
+<element identifier="a1" xsi:type="Capability"><name>Mando</name></element>
+<element identifier="a2" xsi:type="Capability"><name>Control</name></element>
+<element identifier="a3" xsi:type="Requirement"><name>Debe</name></element>
+<element identifier="a4" xsi:type="Artifact"><name>Fichero</name></element>
+<element identifier="a5" xsi:type="BusinessActor"><name>Cuartel</name></element>
+<element identifier="a6" xsi:type="BusinessActor"><name>Unidad</name></element>
+<element identifier="a7" xsi:type="Node"><name>Servidor</name></element>
+<element identifier="a8" xsi:type="Device"><name>Radio</name></element>
+</elements><relationships>
+<relationship identifier="r1" source="a1" target="a2" xsi:type="Composition"/>
+<relationship identifier="r2" source="a5" target="a6" xsi:type="Flow"><name>Órdenes</name></relationship>
+<relationship identifier="r3" source="a5" target="a6" xsi:type="Association"/>
+<relationship identifier="r4" source="a7" target="a8" xsi:type="Flow"/>
+<relationship identifier="r5" source="a1" target="a3" xsi:type="Realization"/>
+</relationships></model>`;
+
+test('importar: modelo ajeno sin propiedades NAF', () => {
+  const M = modelo(); M.elementos.get('CAP-1').codigo = 'CAP-0003';
+  const libro = libroDeArchimate(xmlAArbol(ajeno), M);
+  const a = analizar(M, libro);
+  const nuevos = a.elementos.filter(e => e.accion === 'nuevo');
+  const caps = nuevos.filter(e => e.datos.tipo === 'capacidad').map(e => e.datos.codigo);
+  assert.deepEqual(caps, ['CAP-0004', 'CAP-0005'], 'siguen a los códigos del modelo y no se repiten');
+  const errores = a.elementos.filter(e => e.accion === 'error').map(e => e.motivo);
+  assert.ok(errores.some(m => /«Debe».*Requirement: los requisitos van en el módulo Requisitos/.test(m)), errores.join(' / '));
+  assert.ok(errores.some(m => /«Fichero».*Artifact: sin equivalente NAF/.test(m)));
+  const inf = nuevos.find(e => e.datos.tipo === 'informacion');
+  assert.equal(inf.datos.nombre, 'Órdenes');
+  const rels = a.relaciones.filter(r => r.accion === 'nuevo').map(r => r.tipo).sort();
+  assert.deepEqual(rels, ['descompone', 'emite', 'intercambia', 'recibe'], 'una sola intercambia aunque haya Flow y Association');
+  const relErr = a.relaciones.filter(r => r.accion === 'error').map(r => r.motivo);
+  assert.ok(relErr.some(m => /Flow solo entre nodos/.test(m)), relErr.join(' / '));
+  assert.ok(relErr.some(m => /no se ha importado/.test(m)), 'relación hacia un elemento descartado');
+  assert.ok(a.relaciones.every(r => r.hoja === 'ArchiMate (relaciones)' || r.hoja === 'Elementos'));
+});
+
+test('importar: un fichero que no es ArchiMate', () => {
+  assert.throws(() => libroDeArchimate({ nombre: 'html', atributos: {}, hijos: [], texto: '' }, vacio()), /No se pudo leer el fichero como ArchiMate \(\.xml\)/);
+  assert.throws(() => libroDeArchimate(null, vacio()), /No se pudo leer el fichero como ArchiMate/);
+});
