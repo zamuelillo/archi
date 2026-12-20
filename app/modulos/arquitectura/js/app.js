@@ -10,7 +10,7 @@ import { abrirModelo } from './almacen.js';
 import { VISTAS } from './catalogo.js';
 import { impacto as impactoDe, resumenUsos, cambiaContenidoVista } from './modelo.js';
 import { validar } from './validacion.js';
-import { formularioElemento, formularioVista, confirmar, esc } from './formularios.js';
+import { formularioElemento, formularioVista, formularioAjustes, confirmar, esc } from './formularios.js';
 import { pintarPanel, pintarAvisos } from './panel.js';
 import { dibujarVista, entradaDisposicion } from './dibujo.js';
 import { colocarVista, disponerCajas, recolocarSeleccion } from './disposicion.js';
@@ -24,11 +24,14 @@ import { montarTrazas, datosTrazas, olvidarCache } from '../../../motor/interfaz
 import { refPedida } from '../../../motor/modulos.js';
 import { TIPOS } from './catalogo.js';
 import { requisitosPorElemento } from './trazas.js';
+import { crearPresencia, CADA_MS } from './presencia.js';
+import { leerAjustes, guardarAjustes, AJUSTES_DEFECTO } from './ajustes.js';
+import { carpetaDatos } from '../../../motor/modulos.js';
 
 const ID = 'arquitectura', NOMBRE = "Arquitectura";
 const $ = s => document.querySelector(s);
 const toast = (m, err) => { const t = $('#toast'); t.textContent = m; t.className = err ? 'err' : ''; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, err ? 6000 : 3500); };
-const X = { disp: null, rejilla: localStorage.getItem('arq-rejilla') !== '0', io: null, ident: null, P: '', R: null, almacen: null, mensajes: [], vista: null, colorPor: 'tipo', lienzo: null, marcas: undefined, seleccion: null, ficha: false, impacto: null, conflictos: [], reqs: new Map(), resaltar: false, matriz: false };
+const X = { disp: null, rejilla: localStorage.getItem('arq-rejilla') !== '0', io: null, ident: null, P: '', R: null, almacen: null, mensajes: [], vista: null, colorPor: 'tipo', lienzo: null, marcas: undefined, seleccion: null, ficha: false, impacto: null, conflictos: [], reqs: new Map(), resaltar: false, matriz: false, ajustes: { ...AJUSTES_DEFECTO }, presencia: null, presentes: [], enVista: undefined };
 const INICIO = '../../inicio.html?elegir';
 const IR_A = [{ titulo: 'Pantalla inicial', sub: 'Proyecto, usuario y módulos', href: INICIO }, { titulo: 'Usuarios y roles', sub: 'Registro de usuarios del proyecto', href: '../../usuarios.html?volver=modulos/' + ID + '/index.html' }];
 const FILAS = [['C', 'Capacidades (C)'], ['L', 'Lógica (L)'], ['S', 'Servicios (S)'], ['P', 'Recursos (P)']];
@@ -39,6 +42,7 @@ const puedeEditar = () => roles().some(r => ['tec', 'resp', 'admin'].includes(r)
    seguridad: los roles son los leídos al cargar, y quien tenga escritura en la carpeta compartida puede cambiar los ficheros. */
 const exige = ok => { if (!ok) toast('No tienes permiso para esta acción en este módulo', true); return !!ok; };
 const tieneRol = r => roles().includes(r);
+const esAdmin = () => tieneRol('admin');
 const modelo = () => X.almacen.modelo();
 const vistaActual = () => X.vista && modelo().vistas.get(X.vista);
 const nombreVista = v => `${v.codigoNaf ? v.codigoNaf + ' · ' : ''}${v.nombre || VISTAS[v.codigoNaf]?.nombre || v.id}`;
@@ -81,6 +85,13 @@ async function iniciar() {
   X.almacen = await abrirModelo(X.io, X.P, { quien: () => X.ident.cuenta, cliente: X.ident.equipo || '', alCambio: () => programar(), alConflicto });
   X.disp = crearDisposicion({ almacen: X.almacen, colocacion: v => colocarVista({ ...entradaDisposicion(modelo(), v), rutas: false }), avisar: m => toast(m, true), alCambiar: pintarBarraActual, quien: () => X.ident.cuenta });
   document.addEventListener('keydown', tecladoDisposicion);
+  X.ajustes = await leerAjustes(X.io, X.P);
+  /* ?presenciaMs= solo en el navegador de demostración (las pruebas lo acortan). */
+  const ms = !PR.ESCRITORIO && +new URLSearchParams(location.search).get('presenciaMs') || CADA_MS;
+  X.presencia = crearPresencia({ io: X.io, dir: carpetaDatos(X.P, ID) + '/presencia', cuenta: X.ident.cuenta, cadaMs: ms,
+    sesion: (X.ident.equipo || 'equipo') + '-' + Math.random().toString(36).slice(2, 10), alCambiar: c => { X.presentes = c; pintarPresencia(); } });
+  addEventListener('pagehide', () => X.presencia?.parar());
+  setInterval(releerAjustes, ms);
   if (!PR.ESCRITORIO) window.__arq = { almacen: X.almacen, redibujar, recargarMarcas, conflicto: alConflicto, lienzo: () => X.lienzo };      // solo para las pruebas
   X.vista = new URLSearchParams(location.search).get('vista');
   await recargarMarcas(false);
@@ -138,13 +149,14 @@ function pintar() {
       <div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div>
     </div>
     <div id="disposicion">
-      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><button type="button" class="btn sm vista-item" id="btn-exp-proyecto" title="Todas las vistas aprobadas en un solo Markdown">Exportar proyecto (Markdown)</button><div id="vistas-grupos"></div></nav>
+      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><button type="button" class="btn sm vista-item" id="btn-exp-proyecto" title="Todas las vistas aprobadas en un solo Markdown">Exportar proyecto (Markdown)</button>${esAdmin() ? '<button type="button" class="btn sm vista-item" id="btn-ajustes" title="Ajustes del módulo para todo el equipo">Ajustes</button>' : ''}<div id="vistas-grupos"></div></nav>
       <div id="lienzo" aria-label="Lienzo de la vista"></div>
       <aside id="panel" aria-label="Elemento seleccionado"></aside>
     </div>
     <details id="avisos"><summary>Avisos (0)</summary><div class="cuerpo-avisos"></div></details>`;
   if ($('#btn-nueva-vista')) $('#btn-nueva-vista').onclick = nuevaVista;
   $('#btn-exp-proyecto').onclick = exportarProyecto;
+  if ($('#btn-ajustes')) $('#btn-ajustes').onclick = editarAjustes;
   $('#btn-matriz').onclick = () => { X.matriz = true; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(); };
   $('#chk-resaltar').checked = X.resaltar; $('#chk-resaltar').onchange = e => { X.resaltar = e.target.checked; marcarResaltado(); };
   $('#sel-color').value = X.colorPor;
@@ -159,6 +171,35 @@ function pintarLista() {
   g.querySelectorAll('[data-vista]').forEach(b => b.onclick = () => { X.matriz = false; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(b.dataset.vista); });
 }
 
+/* Presencia: se anuncia la vista abierta (ninguna en la matriz) y se pinta quién más la tiene abierta. */
+function anunciarPresencia() {
+  const v = X.matriz ? null : X.vista;
+  if (!X.presencia || v === X.enVista) return;
+  X.enVista = v; X.presentes = []; pintarPresencia();
+  X.presencia.estar(v);
+}
+function pintarPresencia() {
+  const el = $('#v-presencia'); if (!el) return;
+  const nombres = X.presentes.map(c => PR.nombreDe(X.R, c));
+  el.hidden = !nombres.length;
+  el.textContent = nombres.length ? 'También aquí: ' + nombres.join(', ') : '';
+  el.title = nombres.length ? 'Tienen esta vista abierta ahora. No se bloquea nada: si editáis a la vez, los cambios se fusionan o aparecen en Avisos.' : '';
+}
+
+/* Ajustes del módulo: comunes a todo el equipo; solo el administrador los cambia. */
+async function releerAjustes() {
+  const a = await leerAjustes(X.io, X.P);
+  if (JSON.stringify(a) === JSON.stringify(X.ajustes)) return;
+  X.ajustes = a; pintarAvisosActual();
+}
+async function editarAjustes() {
+  if (!exige(esAdmin())) return;
+  const nuevos = await formularioAjustes(X.ajustes);
+  if (!nuevos || !exige(esAdmin())) return;
+  try { X.ajustes = await guardarAjustes(X.io, X.P, nuevos, { por: X.ident.cuenta }); toast('Ajustes guardados para todo el equipo'); pintarAvisosActual(); }
+  catch (e) { toast('No se pudieron guardar los ajustes: ' + (e.message || e), true); }
+}
+
 /* Cabecera de la vista: estado, flujo de aprobación y altas de elementos. */
 function pintarCabecera() {
   const v = vistaActual(), cab = $('#cab-vista'), acc = $('#acc-vista'); if (!cab) return;
@@ -166,7 +207,9 @@ function pintarCabecera() {
   const rs = roles(), ed = puedeEditar(), mio = X.ident.cuenta, propia = v.porUltimo === mio;
   const def = VISTAS[v.codigoNaf];
   cab.innerHTML = `<strong>${esc(nombreVista(v))}</strong>${def ? `<span class="muted small">${esc(def.nombreNaf)}</span>` : ''}
-    <span class="chip-estado" id="v-estado">${esc(v.estado || 'Propuesto')}${v.vistoBueno ? ' · Visto bueno de ' + esc(v.vistoBueno.por) : ''}</span>`;
+    <span class="chip-estado" id="v-estado">${esc(v.estado || 'Propuesto')}${v.vistoBueno ? ' · Visto bueno de ' + esc(v.vistoBueno.por) : ''}</span>
+    <span class="chip-presencia" id="v-presencia" hidden></span>`;
+  pintarPresencia();
   const b = (id, t, extra = '') => `<button type="button" class="btn sm" id="${id}"${extra}>${t}</button>`;
   acc.innerHTML = [
     ed && b('btn-nuevo-elem', 'Añadir elemento nuevo'), ed && b('btn-existente', 'Añadir existente…'),
@@ -280,7 +323,7 @@ const puedeConflicto = c => puedeEditar() || (!!c?.por && c.por === X.ident.cuen
 function alConflicto(r) { X.conflictos.push(r); toast('Conflicto en ' + r.k + ': revisa Avisos', true); pintarAvisosActual(); }
 function pintarAvisosActual() {
   const a = $('#avisos'); if (!a || !X.almacen) return;
-  pintarAvisos(a, { M: modelo(), avisos: validar(modelo(), { requisitosDe: requisitosParaValidar() }), conflictos: X.conflictos, copias: X.almacen.estado?.copias || [], puede: puedeConflicto, acciones: {
+  pintarAvisos(a, { M: modelo(), avisos: validar(modelo(), { requisitosDe: requisitosParaValidar(), exigirRequisitoEnServicios: X.ajustes.exigirRequisitoEnServicios }), conflictos: X.conflictos, copias: X.almacen.estado?.copias || [], puede: puedeConflicto, acciones: {
     seleccionar: accionesPanel.seleccionar,
     async descartar(id) {
       const c = X.conflictos.find(x => x.id === id); if (!c || !exige(puedeConflicto(c))) return;
@@ -338,7 +381,7 @@ function redibujar(vistaId) {
   if (vistaId && vistaId !== X.vista) X.disp?.vaciar();      // la pila de deshacer es de la vista abierta
   if (vistaId) { X.vista = vistaId; X.matriz = false; }
   if (!modelo().vistas.has(X.vista)) X.vista = vs[0]?.id || null;
-  pintarLista(); pintarCabecera();
+  pintarLista(); pintarCabecera(); anunciarPresencia();
   if (X.matriz) { X.lienzo?.destruir(); X.lienzo = null; X.seleccion = null; pintarMatriz(); pintarPanelActual(); pintarAvisosActual(); pintarBarraActual(); return; }
   const cont = $('#lienzo'), estado = mismo && X.lienzo ? X.lienzo.estado() : undefined, previa = mismo ? X.seleccion : null, ficha = X.ficha, imp = X.impacto;
   /* La selección múltiple se conserva al redibujar la misma vista; la principal (la última) es la del panel. */

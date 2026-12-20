@@ -109,3 +109,14 @@ export function elegirRelacion(opciones, M) {
     leer: f => opciones[+f.opcion.value] || 'Elige una relación.',
   });
 }
+
+/* formularioAjustes(ajustes) → Promise<ajustes|null>. Solo el administrador; valen para todo el equipo. */
+export function formularioAjustes(a) {
+  return dialogo({
+    titulo: 'Ajustes del módulo', boton: 'Guardar',
+    cuerpo: `<p class="muted small">Se guardan en la carpeta del proyecto y valen para todo el equipo.</p>
+      <label class="f chk"><input type="checkbox" name="exigirRequisitoEnServicios"${a.exigirRequisitoEnServicios ? ' checked' : ''}> <span>Exigir requisito también en servicios</span></label>
+      <p class="muted small">Con esta casilla, Avisos muestra los servicios que no están trazados a ningún requisito (las capacidades se avisan siempre).</p>`,
+    leer: f => ({ exigirRequisitoEnServicios: f.exigirRequisitoEnServicios.checked }),
+  });
+}

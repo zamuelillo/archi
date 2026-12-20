@@ -1159,3 +1159,51 @@ test('borrar un elemento que está en dos vistas: el aviso nombra las dos', asyn
     assert.match(t, /C1 · Taxonomía de Capacidades/); assert.match(t, /C3 · Dependencias UAV/);
   } finally { await page.cerrar(); }
 });
+
+/* Fase 4: presencia y ajustes del módulo. */
+const textoDe = (page, sel) => page.evaluate(s => { const e = document.querySelector(s); return e && !e.hidden ? e.textContent : ''; }, sel);
+
+test('presencia: dos personas en la misma vista se ven y al irse una deja de verse', async () => {
+  const page = await abrir('modulos/arquitectura/index.html?presenciaMs=200');
+  let otra;
+  try {
+    const { vista } = await crearC1(page);
+    const segunda = await page.evaluate(async () => (await window.__arq.almacen.crearVista({ codigoNaf: 'C1', nombre: 'Otra C1' })).id);
+    await page.waitForSelector('svg g[data-id]');
+    otra = await page.context().newPage();
+    await otra.goto(page.url().split('?')[0] + '?usuario=DEMO%5Cluis&presenciaMs=200&vista=' + encodeURIComponent(vista));
+    await otra.waitForFunction(() => /También aquí: Ana Ruiz/.test(document.querySelector('#v-presencia:not([hidden])')?.textContent || ''), null, { timeout: 10000 });
+    await page.waitForFunction(() => /También aquí: Luis Gómez/.test(document.querySelector('#v-presencia:not([hidden])')?.textContent || ''), null, { timeout: 10000 });
+    await otra.click(`[data-vista="${segunda}"]`);
+    await page.waitForFunction(() => !document.querySelector('#v-presencia:not([hidden])'), null, { timeout: 10000 });
+    assert.equal(await textoDe(otra, '#v-presencia'), '');
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await otra?.close(); await page.cerrar(); }
+});
+
+test('ajustes: solo el administrador los ve; exigir requisito en servicios avisa y se conserva', async () => {
+  const page = await abrir();
+  try {
+    await page.evaluate(async () => { await window.__arq.almacen.crearElemento({ tipo: 'servicio', codigo: 'S9', nombre: 'Servicio suelto' }); window.__arq.redibujar(); });
+    await page.waitForSelector('#btn-ajustes');
+    assert.doesNotMatch(await page.locator('#avisos').textContent(), /no está trazado a ningún requisito/);
+    await page.click('#btn-ajustes');
+    await page.check('input[name="exigirRequisitoEnServicios"]');
+    await page.click('#f-ok');
+    await page.waitForFunction(() => /El servicio S9 «Servicio suelto» no está trazado a ningún requisito/.test(document.querySelector('#avisos')?.textContent || ''), null, { timeout: 10000 });
+    await page.reload();
+    await page.waitForFunction(() => /El servicio S9 «Servicio suelto» no está trazado a ningún requisito/.test(document.querySelector('#avisos')?.textContent || ''), null, { timeout: 10000 });
+    await page.click('#btn-ajustes');
+    assert.equal(await page.isChecked('input[name="exigirRequisitoEnServicios"]'), true);
+    await page.click('#f-cancelar');
+    await page.goto(page.url().split('?')[0] + '?usuario=' + encodeURIComponent('DEMO\\luis'));
+    await page.waitForFunction(() => window.__arq && window.__arq.almacen);
+    await page.waitForSelector('#lista-vistas');
+    assert.equal(await page.locator('#btn-ajustes').count(), 0);
+    /* Al ser común a todo el equipo, Luis también ve el aviso. */
+    await page.waitForFunction(() => /El servicio S9 «Servicio suelto» no está trazado/.test(document.querySelector('#avisos')?.textContent || ''), null, { timeout: 10000 });
+    /* Dejar el ajuste como estaba para el resto de pruebas. */
+    await page.evaluate(async () => { const A = await import('./js/ajustes.js'), PR = await import('../../motor/proyecto.js'); const io = await PR.abrirIo(PR.identidadDemo()); await A.guardarAjustes(io, await PR.carpetaProyecto(io), { exigirRequisitoEnServicios: false }, { por: 'prueba' }); });
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
