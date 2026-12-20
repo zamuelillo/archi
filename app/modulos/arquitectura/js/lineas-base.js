@@ -69,3 +69,55 @@ export async function cerrar(io, P, M, id, { por, comentario = '', reqs }) {
 }
 
 export async function verificar(lb) { return !!lb.hash && lb.hash === await sha256(canon(contenido(lb))); }
+
+/* Diferencias entre la línea base y el estado actual de sus mismas vistas. Las posiciones de las cajas no cuentan. */
+export const CAMPOS_ELEMENTO = ['codigo', 'nombre', 'descripcion', 'capaC3', 'estado'];
+const CAMPOS_VISTA = ['nombre', 'proposito', 'supuestos', 'elementos'];
+const valorVista = (v, k) => k === 'elementos' ? [...(v.elementos || [])].sort() : v[k] ?? '';
+const firmaRel = r => `${r.tipo}|${r.de}|${r.a}`;
+const nomV = v => ({ id: v.id, nombre: v.nombre || '' });
+
+export function comparar(lb, M, reqs = new Map()) {
+  const vistas = [];
+  for (const v of lb.vistas) {
+    const a = M.vistas.get(v.id);
+    if (!a || a.estado === 'Retirado') { vistas.push({ ...nomV(v), cambio: 'eliminada' }); continue; }
+    if (a.estado !== v.estado) vistas.push({ ...nomV(v), cambio: 'estado', de: v.estado, a: a.estado });
+    const campos = CAMPOS_VISTA.filter(k => canon(valorVista(v, k)) !== canon(valorVista(a, k)));
+    if (campos.length) vistas.push({ ...nomV(v), cambio: 'cambiada', campos });
+  }
+  const enLb = new Set(lb.vistas.map(v => v.id));
+  const nuevasAprobadas = [...M.vistas.values()].filter(v => v.estado === 'Aprobado' && !enLb.has(v.id)).sort(porId).map(nomV);
+  const hoy = foto(M, lb.vistas.map(v => v.id).filter(id => M.vistas.get(id) && M.vistas.get(id).estado !== 'Retirado'), reqs);
+
+  const B = new Map(lb.elementos.map(e => [e.id, e])), A = new Map(hoy.elementos.map(e => [e.id, e]));
+  const cambiados = [];
+  for (const [id, e] of B) {
+    const x = A.get(id); if (!x) continue;
+    const claves = [...new Set([...Object.keys(e.atributos || {}), ...Object.keys(x.atributos || {})])].sort();
+    const campos = [...CAMPOS_ELEMENTO.filter(k => (e[k] ?? '') !== (x[k] ?? '')),
+      ...claves.filter(k => canon(e.atributos?.[k] ?? '') !== canon(x.atributos?.[k] ?? '')).map(k => 'atributos.' + k)];
+    if (campos.length) cambiados.push({ id, nombre: x.nombre || '', campos });
+  }
+  const elementos = { anadidos: hoy.elementos.filter(e => !B.has(e.id)), quitados: lb.elementos.filter(e => !A.has(e.id)), cambiados };
+
+  const RB = new Set(lb.relaciones.map(r => r.id + '|' + firmaRel(r))), RA = new Set(hoy.relaciones.map(r => r.id + '|' + firmaRel(r)));
+  const relaciones = { anadidas: hoy.relaciones.filter(r => !RB.has(r.id + '|' + firmaRel(r))), quitadas: lb.relaciones.filter(r => !RA.has(r.id + '|' + firmaRel(r))) };
+
+  const trazas = [];
+  for (const id of [...new Set([...Object.keys(lb.trazas || {}), ...Object.keys(hoy.trazas)])].sort()) {
+    const b = new Set(lb.trazas?.[id] || []), a = new Set(hoy.trazas[id] || []);
+    const anadidas = [...a].filter(x => !b.has(x)), quitadas = [...b].filter(x => !a.has(x));
+    if (anadidas.length || quitadas.length) trazas.push({ id, anadidas, quitadas });
+  }
+  const iguales = !vistas.length && !nuevasAprobadas.length && !elementos.anadidos.length && !elementos.quitados.length && !cambiados.length
+    && !relaciones.anadidas.length && !relaciones.quitadas.length && !trazas.length;
+  return { vistas, nuevasAprobadas, elementos, relaciones, trazas, iguales };
+}
+
+/* Modelo M (Maps) con el contenido congelado, para dibujarlo en solo lectura. */
+export const modeloDe = lb => ({
+  elementos: new Map(clone(lb.elementos).map(e => [e.id, e])),
+  relaciones: new Map(clone(lb.relaciones).map(r => [r.id, r])),
+  vistas: new Map(clone(lb.vistas).map(v => [v.id, v])),
+});

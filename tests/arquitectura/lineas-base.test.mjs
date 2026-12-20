@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { IoSimulado, KvMemoria } from '../../app/motor/almacen/io.js';
-import { FORMATO_LB, rutaLineasBase, foto, listar, proponer, cerrar, verificar } from '../../app/modulos/arquitectura/js/lineas-base.js';
+import { FORMATO_LB, rutaLineasBase, foto, listar, proponer, cerrar, verificar, comparar, modeloDe } from '../../app/modulos/arquitectura/js/lineas-base.js';
+import { elementosDeVista, relacionesDeVista } from '../../app/modulos/arquitectura/js/modelo.js';
 
 const P = 'Z:/proyecto';
 const hoy = () => new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -82,4 +83,60 @@ test('nombre con caracteres raros: id seguro; ficheros ajenos o dañados se igno
   await io.escribir(rutaLineasBase(P) + '/otro.json', '{"formato":"otra-cosa"}');
   assert.deepEqual((await listar(io, P)).map(x => x.id), [p.id]);
   assert.deepEqual(await listar(new IoSimulado(new KvMemoria()), P), []);
+});
+
+async function cerrada(M = modelo()) {
+  const io = new IoSimulado(new KvMemoria());
+  const p = await proponer(io, P, M, { nombre: 'H', por: 'a', reqs });
+  return { M, lb: await cerrar(io, P, M, p.id, { por: 'a', reqs }) };
+}
+
+test('comparar: sin cambios, y mover cajas no cuenta', async () => {
+  const { M, lb } = await cerrada();
+  M.vistas.get('VIS-1').posiciones = { N1: { x: 200, y: 40 } };
+  const d = comparar(lb, M, reqs);
+  assert.equal(d.iguales, true);
+  assert.deepEqual(d.vistas, []); assert.deepEqual(d.nuevasAprobadas, []);
+});
+
+test('comparar: campos y atributos cambiados, relación y traza añadidas', async () => {
+  const { M, lb } = await cerrada();
+  Object.assign(M.elementos.get('N1'), { nombre: 'Otro' });
+  M.elementos.get('F1').atributos = { criticidad: 'Crítica' };
+  M.relaciones.set('REL-99', { id: 'REL-99', tipo: 'intercambia', de: 'N2', a: 'N1', descripcion: '' });
+  const r2 = new Map([...reqs, ['N1', { refs: ['req:R-2'] }]]);
+  const d = comparar(lb, M, r2);
+  assert.equal(d.iguales, false);
+  assert.deepEqual(d.elementos.cambiados.map(c => [c.id, c.campos]), [['F1', ['atributos.criticidad']], ['N1', ['nombre']]]);
+  assert.deepEqual(d.relaciones.anadidas.map(r => r.id), ['REL-99']); assert.deepEqual(d.relaciones.quitadas, []);
+  assert.deepEqual(d.trazas, [{ id: 'N1', anadidas: ['req:R-2'], quitadas: [] }]);
+});
+
+test('comparar: vista cambiada, retirada o borrada; elemento quitado; aprobadas nuevas', async () => {
+  let { M, lb } = await cerrada();
+  M.vistas.get('VIS-1').supuestos = 'nuevo';
+  M.vistas.get('VIS-1').elementos = ['N1'];
+  M.vistas.get('VIS-2').estado = 'Aprobado';
+  let d = comparar(lb, M, reqs);
+  assert.deepEqual(d.vistas, [{ id: 'VIS-1', nombre: 'L3 demo', cambio: 'cambiada', campos: ['supuestos', 'elementos'] }]);
+  assert.deepEqual(d.elementos.quitados.map(e => e.id), ['N2']);
+  assert.deepEqual(d.nuevasAprobadas, [{ id: 'VIS-2', nombre: 'P3 demo' }]);
+  ({ M, lb } = await cerrada());
+  M.vistas.get('VIS-1').estado = 'En revisión';
+  assert.deepEqual(comparar(lb, M, reqs).vistas, [{ id: 'VIS-1', nombre: 'L3 demo', cambio: 'estado', de: 'Aprobado', a: 'En revisión' }]);
+  M.vistas.get('VIS-1').estado = 'Retirado';
+  assert.equal(comparar(lb, M, reqs).vistas[0].cambio, 'eliminada');
+  M.vistas.delete('VIS-1');
+  d = comparar(lb, M, reqs);
+  assert.equal(d.vistas[0].cambio, 'eliminada');
+  assert.deepEqual(d.elementos.quitados.map(e => e.id), ['F1', 'N1', 'N2']);
+});
+
+test('modeloDe: la vista congelada se reconstruye aunque el elemento ya no exista', async () => {
+  const { M, lb } = await cerrada();
+  M.elementos.delete('N2');
+  const C = modeloDe(lb);
+  assert.deepEqual(elementosDeVista(C, 'VIS-1').map(e => e.nombre), ['Nombre N1', 'Nombre N2']);
+  assert.equal(relacionesDeVista(C, 'VIS-1').length, 1);
+  assert.ok(C.elementos.get('F1'), 'el flujo va en la foto para la etiqueta «N flujos»');
 });
