@@ -18,11 +18,19 @@ export function crearSalidas({ $, modelo, vistaActual, reqs, colorPor, io, P, fa
       <div class="matriz-tabla"><table id="tabla-matriz"><thead><tr>${COLUMNAS.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${filas.map(f => `<tr data-id="${esc(f.elemento.id)}">${celdasDeFila(f).map(c => c ? `<td>${esc(c)}</td>` : '<td class="vacia" title="Sin dato">—</td>').join('')}</tr>`).join('') || `<tr><td colspan="${COLUMNAS.length}" class="muted">No hay servicios ni recursos.</td></tr>`}</tbody></table></div></div>`;
     $('#btn-excel').onclick = exportarExcel;
   }
-  function cargarXlsx() {
-    if (window.XLSX) return Promise.resolve(window.XLSX);
-    return new Promise((ok, no) => { const s = document.createElement('script'); s.src = '../../vendor/xlsx.full.min.js';
-      s.onload = () => window.XLSX ? ok(window.XLSX) : no(new Error('No se pudo cargar el generador de Excel.')); s.onerror = () => { s.remove(); no(new Error('No se pudo cargar el generador de Excel.')); }; document.head.appendChild(s); });
+  /* Carga bajo demanda una biblioteca de app/vendor/; listo() da lo que deja en window (o nada si no cargó). */
+  function cargarScript(fichero, listo, error) {
+    if (listo()) return Promise.resolve(listo());
+    return new Promise((ok, no) => { const s = document.createElement('script'); s.src = '../../vendor/' + fichero;
+      s.onload = () => listo() ? ok(listo()) : no(new Error(error)); s.onerror = () => { s.remove(); no(new Error(error)); }; document.head.appendChild(s); });
   }
+  const cargarXlsx = () => cargarScript('xlsx.full.min.js', () => window.XLSX, 'No se pudo cargar el generador de Excel.');
+  /* El plugin de tablas se engancha solo al generador si este ya está cargado. */
+  const cargarPdf = async () => {
+    const jsPDF = await cargarScript('jspdf.umd.min.js', () => window.jspdf?.jsPDF, 'No se pudo cargar el generador de PDF.');
+    await cargarScript('jspdf.plugin.autotable.min.js', () => jsPDF.API.autoTable && jsPDF, 'No se pudo cargar el generador de PDF.');
+    return jsPDF;
+  };
   /* Descarga un Blob con un <a download>; lo comparten Excel y las exportaciones de vistas. */
   function descargar(blob, nombre) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
@@ -55,5 +63,5 @@ export function crearSalidas({ $, modelo, vistaActual, reqs, colorPor, io, P, fa
     } catch (e) { falla(e); }
   }
 
-  return { pintarMatriz, exportarExcel, exportarVista, exportarProyecto, cargarXlsx, descargar, codigoProyecto };
+  return { pintarMatriz, exportarExcel, exportarVista, exportarProyecto, cargarXlsx, cargarPdf, descargar, codigoProyecto };
 }

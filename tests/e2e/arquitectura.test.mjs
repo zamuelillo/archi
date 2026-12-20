@@ -1622,3 +1622,37 @@ test('líneas base: el técnico y quien no tiene rol solo comparan y ven', async
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
+
+test('documento PDF: estado actual y línea base, y aviso sin vistas aprobadas', async () => {
+  const page = await abrir();
+  try {
+    const fs = await import('node:fs');
+    const pdf = async (origen, nombre) => {
+      await page.click('#btn-doc-pdf'); await page.waitForSelector('.modal select[name="origen"]');
+      await page.selectOption('.modal select[name="origen"]', origen);
+      const [d] = await Promise.all([page.waitForEvent('download'), page.click('#f-ok')]);
+      assert.match(d.suggestedFilename(), nombre);
+      return fs.readFileSync(await d.path()).toString('latin1');
+    };
+    /* Sin vistas aprobadas: aviso y sin descarga. */
+    await page.evaluate(async () => { const A = window.__arq.almacen; await A.crearVista({ codigoNaf: 'C1' }); window.__arq.redibujar(); });
+    await page.click('#btn-doc-pdf'); await page.selectOption('.modal select[name="origen"]', 'actual'); await page.click('#f-ok');
+    await page.waitForFunction(() => /No hay vistas aprobadas/.test(document.querySelector('#toast')?.textContent || ''));
+    const ids = await modeloLineasBase(page);
+    await como(page, 'eva');
+    await page.click('#btn-lineas'); await page.click('#btn-nueva-lb');
+    await page.fill('.modal input[name="nombre"]', 'Hito PDF'); await page.click('#f-ok');
+    await esperaTexto(page, '#tabla-lb', /Hito PDF/);
+    const id = await page.locator('#tabla-lb [data-lb]').first().getAttribute('data-lb');
+    await page.click(`[data-cerrar="${id}"]`); await page.click('#f-ok');
+    await esperaTexto(page, '#tabla-lb', /cerrada/);
+    await page.evaluate(async n1 => { const A = window.__arq.almacen; await A.guardarElemento({ ...A.modelo().elementos.get(n1), nombre: 'Renombrado' }); }, ids.n1);
+    const actual = await pdf('actual', /^arquitectura-.+\.pdf$/);
+    assert.ok(actual.startsWith('%PDF'));
+    for (const t of ['Documento de arquitectura', 'L3 hito', 'Renombrado', 'Anexo A. Matriz de trazabilidad', 'Página 1 de']) assert.ok(actual.includes(t), t);
+    const linea = await pdf(id, new RegExp(`^arquitectura-.+-${id}\\.pdf$`));
+    assert.ok(linea.includes('Mando') && !linea.includes('Renombrado'), 'la línea base usa el nombre congelado');
+    assert.ok(linea.includes('Hito PDF') && linea.includes('Anexo D.'));
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});

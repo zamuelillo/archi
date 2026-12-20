@@ -170,6 +170,14 @@ export const dialogoCerrarLineaBase = nombre => dialogo({
   leer: f => ({ comentario: f.comentario.value }),
 });
 
+/* dialogoDocumento(lineas) → Promise<{origen: 'actual' | idLineaBase}|null>; lineas: [{id, nombre}] cerradas e íntegras. */
+export const dialogoDocumento = lineas => dialogo({
+  titulo: 'Documento de arquitectura (PDF)', boton: 'Generar',
+  cuerpo: `<label class="f"><span>Origen</span><select class="inp" name="origen"><option value="actual">Estado actual (vistas aprobadas)</option>${lineas.map(l => `<option value="${esc(l.id)}">Línea base ${esc(l.nombre)}</option>`).join('')}</select></label>
+    <p class="small muted">Portada, índice, una sección por vista con su diagrama, y anexos con la matriz, los flujos y los bloqueantes.</p>`,
+  leer: f => ({ origen: f.origen.value }),
+});
+
 /* confirmar(titulo, texto, { boton, peligro }) → Promise<boolean>. */
 export const confirmar = (titulo, texto, { boton = 'Confirmar', peligro = false } = {}) =>
   dialogo({ titulo, cuerpo: `<p id="f-texto">${esc(texto)}</p>`, boton, peligro, leer: () => true }).then(v => v === true);

@@ -10,7 +10,10 @@ import { abrirModelo } from './almacen.js';
 import { VISTAS } from './catalogo.js';
 import { impacto as impactoDe, resumenUsos, cambiaContenidoVista } from './modelo.js';
 import { validar, bloqueantesDeVista } from './validacion.js';
-import { formularioElemento, formularioVista, formularioAjustes, dialogoImportar, dialogoAsignar, formularioFlujo, formularioLineaBase, dialogoCerrarLineaBase, confirmar, esc } from './formularios.js';
+import { formularioElemento, formularioVista, formularioAjustes, dialogoImportar, dialogoAsignar, formularioFlujo, formularioLineaBase, dialogoCerrarLineaBase, dialogoDocumento, confirmar, esc } from './formularios.js';
+import { contenidoDocumento } from './documento.js';
+import { pintarPdf } from './pdf.js';
+import { svgAPng } from './exportar.js';
 import { rutaLineasBase, listar as listarLineas, proponer as proponerLinea, cerrar as cerrarLinea, verificar as verificarLinea, comparar as compararLinea, modeloDe } from './lineas-base.js';
 import { pintarLineasBase, libroLineaBase } from './lineas-base-ui.js';
 import { asignarConexiones, crearFlujo, convertirEnlacesDirectos, enlacesDirectos } from './flujos.js';
@@ -62,7 +65,7 @@ function irAElemento(id) {
 const falla = e => toast((e && e.message) || String(e), true);
 async function intentar(f, ok) { try { const r = await f(); if (ok) toast(ok); return r; } catch (e) { falla(e); } }
 
-const { pintarMatriz, exportarVista, exportarProyecto, cargarXlsx, descargar, codigoProyecto } = crearSalidas({ $, modelo, vistaActual, reqs: () => X.reqs, colorPor: () => X.colorPor, io: () => X.io, P: () => X.P, falla });
+const { pintarMatriz, exportarVista, exportarProyecto, cargarXlsx, cargarPdf, descargar, codigoProyecto } = crearSalidas({ $, modelo, vistaActual, reqs: () => X.reqs, colorPor: () => X.colorPor, io: () => X.io, P: () => X.P, falla });
 
 let tutorial = null;
 const ITINERARIOS = [{ id: 'basico', titulo: 'Primeros pasos', desc: 'Vistas, lienzo, panel, trazas a requisitos, avisos y exportar.', pasos: [
@@ -156,13 +159,14 @@ function pintar() {
       <div class="row barra-disp" id="barra-disp" role="toolbar" aria-label="Disposición de la vista" hidden></div>
     </div>
     <div id="disposicion">
-      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'matriz' ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'flujos' ? ' on' : ''}" id="btn-flujos" title="Flujos de información L3 y su cobertura en P3">Flujos</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'lineas' ? ' on' : ''}" id="btn-lineas" title="Congelar las vistas aprobadas y compararlas con el estado actual">Líneas base</button><button type="button" class="btn sm vista-item" id="btn-exp-proyecto" title="Todas las vistas aprobadas en un solo Markdown">Exportar proyecto (Markdown)</button>${ed ? '<button type="button" class="btn sm vista-item" id="btn-importar" title="Añadir elementos y relaciones desde una hoja de Excel">Importar Excel…</button>' : ''}${esAdmin() ? '<button type="button" class="btn sm vista-item" id="btn-ajustes" title="Ajustes del módulo para todo el equipo">Ajustes</button>' : ''}<div id="vistas-grupos"></div><div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div></nav>
+      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'matriz' ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'flujos' ? ' on' : ''}" id="btn-flujos" title="Flujos de información L3 y su cobertura en P3">Flujos</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'lineas' ? ' on' : ''}" id="btn-lineas" title="Congelar las vistas aprobadas y compararlas con el estado actual">Líneas base</button><button type="button" class="btn sm vista-item" id="btn-exp-proyecto" title="Todas las vistas aprobadas en un solo Markdown">Exportar proyecto (Markdown)</button><button type="button" class="btn sm vista-item" id="btn-doc-pdf" title="Documento de arquitectura en PDF: estado actual o una línea base cerrada">Documento PDF…</button>${ed ? '<button type="button" class="btn sm vista-item" id="btn-importar" title="Añadir elementos y relaciones desde una hoja de Excel">Importar Excel…</button>' : ''}${esAdmin() ? '<button type="button" class="btn sm vista-item" id="btn-ajustes" title="Ajustes del módulo para todo el equipo">Ajustes</button>' : ''}<div id="vistas-grupos"></div><div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div></nav>
       <div id="lienzo" aria-label="Lienzo de la vista"></div>
       <aside id="panel" aria-label="Elemento seleccionado"></aside>
     </div>
     <details id="avisos"><summary>Avisos (0)</summary><div class="cuerpo-avisos"></div></details>`;
   if ($('#btn-nueva-vista')) $('#btn-nueva-vista').onclick = nuevaVista;
   $('#btn-exp-proyecto').onclick = exportarProyecto;
+  $('#btn-doc-pdf').onclick = generarDocumento;
   if ($('#btn-ajustes')) $('#btn-ajustes').onclick = editarAjustes;
   if ($('#btn-importar')) $('#btn-importar').onclick = importarExcel;
   $('#btn-matriz').onclick = () => { X.matriz = true; X.pantalla = 'matriz'; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(); };
@@ -365,6 +369,31 @@ const accionesLineas = {
     catch (e) { falla(e); }
   },
 };
+/* Documento de arquitectura en PDF: estado actual (vistas aprobadas) o una línea base cerrada e íntegra.
+   Con línea base, texto y diagramas salen de su modelo congelado. */
+async function generarDocumento() {
+  let lineas = [];
+  try { const ls = (await listarLineas(X.io, X.P)).filter(l => l.estado === 'cerrada'); lineas = (await Promise.all(ls.map(async l => await verificarLinea(l) ? l : null))).filter(Boolean); }
+  catch (e) { console.error(e); }
+  const d = await dialogoDocumento(lineas); if (!d) return;
+  const lb = lineas.find(l => l.id === d.origen) || null;
+  if (!lb) await recargarMarcas(true, false);
+  try {
+    const ficha = await PR.leerFicha(X.io, X.P).catch(() => null), codigo = await codigoProyecto();
+    const c = contenidoDocumento(modelo(), { reqs: X.reqs, origen: lb ? { tipo: 'linea', lb } : { tipo: 'actual' }, autor: PR.nombreDe(X.R, X.ident.cuenta, X.ident.usuario) || X.ident.cuenta,
+      proyecto: [ficha?.codigo, ficha?.nombre].filter(Boolean).join(' · ') || codigo, fecha: new Date().toISOString().slice(0, 10) });
+    if (!c.vistas.length) { toast('No hay vistas aprobadas que poner en el documento', true); return; }
+    toast('Generando el documento…');
+    const Mdoc = lb ? modeloDe(lb) : modelo(), imagenes = new Map();
+    for (const v of c.vistas) {
+      const svg = dibujarVista(Mdoc, v.id, { colorPor: X.colorPor }), [, , ancho, alto] = svg.getAttribute('viewBox').split(/\s+/).map(Number);
+      imagenes.set(v.id, { png: new Uint8Array(await (await svgAPng(svg, 2)).arrayBuffer()), ancho, alto });
+    }
+    const doc = pintarPdf(await cargarPdf(), c, imagenes);
+    descargar(doc.output('blob'), `arquitectura-${codigo}${lb ? '-' + lb.id : ''}.pdf`);
+    toast('Documento generado');
+  } catch (e) { falla(e); }
+}
 async function convertirEnlaces() {
   if (!exige(puedeEditar())) return;
   const r = await intentar(() => convertirEnlacesDirectos(X.almacen, { quien: () => X.ident.cuenta }));
