@@ -1464,15 +1464,17 @@ test('flujos: atributos de la conexión, flujos en la ficha del nodo y asignar c
 test('flujos: pantalla Flujos con catálogo, cobertura, impacto, Excel, etiqueta en L3 y conversión de enlaces en P3', async () => {
   const page = await abrir();
   try {
-    await page.goto(page.url().split('?')[0] + '?usuario=' + encodeURIComponent('DEMO\\luis'));
-    await page.waitForFunction(() => window.__arq && window.__arq.almacen);
+    /* Los datos se crean antes de entrar como Luis: con el modelo vacío, al recargar se sembraría la demo. */
     const ids = await page.evaluate(async () => {
       const A = window.__arq.almacen, nuevo = (tipo, codigo, nombre = codigo) => A.crearElemento({ tipo, codigo, nombre }).then(e => e.id);
       const n1 = await nuevo('nodo', 'N1', 'Mando'), n2 = await nuevo('nodo', 'N2', 'Unidad'), r1 = await nuevo('recurso', 'R1'), r2 = await nuevo('recurso', 'R2');
       const vista = async (codigoNaf, elementos) => { const v = await A.crearVista({ codigoNaf }); await A.guardarVista({ ...A.modelo().vistas.get(v.id), elementos }); return v.id; };
       const l3 = await vista('L3', [n1, n2]), p3 = await vista('P3', [r1, r2]);
-      window.__arq.redibujar(); return { n1, n2, r1, r2, l3, p3 };
+      return { n1, n2, r1, r2, l3, p3 };
     });
+    await page.goto(page.url().split('?')[0] + '?usuario=' + encodeURIComponent('DEMO\\luis'));
+    await page.waitForFunction(() => window.__arq && window.__arq.almacen);
+    assert.equal(await page.evaluate(() => [...window.__arq.almacen.modelo().elementos.values()].some(e => e.codigo === 'IE-01')), false, 'sin demo');
     await page.click('#btn-flujos');
     await page.waitForSelector('#tabla-fl-catalogo');
     await page.click('#btn-nuevo-flujo');
@@ -1494,11 +1496,13 @@ test('flujos: pantalla Flujos con catálogo, cobertura, impacto, Excel, etiqueta
       await A.guardarVista({ ...A.modelo().vistas.get(p3), elementos: [r1, r2, k.id] }); window.__arq.redibujar(); return k.id;
     }, ids);
     await page.click('#btn-flujos'); await page.click('#fl-cobertura');
-    await page.click('#tabla-fl-cobertura [data-asignar]');
+    const f1 = await page.evaluate(() => [...window.__arq.almacen.modelo().elementos.values()].find(e => e.codigo === 'IE-1').id);
+    await page.click(`#tabla-fl-cobertura [data-asignar="${f1}"]`);
     await page.check(`.modal input[name="cnx"][value="${k1}"]`); await page.click('#f-ok');
     await page.waitForFunction(() => /1 ruta/.test(document.querySelector('#tabla-fl-cobertura')?.textContent || ''));
-    await page.click('#fl-impacto');
-    await page.waitForFunction(() => /K1.*IE-1/s.test(document.querySelector('#tabla-fl-impacto .si-cae.critico')?.closest('tr')?.textContent || ''));
+    await page.click('#fl-impacto'); await page.waitForSelector('#tabla-fl-impacto');
+    await page.waitForFunction(() => /K1.*IE-1/s.test(document.querySelector('#tabla-fl-impacto .si-cae.critico')?.closest('tr')?.textContent || ''), null, { timeout: 10000 })
+      .catch(async e => { throw new Error(e.message + ' — impacto: ' + await page.locator('#lienzo').textContent()); });
     await page.click('#fl-calidad'); await page.waitForSelector('#tabla-fl-calidad');
     const fs = await import('node:fs');
     const [d] = await Promise.all([page.waitForEvent('download'), page.click('#btn-fl-excel')]);

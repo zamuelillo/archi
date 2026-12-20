@@ -139,7 +139,8 @@ export const MODULOS = [
     "nodo": "Nodo lógico, p. ej. arq:NOD-0001",
     "actividad": "Actividad lógica, p. ej. arq:ACT-0001",
     "servicio": "Servicio, p. ej. arq:SRV-0001",
-    "recurso": "Recurso, p. ej. arq:REC-0001"
+    "recurso": "Recurso, p. ej. arq:REC-0001",
+    "flujo": "Flujo de información, p. ej. arq:INF-0001"
    }
   },
   "resumen": null,
