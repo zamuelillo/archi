@@ -11,6 +11,7 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4 + Taxonomía C3 d
 | `js/app.js` | Página: lista de vistas, cabecera, lienzo, panel, avisos y tutorial |
 | `js/salidas.js` | Matriz de trazabilidad en pantalla y a Excel; exportación de vistas y proyecto (`descargar()`) |
 | `js/presencia.js`, `js/ajustes.js` | Aviso «También aquí» de quién más tiene abierta la vista, y ajustes del módulo comunes al equipo |
+| `js/flujos.js`, `js/flujos-ui.js` | Flujos de información (L3) y conexiones físicas (P3): catálogo, cobertura, impacto, bloqueantes, operaciones con deshacer, pantalla «Flujos» y su Excel |
 | `js/importar.js` | Importar desde Excel: plantilla, lectura, análisis (qué es nuevo, qué existe, qué filas fallan) y ejecución en un paso de deshacer |
 | `js/modelado.js`, `js/paleta.js`, `js/altas.js` | Modelado desde el lienzo: relaciones dibujadas, paleta de elementos y deshacer de las altas |
 | `js/catalogo.js` | Tipos de elemento, relaciones admitidas, capas C3, vistas NAF y estados (solo datos) |
@@ -85,6 +86,17 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 - Antes de importar se ve el resumen y la lista de filas con error (fila, hoja y motivo; las 200 primeras). Las filas con error, y las que dependen de ellas, no se importan.
 - Opcionalmente, lo nuevo se mete en una vista (solo los tipos que esa vista admite). Todo queda en un paso de deshacer «importar Excel» de esa vista; si después alguien enlazó o metió en otra vista algo de lo importado, no se deshace nada y se avisa.
 - Si la carpeta falla a mitad, lo ya creado se queda y el aviso dice cuántas filas faltan.
+
+## Flujos de información (fase 5.2)
+
+- **Modelo.** Un flujo es un elemento «Flujo de información» (Information Exchange, código IE-…): su nodo origen lo *emite* y su nodo destino lo *recibe*; su needline es la «intercambia con» entre los dos, que se crea si falta. Una conexión física (Physical Connection, CNX-…) es un elemento de la P3 que *se conecta con* exactamente dos recursos o plataformas (A → CNX → B) y *transporta* flujos; varias conexiones para un flujo son rutas redundantes.
+- **Atributos.** Flujo: información, sentido, criticidad (Baja · Media · Alta · Crítica), periodicidad, latencia, volumen, clasificación (SIN CLASIFICAR … SECRETO), escenario de misión y horizonte (Actual · Objetivo · Actual y objetivo). Conexión: medio, capacidad y horizonte. Se guardan en `atributos` del elemento.
+- **Pantalla «Flujos»** (junto a Matriz): Catálogo L3 (con filtro por escenario y texto; editores: nuevo, editar, asignar, borrar), Cobertura L3 → P3 («SIN ASIGNAR», «1 ruta», «N rutas (redundante)»), Impacto P3 → L3 («HUÉRFANO» y «Si cae»: flujos sin otra ruta, los Críticos y Altos en rojo; también recursos de una P3 sin flujos) y Calidad. «Exportar a Excel» baja `flujos-<proyecto>.xlsx` con las cuatro hojas.
+- **Bloqueantes** (errores en Avisos): nodo aislado en una L3, flujo sin origen o destino (o con varios), flujo duplicado (mismos nodos, información y escenario, también cruzado si es bidireccional), flujo contradictorio (igual pero distinta clasificación o criticidad), horizonte incoherente (flujo actual cuyas conexiones son todas solo objetivo) y conexión sin dos extremos. Impiden enviar a revisión y aprobar las L3/P3 donde están. «SIN ASIGNAR» y «HUÉRFANO» no bloquean.
+- **En el dibujo.** Cada flecha de la L3 dice cuántos flujos lleva; la P3 dibuja las conexiones como cajas entre sus extremos. Las fichas de nodo, flujo y conexión listan lo relacionado; la del flujo tiene «Asignar conexiones».
+- **Enlaces directos antiguos** («se conecta con» entre dos recursos): se siguen dibujando, salen como aviso y «Convertir enlaces directos» (cabecera de una P3, editores) los pasa a conexiones CNX-n en un paso de deshacer. La conexión entra en la primera P3 donde estaban sus extremos.
+- Crear un flujo, asignar conexiones y convertir enlaces son un paso de deshacer cada uno; desde la pantalla Flujos se deshacen al volver a la vista (Ctrl+Z), como en la Matriz.
+- Flujos y conexiones se trazan a requisitos (categorías `flujo` y `recurso`). No se comprueba qué recurso despliega cada nodo (no hay relación nodo–recurso) ni se importan flujos desde Excel.
 
 ## Tamaño del lienzo
 

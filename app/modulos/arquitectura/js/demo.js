@@ -1,6 +1,7 @@
 /* Datos de demostración de Arquitectura (sin DOM): la C1 de examples/C1-capability-taxonomy-c2-fuerza-desplegada.md,
    una L4, una S1 y una P1 que se trazan a ella. Los textos son los del ejemplo, en español. */
 import { abrirModelo } from './almacen.js';
+import { crearFlujo, asignarConexiones } from './flujos.js';
 import { crearTraza } from '../../../motor/enlaces.js';
 import * as MOD from '../../../motor/modulos.js';
 
@@ -34,6 +35,25 @@ const RECURSOS = [['recurso', 'Pasarela de mensajería desplegable', 'Core Enter
   ['software', 'Aplicación COP del JFHQ', 'COI Services', 'Aplicación que construye y publica la imagen operativa común.'],
   ['software', 'Suite de colaboración táctica', 'Core Enterprise Services', 'Chat, salas y documentos compartidos.']];
 
+/* L3 y P3: cuatro nodos con seis flujos (uno sin asignar y uno duplicado, para ver Cobertura y Calidad) y una P3 con
+   dos rutas para las órdenes al LCC y un enlace naval aún sin flujos (huérfano). */
+const NODOS = [['L3-1', 'Cuartel General Conjunto (JFHQ)'], ['L3-2', 'Mando Componente Terrestre (LCC)'], ['L3-3', 'Mando Componente Marítimo (MCC)'], ['L3-4', 'Célula de Inteligencia (J2)']];
+const ESC = 'Respuesta a crisis';
+/* [código, nombre, origen, destino, atributos, conexiones (índices de CONEXIONES)] */
+const FLUJOS = [
+  ['IE-01', 'Órdenes de operaciones al LCC', 0, 1, { contenido: 'Órdenes de operaciones (OPORD/FRAGO)', criticidad: 'Crítica', clasificacion: 'RESERVADO', periodicidad: 'A demanda', latencia: '< 5 min', volumen: '1-5 MB' }, [0, 1]],
+  ['IE-02', 'Informe de situación del LCC', 1, 0, { contenido: 'Informe de situación (SITREP)', criticidad: 'Alta', clasificacion: 'CONFIDENCIAL', periodicidad: 'Cada 6 h', latencia: '< 30 min', volumen: '< 1 MB' }, [0]],
+  ['IE-03', 'Imagen operativa común', 1, 0, { contenido: 'Imagen operativa común (COP)', sentido: 'bidireccional', criticidad: 'Media', clasificacion: 'CONFIDENCIAL', periodicidad: 'Continua', latencia: '< 10 s', volumen: '50 kbit/s' }, [0]],
+  ['IE-04', 'Órdenes de operaciones al MCC', 0, 2, { contenido: 'Órdenes de operaciones (OPORD/FRAGO)', criticidad: 'Crítica', clasificacion: 'RESERVADO', periodicidad: 'A demanda', latencia: '< 5 min', horizonte: 'Objetivo' }, []],
+  ['IE-05', 'Productos de inteligencia', 3, 1, { contenido: 'Productos de inteligencia (INTSUM)', criticidad: 'Alta', clasificacion: 'SECRETO', periodicidad: 'Diaria', latencia: '< 1 h', volumen: '10-50 MB' }, [1]],
+  ['IE-06', 'SITREP del LCC (copia)', 1, 0, { contenido: 'informe de situación (sitrep)', criticidad: 'Alta', clasificacion: 'CONFIDENCIAL', periodicidad: 'Cada 6 h' }, [1]],
+];
+const RECURSOS_P3 = [['recurso', 'P3-1', 'Terminal SATCOM del JFHQ'], ['recurso', 'P3-2', 'Nodo de red desplegable del LCC'], ['recurso', 'P3-3', 'Radio HF del JFHQ'], ['plataforma', 'P3-4', 'Buque de mando del MCC']];
+/* [código, nombre, de, a, atributos] — índices de RECURSOS_P3. */
+const CONEXIONES = [['CNX-1', 'SATCOM JFHQ – LCC', 0, 1, { medio: 'SATCOM banda X', capacidad: '2 Mbit/s', horizonte: 'Actual y objetivo' }],
+  ['CNX-2', 'HF JFHQ – LCC', 2, 1, { medio: 'HF', capacidad: '9,6 kbit/s', horizonte: 'Actual y objetivo' }],
+  ['CNX-3', 'SATCOM naval JFHQ – MCC', 0, 3, { medio: 'SATCOM banda Ka', capacidad: '8 Mbit/s', horizonte: 'Objetivo' }]];
+
 export async function sembrarDemo(io, P, usuarios) {
   const cuenta = usuarios?.[0]?.cuenta || 'DEMO\\ana';
   const A = await abrirModelo(io, P, { quien: () => cuenta, cliente: 'NAVEGADOR', sondeoMs: 3600000 });
@@ -63,6 +83,23 @@ export async function sembrarDemo(io, P, usuarios) {
     await vista('S1', srvs, '¿Qué servicios CIS soportan las actividades de Mando y Control Conjunto?',
       'Los servicios se clasifican según la capa C3 indicada en cada uno; cada servicio soporta una de las actividades de la L4.');
     await vista('P1', recs, '¿Qué recursos implementan esos servicios?', 'Los recursos son genéricos: aún no se ha elegido producto ni plataforma concretos.');
+    const nodos = [];
+    for (const [codigo, nombre] of NODOS) nodos.push((await A.crearElemento({ tipo: 'nodo', codigo, nombre })).id);
+    const p3 = [];
+    for (const [tipo, codigo, nombre] of RECURSOS_P3) p3.push((await A.crearElemento({ tipo, codigo, nombre, capaC3: 'Communications Services' })).id);
+    const cnx = [];
+    for (const [codigo, nombre, de, a, atributos] of CONEXIONES) {
+      const k = (await A.crearElemento({ tipo: 'conexion', codigo, nombre, atributos })).id; cnx.push(k);
+      await A.crearRelacion({ tipo: 'conecta', de: p3[de], a: k }); await A.crearRelacion({ tipo: 'conecta', de: k, a: p3[a] });
+    }
+    for (const [codigo, nombre, de, a, atributos, rutas] of FLUJOS) {
+      const { flujo } = await crearFlujo(A, { datos: { codigo, nombre, atributos: { sentido: 'unidireccional', escenario: ESC, horizonte: 'Actual y objetivo', ...atributos } }, emisor: nodos[de], receptor: nodos[a] });
+      if (rutas.length) await asignarConexiones(A, flujo.id, rutas.map(i => cnx[i]));
+    }
+    await vista('L3', nodos, '¿Qué información intercambian el JFHQ y sus componentes durante la respuesta a crisis?',
+      'IE-04 (órdenes al MCC) aún no tiene enlace asignado: el enlace naval es objetivo. IE-06 repite IE-02 a propósito, para ver la pestaña Calidad de Flujos.');
+    await vista('P3', [...p3, ...cnx], '¿Por qué enlaces físicos viajan los flujos de la L3?',
+      'Las órdenes al LCC tienen dos rutas (SATCOM y HF). El enlace naval CNX-3 está previsto pero aún no transporta ningún flujo.');
   } finally { A.parar(); }
   /* Traza de C1-1.2 al requisito EPS-L1-001, solo si Requisitos ya lo ha sembrado (con su versión actual). */
   try {

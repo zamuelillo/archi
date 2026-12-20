@@ -390,11 +390,11 @@ test('exportación: SVG, PNG (firma PNG) y Markdown de la vista, y Markdown del 
   } finally { await page.cerrar(); }
 });
 
-test('demo: cuatro vistas, la C1 con 16 cajas, matriz con filas y traza a EPS-L1-001', async () => {
+test('demo: seis vistas, la C1 con 16 cajas, matriz con filas y traza a EPS-L1-001', async () => {
   const page = await abrir('modulos/arquitectura/index.html', { demo: true });
   try {
     await page.waitForSelector('#vistas-grupos [data-vista]');
-    assert.equal(await page.locator('#vistas-grupos [data-vista]').count(), 4);
+    assert.equal(await page.locator('#vistas-grupos [data-vista]').count(), 6);
     await page.locator('#vistas-grupos [data-vista]', { hasText: 'C1' }).first().click();
     await page.waitForSelector('svg g[data-id]');
     assert.equal(await page.locator('svg g[data-id]').count(), 16);
@@ -1518,6 +1518,28 @@ test('flujos: pantalla Flujos con catálogo, cobertura, impacto, Excel, etiqueta
     await page.waitForFunction(() => window.__arq && window.__arq.almacen);
     await page.click('#btn-flujos'); await page.waitForSelector('#tabla-fl-catalogo');
     assert.equal(await page.locator('#btn-nuevo-flujo').count(), 0);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('flujos: la demo enseña las etiquetas en L3 y un flujo se traza a un requisito', async () => {
+  const page = await abrir('modulos/arquitectura/index.html', { demo: true });
+  try {
+    await page.waitForSelector('#vistas-grupos [data-vista]');
+    await page.locator('#vistas-grupos [data-vista]', { hasText: 'L3' }).first().click();
+    await page.waitForFunction(() => [...document.querySelectorAll('#lienzo text.etiqueta-arista')].some(t => t.textContent === '4 flujos'));
+    const f = await page.evaluate(() => [...window.__arq.almacen.modelo().elementos.values()].find(e => e.codigo === 'IE-01').id);
+    await page.evaluate(id => window.__arq.seleccionar(id), f);
+    await page.waitForSelector('#vx-trazas [data-trz-anadir]', { timeout: 15000 });
+    await page.locator('#vx-trazas [data-trz-anadir]').click();
+    await page.keyboard.type('EPS-L1-001');
+    await page.waitForFunction(() => document.querySelector('.vx-lista .vx-fila.on .id')?.textContent === 'EPS-L1-001', null, { timeout: 10000 });
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => /EPS-L1-001/.test(document.querySelector('#vx-trazas')?.textContent || ''), null, { timeout: 15000 });
+    const hay = await page.evaluate(async id => { const { datosTrazas } = await import('../../motor/interfaz/trazas.js'); const { trazasDe } = await import('../../motor/enlaces.js');
+      const P = await import('../../motor/proyecto.js'), io = await P.abrirIo(P.identidadDemo()); const C = await datosTrazas(io, await P.carpetaProyecto(io), true);
+      return { arq: trazasDe(C.enlaces, 'arq:' + id).map(t => t.otro), req: trazasDe(C.enlaces, 'req:EPS-L1-001').map(t => t.otro) }; }, f);
+    assert.deepEqual(hay.arq, ['req:EPS-L1-001']); assert.ok(hay.req.includes('arq:' + f));
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
