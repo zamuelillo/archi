@@ -1,0 +1,59 @@
+/* =====================================================================
+   Vértice · Arquitectura — contenido del documento de arquitectura (sin DOM): portada, una sección por vista aprobada
+   (o por vista de una línea base cerrada) y anexos, como texto y tablas. Lo pinta pdf.js.
+   Con una línea base todo sale de su modelo congelado y de sus trazas, nunca del modelo actual.
+   ===================================================================== */
+import { TIPOS, VISTAS } from './catalogo.js';
+import { elementosDeVista, cadena } from './modelo.js';
+import { validar } from './validacion.js';
+import { filasMatriz, celdasDeFila, COLUMNAS } from './matriz.js';
+import { tablasFlujos } from './flujos-ui.js';
+import { modeloDe } from './lineas-base.js';
+
+/* Las fuentes estándar del PDF solo tienen WinAnsi: «→» pasa a «->» y lo demás que falte a «?». */
+const CP1252 = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
+export const pdfTexto = s => [...String(s ?? '').replace(/→/g, '->')]
+  .map(c => { const n = c.codePointAt(0); return n === 10 || (n >= 32 && n <= 126) || (n >= 160 && n <= 255) || CP1252.includes(c) ? c : '?'; }).join('');
+
+const orden = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+const FILAS = 'CSLPA';
+const fila = v => { const i = FILAS.indexOf((v.codigoNaf || '?')[0]); return i < 0 ? 9 : i; };
+const cod = e => e.codigo || e.id;
+const nombreNaf = v => { const n = String(VISTAS[v.codigoNaf]?.nombreNaf ?? ''); return n.startsWith(v.codigoNaf + ' ') ? n.slice(v.codigoNaf.length + 1) : n; };
+
+function seccion(M, v, requisitosDe, avisos) {
+  const els = elementosDeVista(M, v.id).slice().sort((a, b) => orden.compare(a.codigo || '', b.codigo || '') || orden.compare(a.id, b.id));
+  const ids = new Set(els.map(e => e.id));
+  return {
+    id: v.id, titulo: [v.codigoNaf, nombreNaf(v), v.nombre].filter(Boolean).join(' · '), proposito: v.proposito || '', supuestos: v.supuestos || '',
+    elementos: els.map(e => [cod(e), e.nombre || '', TIPOS[e.tipo]?.nombreNaf || e.tipo, e.capaC3 || '', e.descripcion || '']),
+    trazabilidad: els.filter(e => ['S', 'P'].includes(TIPOS[e.tipo]?.fila)).map(e => {
+      const arriba = cadena(M, e.id).arriba.filter(x => x.estado !== 'Retirado'), lista = t => arriba.filter(x => x.tipo === t).map(cod).join(', ');
+      return [`${cod(e)} ${e.nombre || ''}`, e.capaC3 || '', lista('actividad'), lista('capacidad'), requisitosDe(e.id).map(r => String(r).replace(/^req:/, '')).join(', ')];
+    }),
+    avisos: avisos.filter(a => ids.has(a.elemento)).map(a => a.texto),
+  };
+}
+
+export function contenidoDocumento(actual, { reqs = new Map(), proyecto = '', origen = { tipo: 'actual' }, autor = '', fecha = '' } = {}) {
+  const lb = origen.tipo === 'linea' ? origen.lb : null;
+  const M = lb ? modeloDe(lb) : actual;
+  const R = lb ? new Map(Object.entries(lb.trazas || {}).map(([id, refs]) => [id, { refs }])) : reqs;
+  const requisitosDe = id => R.get(id)?.refs || [];
+  const vistas = [...M.vistas.values()].filter(v => lb || v.estado === 'Aprobado')
+    .sort((a, b) => fila(a) - fila(b) || orden.compare(a.codigoNaf || '', b.codigoNaf || '') || orden.compare(a.id, b.id));
+  const avisos = validar(M, { requisitosDe });
+  const T = tablasFlujos(M);
+  const anexos = [
+    { titulo: 'Anexo A. Matriz de trazabilidad', cabecera: COLUMNAS, filas: filasMatriz(M, R).map(celdasDeFila) },
+    { titulo: 'Anexo B. Flujos de información y cobertura', cabecera: ['ID', 'Flujo', 'Origen -> destino', 'Criticidad', 'Enlaces asignados', 'Estado'], filas: T.cobertura.map(f => f.celdas) },
+    { titulo: 'Anexo C. Bloqueantes', cabecera: ['Regla', 'Elemento', 'Motivo'], filas: T.calidad.map(f => f.celdas) },
+  ];
+  if (lb) anexos.push({ titulo: 'Anexo D. Vistas fuera de la línea base', cabecera: ['Vista', 'Estado al cerrar'], filas: (lb.excluidas || []).map(x => [x.nombre || x.id, x.estado]) });
+  return {
+    portada: { titulo: 'Documento de arquitectura', proyecto, fecha, autor,
+      origen: lb ? `Línea base ${lb.nombre}, cerrada el ${String(lb.cerrada || '').slice(0, 10)} por ${lb.cerradaPor || '—'} (hash ${String(lb.hash || '').slice(0, 12)})` : 'Estado actual: vistas aprobadas' },
+    vistas: vistas.map(v => seccion(M, v, requisitosDe, avisos)),
+    anexos,
+  };
+}
