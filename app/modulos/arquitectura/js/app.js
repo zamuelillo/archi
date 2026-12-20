@@ -10,7 +10,9 @@ import { abrirModelo } from './almacen.js';
 import { VISTAS } from './catalogo.js';
 import { impacto as impactoDe, resumenUsos, cambiaContenidoVista } from './modelo.js';
 import { validar, bloqueantesDeVista } from './validacion.js';
-import { formularioElemento, formularioVista, formularioAjustes, dialogoImportar, dialogoAsignar, formularioFlujo, confirmar, esc } from './formularios.js';
+import { formularioElemento, formularioVista, formularioAjustes, dialogoImportar, dialogoAsignar, formularioFlujo, formularioLineaBase, dialogoCerrarLineaBase, confirmar, esc } from './formularios.js';
+import { rutaLineasBase, listar as listarLineas, proponer as proponerLinea, cerrar as cerrarLinea, verificar as verificarLinea, comparar as compararLinea, modeloDe } from './lineas-base.js';
+import { pintarLineasBase, libroLineaBase } from './lineas-base-ui.js';
 import { asignarConexiones, crearFlujo, convertirEnlacesDirectos, enlacesDirectos } from './flujos.js';
 import { pintarFlujos, libroFlujos } from './flujos-ui.js';
 import { plantilla as plantillaExcel, leerLibro, analizar as analizarExcel, ejecutar as ejecutarImportacion } from './importar.js';
@@ -96,7 +98,7 @@ async function iniciar() {
     sesion: (X.ident.equipo || 'equipo') + '-' + Math.random().toString(36).slice(2, 10), alCambiar: c => { X.presentes = c; pintarPresencia(); } });
   addEventListener('pagehide', () => X.presencia?.parar());
   setInterval(releerAjustes, ms);
-  if (!PR.ESCRITORIO) window.__arq = { almacen: X.almacen, redibujar, seleccionar: id => accionesPanel.seleccionar(id), recargarMarcas, conflicto: alConflicto, lienzo: () => X.lienzo };      // solo para las pruebas
+  if (!PR.ESCRITORIO) window.__arq = { almacen: X.almacen, redibujar, seleccionar: id => accionesPanel.seleccionar(id), recargarMarcas, conflicto: alConflicto, lienzo: () => X.lienzo, io: X.io, rutaLineasBase: rutaLineasBase(X.P) };      // solo para las pruebas
   X.vista = new URLSearchParams(location.search).get('vista');
   await recargarMarcas(false);
   const ir = refPedida(ID);
@@ -153,7 +155,7 @@ function pintar() {
       <div class="row barra-disp" id="barra-disp" role="toolbar" aria-label="Disposición de la vista" hidden></div>
     </div>
     <div id="disposicion">
-      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz && X.pantalla !== 'flujos' ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'flujos' ? ' on' : ''}" id="btn-flujos" title="Flujos de información L3 y su cobertura en P3">Flujos</button><button type="button" class="btn sm vista-item" id="btn-exp-proyecto" title="Todas las vistas aprobadas en un solo Markdown">Exportar proyecto (Markdown)</button>${ed ? '<button type="button" class="btn sm vista-item" id="btn-importar" title="Añadir elementos y relaciones desde una hoja de Excel">Importar Excel…</button>' : ''}${esAdmin() ? '<button type="button" class="btn sm vista-item" id="btn-ajustes" title="Ajustes del módulo para todo el equipo">Ajustes</button>' : ''}<div id="vistas-grupos"></div><div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div></nav>
+      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'matriz' ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'flujos' ? ' on' : ''}" id="btn-flujos" title="Flujos de información L3 y su cobertura en P3">Flujos</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'lineas' ? ' on' : ''}" id="btn-lineas" title="Congelar las vistas aprobadas y compararlas con el estado actual">Líneas base</button><button type="button" class="btn sm vista-item" id="btn-exp-proyecto" title="Todas las vistas aprobadas en un solo Markdown">Exportar proyecto (Markdown)</button>${ed ? '<button type="button" class="btn sm vista-item" id="btn-importar" title="Añadir elementos y relaciones desde una hoja de Excel">Importar Excel…</button>' : ''}${esAdmin() ? '<button type="button" class="btn sm vista-item" id="btn-ajustes" title="Ajustes del módulo para todo el equipo">Ajustes</button>' : ''}<div id="vistas-grupos"></div><div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div></nav>
       <div id="lienzo" aria-label="Lienzo de la vista"></div>
       <aside id="panel" aria-label="Elemento seleccionado"></aside>
     </div>
@@ -164,6 +166,7 @@ function pintar() {
   if ($('#btn-importar')) $('#btn-importar').onclick = importarExcel;
   $('#btn-matriz').onclick = () => { X.matriz = true; X.pantalla = 'matriz'; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(); };
   $('#btn-flujos').onclick = () => { X.matriz = true; X.pantalla = 'flujos'; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(); };
+  $('#btn-lineas').onclick = () => { X.matriz = true; X.pantalla = 'lineas'; X.lineasUI.ver = null; X.seleccion = null; X.ficha = false; X.impacto = null; cargarLineas(); };
   $('#chk-resaltar').checked = X.resaltar; $('#chk-resaltar').onchange = e => { X.resaltar = e.target.checked; marcarResaltado(); };
   $('#sel-color').value = X.colorPor;
   $('#sel-color').onchange = e => { X.colorPor = e.target.value; redibujar(); };
@@ -196,7 +199,8 @@ new ResizeObserver(() => ajustarAltura()).observe(document.body);
 
 function pintarLista() {
   const vs = vistasOrdenadas(), g = $('#vistas-grupos'); if (!g) return;
-  $('#btn-matriz')?.classList.toggle('on', X.matriz && X.pantalla !== 'flujos');
+  $('#btn-matriz')?.classList.toggle('on', X.matriz && X.pantalla === 'matriz');
+  $('#btn-lineas')?.classList.toggle('on', X.matriz && X.pantalla === 'lineas');
   $('#btn-flujos')?.classList.toggle('on', X.matriz && X.pantalla === 'flujos');
   g.innerHTML = FILAS.map(([f, t]) => { const l = vs.filter(v => (v.codigoNaf || '?')[0] === f); return l.length ? `<h4>${esc(t)}</h4>${l.map(v => `<button type="button" class="btn sm vista-item${v.id === X.vista && !X.matriz ? ' on' : ''}" data-vista="${esc(v.id)}" title="${esc(VISTAS[v.codigoNaf] ? VISTAS[v.codigoNaf].nombreNaf : '')}">${esc(nombreVista(v))}</button>`).join('')}` : ''; }).join('') || '<p class="muted small">Todavía no hay vistas.</p>';
   g.querySelectorAll('[data-vista]').forEach(b => b.onclick = () => { X.matriz = false; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(b.dataset.vista); });
@@ -302,6 +306,61 @@ const accionesFlujos = {
   ir: id => accionesPanel.seleccionar(id),
   async excel() {
     try { const XL = await cargarXlsx(); descargar(new Blob([XL.write(libroFlujos(XL, modelo()), { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `flujos-${await codigoProyecto()}.xlsx`); }
+    catch (e) { falla(e); }
+  },
+};
+/* Pantalla «Líneas base»: los ficheros se leen al entrar y tras cada acción; la comparación se calcula al pintar
+   (sigue al modelo en vivo). «Ver» dibuja la vista congelada en solo lectura en el mismo lienzo. */
+X.lineasUI = { lineas: [], integridad: new Map(), sel: null, ver: null };
+async function cargarLineas(sel = X.lineasUI.sel) {
+  try {
+    const ls = await listarLineas(X.io, X.P);
+    X.lineasUI = { ...X.lineasUI, lineas: ls, integridad: new Map(await Promise.all(ls.map(async l => [l.id, await verificarLinea(l)]))), sel: ls.some(l => l.id === sel) ? sel : null };
+  } catch (e) { falla(e); }
+  redibujar();
+}
+function pintarPantallaLineas() {
+  const U = X.lineasUI, lb = U.lineas.find(l => l.id === U.sel), cont = $('#lienzo');
+  if (U.ver && lb && lb.vistas.some(v => v.id === U.ver)) {
+    const v = lb.vistas.find(x => x.id === U.ver);
+    $('#cab-vista').innerHTML = `<strong>Línea base ${esc(lb.nombre)} · ${esc(nombreVista(v))}</strong> <span class="muted small">(solo lectura, ${esc(lb.estado)})</span>`;
+    $('#acc-vista').innerHTML = '<button type="button" class="btn sm" id="btn-volver-lb">Volver</button>';
+    $('#btn-volver-lb').onclick = () => { X.lineasUI.ver = null; redibujar(); };
+    X.lienzo = montarLienzo(cont, dibujarVista(modeloDe(lb), v.id, { colorPor: X.colorPor }), { editable: false });
+    cont.classList.remove('editable');
+    return;
+  }
+  U.ver = null;
+  $('#cab-vista').innerHTML = '<strong>Líneas base</strong> <span class="muted small">vistas aprobadas congeladas y sus cambios</span>'; $('#acc-vista').innerHTML = '';
+  pintarLineasBase(cont, { lineas: U.lineas, integridad: U.integridad, sel: U.sel, diff: lb ? compararLinea(lb, modelo(), X.reqs) : null,
+    puede: { proponer: tieneRol('resp') || esAdmin(), cerrar: tieneRol('resp') }, acciones: accionesLineas });
+}
+/* Antes de proponer o cerrar se releen las trazas: una línea base sin ellas parecería decir que no había ninguna. */
+async function conTrazas() {
+  await recargarMarcas(true, false);
+  if (X.trazasOk !== true) toast('No se han podido leer las trazas a requisitos; vuelve a intentarlo', true);
+  return X.trazasOk === true;
+}
+const accionesLineas = {
+  async nueva(id) {
+    if (!exige(tieneRol('resp') || esAdmin())) return;
+    const l = id && X.lineasUI.lineas.find(x => x.id === id), d = l ? { id, nombre: l.nombre, descripcion: l.descripcion || '' } : await formularioLineaBase();
+    if (!d || !exige(tieneRol('resp') || esAdmin()) || !await conTrazas()) return;
+    try { const lb = await proponerLinea(X.io, X.P, modelo(), { ...d, por: X.ident.cuenta, reqs: X.reqs }); toast(`Propuesta «${lb.nombre}» guardada`); await cargarLineas(lb.id); }
+    catch (e) { falla(e); }
+  },
+  regenerar: id => accionesLineas.nueva(id),
+  async cerrar(id) {
+    const l = X.lineasUI.lineas.find(x => x.id === id); if (!l || !exige(tieneRol('resp'))) return;
+    const d = await dialogoCerrarLineaBase(l.nombre); if (!d || !exige(tieneRol('resp')) || !await conTrazas()) return;
+    try { await cerrarLinea(X.io, X.P, modelo(), id, { por: X.ident.cuenta, comentario: d.comentario, reqs: X.reqs }); toast(`Línea base «${l.nombre}» cerrada y sellada`); await cargarLineas(id); }
+    catch (e) { falla(e); await cargarLineas(id); }
+  },
+  comparar: id => { X.lineasUI.sel = id; redibujar(); },
+  ver: vista => { X.lineasUI.ver = vista; redibujar(); },
+  async excel(id) {
+    const lb = X.lineasUI.lineas.find(x => x.id === id); if (!lb) return;
+    try { const XL = await cargarXlsx(); descargar(new Blob([XL.write(libroLineaBase(XL, lb, compararLinea(lb, modelo(), X.reqs)), { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `linea-base-${lb.id}.xlsx`); }
     catch (e) { falla(e); }
   },
 };
@@ -481,7 +540,7 @@ function redibujar(vistaId) {
   if (vistaId) { X.vista = vistaId; X.matriz = false; }
   if (!modelo().vistas.has(X.vista)) X.vista = vs[0]?.id || null;
   pintarLista(); pintarCabecera(); anunciarPresencia();
-  if (X.matriz) { X.lienzo?.destruir(); X.lienzo = null; if (X.pantalla !== 'flujos') X.seleccion = null; X.pantalla === 'flujos' ? pintarPantallaFlujos() : pintarMatriz(); pintarPanelActual(); pintarAvisosActual(); pintarBarraActual(); return; }
+  if (X.matriz) { X.lienzo?.destruir(); X.lienzo = null; if (X.pantalla !== 'flujos') X.seleccion = null; X.pantalla === 'flujos' ? pintarPantallaFlujos() : X.pantalla === 'lineas' ? pintarPantallaLineas() : pintarMatriz(); pintarPanelActual(); pintarAvisosActual(); pintarBarraActual(); return; }
   const cont = $('#lienzo'), estado = mismo && X.lienzo ? X.lienzo.estado() : undefined, previa = mismo ? X.seleccion : null, ficha = X.ficha, imp = X.impacto;
   /* La selección múltiple se conserva al redibujar la misma vista; la principal (la última) es la del panel. */
   const previas = mismo && X.lienzo ? X.lienzo.seleccion() : [];

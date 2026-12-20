@@ -140,3 +140,12 @@ test('modeloDe: la vista congelada se reconstruye aunque el elemento ya no exist
   assert.equal(relacionesDeVista(C, 'VIS-1').length, 1);
   assert.ok(C.elementos.get('F1'), 'el flujo va en la foto para la etiqueta «N flujos»');
 });
+
+test('regenerar por id en otro día escribe el mismo fichero', async () => {
+  const io = new IoSimulado(new KvMemoria()), M = modelo();
+  await io.escribir(rutaLineasBase(P) + '/Hito-20200101.json', JSON.stringify({ formato: FORMATO_LB, id: 'Hito-20200101', nombre: 'Hito', estado: 'propuesta', creada: '2020-01-01T00:00:00.000Z', vistas: [] }));
+  const b = await proponer(io, P, M, { id: 'Hito-20200101', nombre: 'Hito', por: 'a', reqs });
+  assert.equal(b.id, 'Hito-20200101'); assert.equal(b.creada, '2020-01-01T00:00:00.000Z');
+  assert.equal((await listar(io, P)).length, 1);
+  await assert.rejects(proponer(io, P, M, { id: '../x', nombre: 'Hito', por: 'a', reqs }), /No existe esa línea base/);
+});

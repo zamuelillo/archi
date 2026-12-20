@@ -156,6 +156,20 @@ export function formularioVista() {
   });
 }
 
+/* formularioLineaBase() → Promise<{nombre, descripcion}|null>; dialogoCerrarLineaBase(nombre) → Promise<{comentario}|null>. */
+export const formularioLineaBase = () => dialogo({
+  titulo: 'Nueva propuesta de línea base', boton: 'Crear',
+  cuerpo: `<label class="f"><span>Nombre</span><input class="inp" name="nombre" maxlength="120"></label>
+    <label class="f"><span>Descripción</span><textarea class="inp" name="descripcion" rows="3"></textarea></label>`,
+  leer: f => f.nombre.value.trim() ? { nombre: f.nombre.value.trim(), descripcion: f.descripcion.value } : 'El nombre es obligatorio.',
+});
+export const dialogoCerrarLineaBase = nombre => dialogo({
+  titulo: 'Cerrar «' + nombre + '»', boton: 'Cerrar y sellar',
+  cuerpo: `<p class="small">Se congelan las vistas aprobadas en este momento, con hash. Después ya no se puede cambiar.</p>
+    <label class="f"><span>Comentario</span><textarea class="inp" name="comentario" rows="3"></textarea></label>`,
+  leer: f => ({ comentario: f.comentario.value }),
+});
+
 /* confirmar(titulo, texto, { boton, peligro }) → Promise<boolean>. */
 export const confirmar = (titulo, texto, { boton = 'Confirmar', peligro = false } = {}) =>
   dialogo({ titulo, cuerpo: `<p id="f-texto">${esc(texto)}</p>`, boton, peligro, leer: () => true }).then(v => v === true);

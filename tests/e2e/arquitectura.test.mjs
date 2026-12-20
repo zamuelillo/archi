@@ -1547,3 +1547,78 @@ test('flujos: la demo enseña las etiquetas en L3 y un flujo se traza a un requi
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
+
+/* Líneas base: datos creados por ana (L3 aprobada y P3 propuesta) antes de entrar como otro usuario. */
+async function modeloLineasBase(page) {
+  return page.evaluate(async () => {
+    const A = window.__arq.almacen, nuevo = (tipo, codigo, nombre = codigo) => A.crearElemento({ tipo, codigo, nombre }).then(e => e.id);
+    const n1 = await nuevo('nodo', 'N1', 'Mando'), n2 = await nuevo('nodo', 'N2', 'Unidad'), r1 = await nuevo('recurso', 'R1');
+    await A.crearRelacion({ tipo: 'intercambia', de: n1, a: n2 });
+    const vista = async (codigoNaf, elementos, estado) => { const v = await A.crearVista({ codigoNaf }); await A.guardarVista({ ...A.modelo().vistas.get(v.id), nombre: codigoNaf + ' hito', elementos, estado }); return v.id; };
+    return { n1, n2, l3: await vista('L3', [n1, n2], 'Aprobado'), p3: await vista('P3', [r1], 'Propuesto') };
+  });
+}
+const como = async (page, u) => { await page.goto(page.url().split('?')[0] + '?usuario=' + encodeURIComponent('DEMO\\' + u)); await page.waitForFunction(() => window.__arq && window.__arq.almacen); };
+const esperaTexto = (page, sel, re) => page.waitForFunction(([s, r]) => new RegExp(r, 's').test(document.querySelector(s)?.textContent || ''), [sel, re.source]);
+
+test('líneas base: el responsable propone y cierra, se compara, se ve congelada y se exporta', async () => {
+  const page = await abrir();
+  try {
+    const ids = await modeloLineasBase(page);
+    await como(page, 'eva');
+    await page.click('#btn-lineas'); await page.waitForSelector('#tabla-lb');
+    await page.click('#btn-nueva-lb');
+    await page.fill('.modal input[name="nombre"]', 'Hito 1'); await page.click('#f-ok');
+    await esperaTexto(page, '#tabla-lb', /Hito 1.*propuesta/);
+    const id = await page.locator('#tabla-lb [data-lb]').first().getAttribute('data-lb');
+    await page.click(`[data-cerrar="${id}"]`);
+    await page.fill('.modal [name="comentario"]', 'Revisión con el cliente'); await page.click('#f-ok');
+    await esperaTexto(page, '#tabla-lb', /Hito 1.*cerrada.*Íntegra/);
+    /* Detalle: la P3 quedó fuera por no estar aprobada. */
+    await page.click(`[data-comparar="${id}"]`);
+    await esperaTexto(page, '#lb-detalle', /P3 hito.*Propuesto/);
+    await esperaTexto(page, '#lb-cambios', /Sin cambios/);
+    /* Un cambio en el modelo aparece en la comparación. */
+    await page.evaluate(async n1 => { const A = window.__arq.almacen; await A.guardarElemento({ ...A.modelo().elementos.get(n1), nombre: 'Mando conjunto' }); }, ids.n1);
+    await page.click(`[data-comparar="${id}"]`);
+    await esperaTexto(page, '#lb-cambios', /N1.*nombre/);
+    /* Ver la vista congelada: solo lectura y con el nombre antiguo. */
+    await page.click(`[data-ver-vista="${ids.l3}"]`);
+    await esperaTexto(page, '#cab-vista', /Hito 1.*solo lectura/);
+    await esperaTexto(page, '#lienzo', /Mando(?! conjunto)/);
+    assert.equal(await page.locator('#lienzo.editable').count(), 0);
+    await page.click('#btn-volver-lb'); await page.waitForSelector('#tabla-lb');
+    const fs = await import('node:fs');
+    const [d] = await Promise.all([page.waitForEvent('download'), page.click(`[data-excel-lb="${id}"]`)]);
+    assert.equal(d.suggestedFilename(), `linea-base-${id}.xlsx`);
+    assert.deepEqual(XLN.read(fs.readFileSync(await d.path())).SheetNames, ['Vistas', 'Elementos', 'Relaciones', 'Trazas', 'Cambios']);
+    /* Un fichero cerrado tocado a mano se delata. */
+    await page.evaluate(async id => {
+      const A = window.__arq, io = A.io, ruta = A.rutaLineasBase + '/' + id + '.json', b = JSON.parse((await io.leer(ruta)).texto);
+      b.elementos[0].nombre = 'falso'; await io.escribir(ruta, JSON.stringify(b));
+    }, id);
+    await page.click('#btn-lineas'); await esperaTexto(page, '#tabla-lb', /ALTERADA/);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('líneas base: el técnico y quien no tiene rol solo comparan y ven', async () => {
+  const page = await abrir();
+  try {
+    const ids = await modeloLineasBase(page);
+    await como(page, 'eva');
+    await page.click('#btn-lineas'); await page.click('#btn-nueva-lb');
+    await page.fill('.modal input[name="nombre"]', 'Hito 2'); await page.click('#f-ok');
+    await esperaTexto(page, '#tabla-lb', /Hito 2/);
+    for (const u of ['luis', 'marta']) {
+      await como(page, u);
+      await page.click('#btn-lineas'); await esperaTexto(page, '#tabla-lb', /Hito 2/);
+      assert.equal(await page.locator('#btn-nueva-lb').count(), 0, u);
+      assert.equal(await page.locator('[data-cerrar], [data-regenerar]').count(), 0, u);
+      const id = await page.locator('#tabla-lb [data-lb]').first().getAttribute('data-lb');
+      await page.click(`[data-comparar="${id}"]`); await page.waitForSelector('#lb-cambios');
+      await page.click(`[data-ver-vista="${ids.l3}"]`); await esperaTexto(page, '#cab-vista', /solo lectura/);
+    }
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});

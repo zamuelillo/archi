@@ -33,7 +33,8 @@ export function foto(M, vistaIds, reqs = new Map()) {
 }
 const contenido = lb => ({ vistas: lb.vistas, elementos: lb.elementos, relaciones: lb.relaciones, trazas: lb.trazas });
 
-async function leer(io, P, id) { const f = await io.leer(ruta(P, id)); return f ? JSON.parse(f.texto) : null; }
+const ID_VALIDO = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+async function leer(io, P, id) { if (!ID_VALIDO.test(id)) return null; const f = await io.leer(ruta(P, id)); return f ? JSON.parse(f.texto) : null; }
 
 export async function listar(io, P) {
   let fs = []; try { fs = await io.listar(rutaLineasBase(P)); } catch { }
@@ -42,9 +43,12 @@ export async function listar(io, P) {
   return out.sort((a, b) => String(b.cerrada || b.actualizada).localeCompare(String(a.cerrada || a.actualizada)));
 }
 
-export async function proponer(io, P, M, { nombre, descripcion = '', por, reqs }) {
-  const t = ahora(), id = slug(nombre) + '-' + t.slice(0, 10).replace(/-/g, '');
+/* Sin id crea (o regenera la del mismo nombre y día); con id regenera esa propuesta, que debe existir. */
+export async function proponer(io, P, M, { id, nombre, descripcion = '', por, reqs }) {
+  const t = ahora(), regenerar = !!id;
+  id = id || slug(nombre) + '-' + t.slice(0, 10).replace(/-/g, '');
   const prev = await leer(io, P, id);
+  if (regenerar && !prev) throw new Error('No existe esa línea base');
   if (prev?.estado === 'cerrada') throw new Error(MSG_CERRADA);
   const vivas = [...M.vistas.values()].filter(v => v.estado !== 'Retirado').map(v => v.id);
   const lb = { formato: FORMATO_LB, version: 1, id, nombre, descripcion, estado: 'propuesta', creada: prev?.creada || t, actualizada: t, por, ...foto(M, vivas, reqs) };

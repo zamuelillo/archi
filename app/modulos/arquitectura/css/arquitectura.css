@@ -88,3 +88,8 @@ body.pagina>main#main{max-width:none;padding-bottom:16px}
 .flujos td.aviso-fl{background:#fff4d6;font-weight:600}.flujos td.si-cae.critico{color:#b3261e;font-weight:600}
 .flujos td.acciones{white-space:nowrap}
 #lienzo text.etiqueta-arista{font-size:11px;fill:#2f5f9e;paint-order:stroke;stroke:#fff;stroke-width:3px}
+/* Líneas base */
+.lineas-base tr.on td { background: var(--sel, rgba(47,127,216,.12)); }
+.lineas-base td.acciones { white-space: nowrap; }
+.lineas-base #lb-detalle { margin-top: 12px; }
+.lineas-base td.aviso-fl{background:#fff4d6;font-weight:600;color:#b3261e}
