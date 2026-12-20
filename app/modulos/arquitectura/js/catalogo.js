@@ -13,12 +13,12 @@ export const TIPOS = {
   interfaz:    t('SIF', 'Interfaz de servicio', 'Service Interface', 'S', null, 'I'),
   nodo:        t('NOD', 'Nodo', 'Node', 'L', 'nodo', 'N'),
   actividad:   t('ACT', 'Actividad', 'Logical Activity', 'L', 'actividad', 'A'),
-  informacion: t('INF', 'Intercambio de información', 'Information Exchange', 'L', null, 'X'),
+  informacion: t('INF', 'Flujo de información', 'Information Exchange', 'L', 'flujo', 'X'),
   recurso:     t('REC', 'Recurso', 'Resource', 'P', 'recurso', 'R'),
   software:    t('SW', 'Software', 'Software', 'P', 'recurso', 'W'),
   plataforma:  t('PLT', 'Plataforma', 'Platform', 'P', 'recurso', 'P'),
   rol:         t('ROL', 'Rol / Personal', 'Role/Personnel', 'P', 'recurso', 'L'),
-  conexion:    t('CNX', 'Conexión física', 'Physical Connection', 'P', null, 'K'),
+  conexion:    t('CNX', 'Conexión física', 'Physical Connection', 'P', 'recurso', 'K'),
   estandar:    t('EST', 'Estándar', 'Standard', 'A', null, 'E'),
 };
 
@@ -35,7 +35,11 @@ export const RELACIONES = {
   implementa: rl('implementa', aPares(PARES_REC, ['servicio'])),
   realiza:    rl('realiza', aPares([...PARES_REC, 'rol'], ['actividad'])),
   intercambia: rl('intercambia con', [['nodo', 'nodo']]),
-  conecta:    rl('se conecta con', aPares(['recurso', 'plataforma'], ['recurso', 'plataforma'])),
+  emite:      rl('emite', [['nodo', 'informacion']]),
+  recibe:     rl('recibe', [['informacion', 'nodo']]),
+  transporta: rl('transporta', [['conexion', 'informacion']]),
+  /* Un enlace físico pasa siempre por su conexión: A → CNX → B (así la disposición en capas la pone entre los dos). */
+  conecta:    rl('se conecta con', [...aPares(['recurso', 'plataforma'], ['conexion']), ...aPares(['conexion'], ['recurso', 'plataforma'])]),
   cumple:     rl('cumple', [['*', 'estandar']]),
 };
 
@@ -55,7 +59,24 @@ export const VISTAS = {
   S1: vt('Taxonomía de Servicios', 'S1 Service Taxonomy', ['servicio'], ['descompone'], 'arbol'),
   P1: vt('Taxonomía de Recursos', 'P1 Resource Types', ['recurso', 'software', 'plataforma', 'rol'], ['descompone'], 'arbol'),
   P2: vt('Estructura de Recursos', 'P2 Resource Structure', ['recurso', 'software', 'plataforma', 'rol'], ['descompone'], 'arbol'),
-  P3: vt('Conectividad de Recursos', 'P3 Resource Connectivity', ['recurso', 'plataforma'], ['conecta'], 'capas'),
+  P3: vt('Conectividad de Recursos', 'P3 Resource Connectivity', ['recurso', 'plataforma', 'conexion'], ['conecta'], 'capas'),
 };
 
 export const ESTADOS = ['Propuesto', 'En revisión', 'Aprobado', 'Retirado'];
+
+/* Atributos propios de flujos y conexiones (campo `atributos` del elemento). Con `valores`, lista cerrada. */
+export const HORIZONTES = ['Actual', 'Objetivo', 'Actual y objetivo'];
+export const CRITICIDADES = ['Baja', 'Media', 'Alta', 'Crítica'];
+export const CLASIFICACIONES = ['SIN CLASIFICAR', 'DIFUSIÓN LIMITADA', 'CONFIDENCIAL', 'RESERVADO', 'SECRETO'];
+export const SENTIDOS = ['unidireccional', 'bidireccional'];
+export const HORIZONTE_DEFECTO = 'Actual y objetivo';
+const at = (clave, nombre, valores) => ({ clave, nombre, ...(valores ? { valores } : {}) });
+export const ATRIBUTOS = {
+  informacion: [at('contenido', 'Información intercambiada'), at('sentido', 'Sentido', SENTIDOS), at('criticidad', 'Criticidad', CRITICIDADES),
+    at('periodicidad', 'Periodicidad'), at('latencia', 'Latencia'), at('volumen', 'Volumen'), at('clasificacion', 'Clasificación', CLASIFICACIONES),
+    at('escenario', 'Escenario de misión'), at('horizonte', 'Horizonte', HORIZONTES)],
+  conexion: [at('medio', 'Medio'), at('capacidad', 'Capacidad'), at('horizonte', 'Horizonte', HORIZONTES)],
+};
+
+/* «se conecta con» directa entre dos recursos o plataformas (formato anterior a la fase 5.2): se lee, se avisa y se convierte. */
+export const esEnlaceDirecto = (r, M) => r?.tipo === 'conecta' && ['recurso', 'plataforma'].includes(M.elementos.get(r.de)?.tipo) && ['recurso', 'plataforma'].includes(M.elementos.get(r.a)?.tipo);

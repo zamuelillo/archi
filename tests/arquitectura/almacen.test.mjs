@@ -127,3 +127,13 @@ test('restaurar repone con su id una relación y un elemento borrados', async ()
   assert.deepEqual(b.modelo().elementos.get(c2.id), c2);
   a.parar(); b.parar();
 });
+
+test('los elementos guardan sus atributos (vacío si no se dan)', async () => {
+  const kv = new KvMemoria(), a = await abrir(kv, 'A');
+  const f = await a.crearElemento({ tipo: 'informacion', codigo: 'IE-1', nombre: 'Órdenes', atributos: { criticidad: 'Alta' } });
+  const c = await a.crearElemento({ tipo: 'capacidad', nombre: 'Sin' });
+  assert.equal(f.atributos.criticidad, 'Alta'); assert.deepEqual(c.atributos, {});
+  const b = await abrir(kv, 'B');
+  assert.equal(b.modelo().elementos.get(f.id).atributos.criticidad, 'Alta');
+  a.parar(); b.parar();
+});

@@ -172,8 +172,8 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
   const almacen = {
     modelo: () => M,
 
-    crearElemento: ({ tipo, codigo = '', nombre = '', descripcion = '', capaC3 = '', estado = 'Propuesto' }) =>
-      crear('elementos', tipo, id => ({ id, tipo, codigo, nombre, descripcion, capaC3, estado, rev: 1 })),
+    crearElemento: ({ tipo, codigo = '', nombre = '', descripcion = '', capaC3 = '', estado = 'Propuesto', atributos = {} }) =>
+      crear('elementos', tipo, id => ({ id, tipo, codigo, nombre, descripcion, capaC3, estado, atributos: { ...atributos }, rev: 1 })),
 
     /* forzar: guarda aunque el rev esté desfasado («Aplicar mi versión»). */
     async guardarElemento(el, { forzar = false } = {}) {

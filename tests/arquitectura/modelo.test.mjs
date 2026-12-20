@@ -165,3 +165,23 @@ test('resumenUsos: nombra las vistas y cuenta las relaciones por tipo', () => {
   assert.match(t, /descompone: 2/); assert.match(t, /contribuye a: 1/);
   assert.equal(resumenUsos(M, 'ACT-9'), 'No está en ninguna vista ni relación.');
 });
+
+/* Fase 5.2: flujos de información y conexiones físicas. */
+import { ATRIBUTOS, HORIZONTES, CRITICIDADES, CLASIFICACIONES, SENTIDOS, esEnlaceDirecto } from '../../app/modulos/arquitectura/js/catalogo.js';
+test('flujos y conexiones: relaciones admitidas y atributos', () => {
+  assert.equal(TIPOS.informacion.nombre, 'Flujo de información');
+  assert.equal(TIPOS.informacion.trazable, 'flujo'); assert.equal(TIPOS.conexion.trazable, 'recurso');
+  for (const [r, d, a, ok] of [['emite', 'nodo', 'informacion', true], ['emite', 'informacion', 'nodo', false], ['recibe', 'informacion', 'nodo', true],
+    ['transporta', 'conexion', 'informacion', true], ['conecta', 'recurso', 'conexion', true], ['conecta', 'conexion', 'plataforma', true],
+    ['conecta', 'recurso', 'recurso', false], ['conecta', 'plataforma', 'recurso', false]]) assert.equal(relacionPermitida(r, d, a), ok, `${r} ${d}→${a}`);
+  assert.deepEqual(VISTAS.P3.tipos, ['recurso', 'plataforma', 'conexion']);
+  assert.deepEqual(HORIZONTES, ['Actual', 'Objetivo', 'Actual y objetivo']);
+  assert.deepEqual(CRITICIDADES, ['Baja', 'Media', 'Alta', 'Crítica']);
+  assert.deepEqual(CLASIFICACIONES, ['SIN CLASIFICAR', 'DIFUSIÓN LIMITADA', 'CONFIDENCIAL', 'RESERVADO', 'SECRETO']);
+  assert.deepEqual(SENTIDOS, ['unidireccional', 'bidireccional']);
+  assert.deepEqual(ATRIBUTOS.informacion.map(a => a.clave), ['contenido', 'sentido', 'criticidad', 'periodicidad', 'latencia', 'volumen', 'clasificacion', 'escenario', 'horizonte']);
+  assert.deepEqual(ATRIBUTOS.conexion.map(a => a.clave), ['medio', 'capacidad', 'horizonte']);
+  const M = modelo([el('R-1', 'recurso'), el('R-2', 'plataforma'), el('K-1', 'conexion')], [rel('X1', 'conecta', 'R-1', 'R-2'), rel('X2', 'conecta', 'R-1', 'K-1')]);
+  assert.equal(esEnlaceDirecto(M.relaciones.get('X1'), M), true);
+  assert.equal(esEnlaceDirecto(M.relaciones.get('X2'), M), false);
+});
