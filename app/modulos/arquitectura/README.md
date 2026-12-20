@@ -11,6 +11,7 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4 + Taxonomía C3 d
 | `js/app.js` | Página: lista de vistas, cabecera, lienzo, panel, avisos y tutorial |
 | `js/salidas.js` | Matriz de trazabilidad en pantalla y a Excel; exportación de vistas y proyecto (`descargar()`) |
 | `js/presencia.js`, `js/ajustes.js` | Aviso «También aquí» de quién más tiene abierta la vista, y ajustes del módulo comunes al equipo |
+| `js/importar.js` | Importar desde Excel: plantilla, lectura, análisis (qué es nuevo, qué existe, qué filas fallan) y ejecución en un paso de deshacer |
 | `js/modelado.js`, `js/paleta.js`, `js/altas.js` | Modelado desde el lienzo: relaciones dibujadas, paleta de elementos y deshacer de las altas |
 | `js/catalogo.js` | Tipos de elemento, relaciones admitidas, capas C3, vistas NAF y estados (solo datos) |
 | `js/modelo.js` | Operaciones puras sobre el modelo: ids, relaciones permitidas, usos e impacto |
@@ -76,6 +77,14 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 
 - En la cabecera de la vista, «También aquí: …» con las demás personas que la tienen abierta. Cada pestaña reescribe su marca al cambiar de vista y cada 20 s con la hora del servidor; cuenta lo del último minuto. No bloquea nada. La propia cuenta no se muestra; las marcas de más de 10 minutos (pestañas cerradas sin avisar) se borran al leer.
 - «Ajustes», en la lista de vistas, solo para el administrador: «Exigir requisito también en servicios». Vale para todo el equipo; con él, Avisos muestra los servicios sin traza a requisitos. Se relee cada 20 s; si el fichero falta o está dañado, queda desactivado.
+
+## Importar desde Excel (fase 5.1)
+
+- «Importar Excel…», en la lista de vistas, para quien puede editar. Un solo diálogo: se elige el fichero (.xlsx o .xls) o se baja la plantilla (`plantilla-arquitectura.xlsx`, hojas «Elementos», «Relaciones» y «Valores» con los tipos y capas admitidos).
+- Solo añade. Un elemento cuyo código ya está en el modelo se deja como está; lo nuevo entra como «Propuesto». La columna «Padre» crea la relación «descompone»; la hoja «Relaciones» admite cualquier relación permitida, por código o nombre de tipo.
+- Antes de importar se ve el resumen y la lista de filas con error (fila, hoja y motivo; las 200 primeras). Las filas con error, y las que dependen de ellas, no se importan.
+- Opcionalmente, lo nuevo se mete en una vista (solo los tipos que esa vista admite). Todo queda en un paso de deshacer «importar Excel» de esa vista; si después alguien enlazó o metió en otra vista algo de lo importado, no se deshace nada y se avisa.
+- Si la carpeta falla a mitad, lo ya creado se queda y el aviso dice cuántas filas faltan.
 
 ## Tamaño del lienzo
 

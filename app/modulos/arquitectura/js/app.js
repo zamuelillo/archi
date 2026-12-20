@@ -10,7 +10,8 @@ import { abrirModelo } from './almacen.js';
 import { VISTAS } from './catalogo.js';
 import { impacto as impactoDe, resumenUsos, cambiaContenidoVista } from './modelo.js';
 import { validar } from './validacion.js';
-import { formularioElemento, formularioVista, formularioAjustes, confirmar, esc } from './formularios.js';
+import { formularioElemento, formularioVista, formularioAjustes, dialogoImportar, confirmar, esc } from './formularios.js';
+import { plantilla as plantillaExcel, leerLibro, analizar as analizarExcel, ejecutar as ejecutarImportacion } from './importar.js';
 import { pintarPanel, pintarAvisos } from './panel.js';
 import { dibujarVista, entradaDisposicion } from './dibujo.js';
 import { colocarVista, disponerCajas, recolocarSeleccion } from './disposicion.js';
@@ -57,13 +58,13 @@ function irAElemento(id) {
 const falla = e => toast((e && e.message) || String(e), true);
 async function intentar(f, ok) { try { const r = await f(); if (ok) toast(ok); return r; } catch (e) { falla(e); } }
 
-const { pintarMatriz, exportarVista, exportarProyecto } = crearSalidas({ $, modelo, vistaActual, reqs: () => X.reqs, colorPor: () => X.colorPor, io: () => X.io, P: () => X.P, falla });
+const { pintarMatriz, exportarVista, exportarProyecto, cargarXlsx, descargar } = crearSalidas({ $, modelo, vistaActual, reqs: () => X.reqs, colorPor: () => X.colorPor, io: () => X.io, P: () => X.P, falla });
 
 let tutorial = null;
 const ITINERARIOS = [{ id: 'basico', titulo: 'Primeros pasos', desc: 'Vistas, lienzo, panel, trazas a requisitos, avisos y exportar.', pasos: [
   { t: 'Bienvenido a ' + NOMBRE, x: 'Este módulo dibuja las vistas NAFv4 del modelo de arquitectura guardado en la carpeta compartida del proyecto.' },
   { t: 'Tus roles', x: 'Aquí ves tus roles en este módulo. Los asigna su administrador en la pantalla inicial.', sel: '#mis-roles' },
-  { t: 'Las vistas', x: 'A la izquierda, las vistas agrupadas por fila NAF: capacidades (C), lógica (L), servicios (S) y recursos (P). Elige una para dibujarla; la Matriz muestra la trazabilidad completa. Si alguien más tiene la misma vista abierta, la cabecera dice «También aquí: …»; el administrador tiene aquí también los Ajustes del módulo.', sel: '#lista-vistas' },
+  { t: 'Las vistas', x: 'A la izquierda, las vistas agrupadas por fila NAF: capacidades (C), lógica (L), servicios (S) y recursos (P). Elige una para dibujarla; la Matriz muestra la trazabilidad completa. Si alguien más tiene la misma vista abierta, la cabecera dice «También aquí: …»; «Importar Excel…» añade elementos y relaciones desde una hoja (hay plantilla), y el administrador tiene aquí también los Ajustes del módulo.', sel: '#lista-vistas' },
   { t: 'El lienzo', x: 'Rueda del ratón o pellizco (panel táctil o dos dedos) para acercar y alejar; arrastra el fondo para desplazar. Haz clic en una caja para seleccionarla; si puedes editar, arrástrala para moverla. Mayús+clic o Mayús+arrastre en el fondo seleccionan varias, y las flechas las mueven. Para dibujar con más sitio, «Lista de vistas» y «Ficha» (arriba a la derecha) ocultan esas columnas.', sel: '#lienzo' },
   { t: 'Disposición', x: 'Recoloca la vista o la selección, alinea y distribuye las cajas, activa la rejilla y deshaz o rehaz (Ctrl+Z, Ctrl+Y). Mover cajas no cambia la aprobación de la vista.', sel: '#barra-disp' },
   { t: 'Modelar en el lienzo', x: 'Arrastra un tipo de la paleta al lienzo para crear un elemento (o púlsalo). Con una caja seleccionada, arrastra el punto de su borde derecho hasta otra para relacionarlas. Ctrl+Z deshace lo creado.', sel: '#paleta' },
@@ -149,7 +150,7 @@ function pintar() {
       <div class="row barra-disp" id="barra-disp" role="toolbar" aria-label="Disposición de la vista" hidden></div>
     </div>
     <div id="disposicion">
-      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><button type="button" class="btn sm vista-item" id="btn-exp-proyecto" title="Todas las vistas aprobadas en un solo Markdown">Exportar proyecto (Markdown)</button>${esAdmin() ? '<button type="button" class="btn sm vista-item" id="btn-ajustes" title="Ajustes del módulo para todo el equipo">Ajustes</button>' : ''}<div id="vistas-grupos"></div><div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div></nav>
+      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><button type="button" class="btn sm vista-item" id="btn-exp-proyecto" title="Todas las vistas aprobadas en un solo Markdown">Exportar proyecto (Markdown)</button>${ed ? '<button type="button" class="btn sm vista-item" id="btn-importar" title="Añadir elementos y relaciones desde una hoja de Excel">Importar Excel…</button>' : ''}${esAdmin() ? '<button type="button" class="btn sm vista-item" id="btn-ajustes" title="Ajustes del módulo para todo el equipo">Ajustes</button>' : ''}<div id="vistas-grupos"></div><div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div></nav>
       <div id="lienzo" aria-label="Lienzo de la vista"></div>
       <aside id="panel" aria-label="Elemento seleccionado"></aside>
     </div>
@@ -157,6 +158,7 @@ function pintar() {
   if ($('#btn-nueva-vista')) $('#btn-nueva-vista').onclick = nuevaVista;
   $('#btn-exp-proyecto').onclick = exportarProyecto;
   if ($('#btn-ajustes')) $('#btn-ajustes').onclick = editarAjustes;
+  if ($('#btn-importar')) $('#btn-importar').onclick = importarExcel;
   $('#btn-matriz').onclick = () => { X.matriz = true; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(); };
   $('#chk-resaltar').checked = X.resaltar; $('#chk-resaltar').onchange = e => { X.resaltar = e.target.checked; marcarResaltado(); };
   $('#sel-color').value = X.colorPor;
@@ -215,6 +217,22 @@ async function releerAjustes() {
   const a = await leerAjustes(X.io, X.P);
   if (JSON.stringify(a) === JSON.stringify(X.ajustes)) return;
   X.ajustes = a; pintarAvisosActual();
+}
+/* Importar desde Excel: solo añade. Deja un único paso de deshacer «importar Excel» en la vista elegida. */
+async function importarExcel() {
+  if (!exige(puedeEditar())) return;
+  const vistas = vistasOrdenadas().map(v => [v.id, nombreVista(v)]);
+  const leerFichero = async f => { const XL = await cargarXlsx(); await X.almacen.pollNow(); return analizarExcel(modelo(), leerLibro(XL, new Uint8Array(await f.arrayBuffer()))); };
+  const plantilla = async () => { try { const XL = await cargarXlsx(); descargar(new Blob([XL.write(plantillaExcel(XL), { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'plantilla-arquitectura.xlsx'); } catch (e) { falla(e); } };
+  const r = await dialogoImportar({ vistas, vista: X.matriz ? '' : (X.vista || ''), leerFichero, plantilla });
+  if (!r || !exige(puedeEditar())) return;
+  toast('Importando…');
+  const hecho = await ejecutarImportacion(X.almacen, r.analisis, { vista: r.vista, quien: () => X.ident.cuenta, progreso: (h, t) => { if (h % 25 === 0) toast(`Importando… ${h} de ${t}`); } });
+  if (r.vista) await redibujar(r.vista); else redibujar();
+  if (hecho.cambios.length) await X.disp.anotar('importar Excel', hecho.cambios);
+  const { elementos: e, relaciones: n } = hecho.creados;
+  if (hecho.error) toast(`Importación incompleta: se crearon ${e} elementos y ${n} relaciones; faltan ${hecho.faltan}. ${hecho.error}`, true);
+  else toast(`Importados ${e} elementos y ${n} relaciones (Ctrl+Z lo deshace)`);
 }
 async function editarAjustes() {
   if (!exige(esAdmin())) return;

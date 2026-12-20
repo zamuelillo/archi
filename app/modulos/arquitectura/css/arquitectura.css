@@ -77,3 +77,8 @@ body.pagina>main#main{max-width:none;padding-bottom:16px}
 .vista-svg line.enlace-prov{stroke:var(--accent,#2563eb);stroke-width:2;stroke-dasharray:6 4;pointer-events:none}
 .paleta .paleta-tipo{cursor:grab}
 .paleta .paleta-tipo .letra{display:inline-block;min-width:1.4em;font-weight:700;color:var(--accent,#2563eb)}
+
+/* Importar desde Excel: tabla de filas con error dentro del diálogo. */
+.imp-errores{max-height:220px;overflow:auto;margin:6px 0}
+.imp-errores table{border-collapse:collapse;width:100%;font-size:12px}
+.imp-errores th,.imp-errores td{border-bottom:1px solid var(--line,#ddd);padding:3px 6px;text-align:left;vertical-align:top}

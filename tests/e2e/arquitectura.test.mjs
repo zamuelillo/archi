@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { arrancar, pagina, erroresReales } from './entorno.mjs';
+import { createRequire } from 'node:module';
 
 let E;
 before(async () => { E = await arrancar(); });
@@ -1333,6 +1334,62 @@ test('en un móvil el lienzo se ve sin desplazar: va antes que la lista y la bar
     assert.ok(m.lienzo.bottom <= 915, `el lienzo cabe en la pantalla (${m.lienzo.bottom})`);
     assert.ok(m.lista.top >= m.lienzo.bottom, 'la lista va debajo del lienzo');
     assert.ok(m.ancho <= 412, `sin desplazamiento horizontal de la página (${m.ancho})`);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+/* Importar desde Excel (fase 5.1): un único diálogo con el fichero, la plantilla y la vista previa. */
+const XLN = createRequire(import.meta.url)('../../app/vendor/xlsx.full.min.js');
+function excel(hojas) {
+  const wb = XLN.utils.book_new();
+  for (const [n, filas] of Object.entries(hojas)) XLN.utils.book_append_sheet(wb, XLN.utils.aoa_to_sheet(filas), n);
+  return Buffer.from(XLN.write(wb, { type: 'array', bookType: 'xlsx' }));
+}
+const LIBRO_PRUEBA = { Elementos: [['Tipo', 'Código', 'Nombre', 'Descripción', 'Capa C3', 'Padre'], ['objetivo', 'O1', 'Defender', '', '', ''], ['capacidad', 'C1', 'Mando', '', '', 'O1'],
+  ['servicio', 'S1', 'Mensajería', '', '', ''], ['nave', 'X1', 'Mal', '', '', '']], Relaciones: [['Tipo', 'Origen', 'Destino']] };
+
+test('importar Excel: vista previa con errores, importa en una C1 y Ctrl+Z lo quita todo', async () => {
+  const page = await abrir();
+  try {
+    const v = await page.evaluate(async () => (await window.__arq.almacen.crearVista({ codigoNaf: 'C1', nombre: 'Taxonomía' })).id);
+    await page.goto(page.url().split('?')[0] + '?usuario=' + encodeURIComponent('DEMO\\luis'));
+    await page.waitForFunction(() => window.__arq && window.__arq.almacen);
+    await page.click('#btn-importar');
+    await page.setInputFiles('#imp-fichero', { name: 'arq.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: excel(LIBRO_PRUEBA) });
+    await page.waitForSelector('#imp-resumen:not([hidden])');
+    assert.match(await page.locator('#imp-resumen').textContent(), /3 elementos nuevos/);
+    assert.match(await page.locator('#imp-errores').textContent(), /5.*Elementos.*tipo desconocido/s);
+    assert.equal((await page.locator('#f-ok').textContent()).trim(), 'Importar 3 elementos y 1 relaciones');
+    await page.selectOption('select[name="vista"]', v);
+    await page.click('#f-ok');
+    await page.waitForFunction(() => window.__arq.almacen.modelo().elementos.size === 3);
+    const estados = await page.evaluate(() => [...window.__arq.almacen.modelo().elementos.values()].map(e => e.estado));
+    assert.deepEqual(estados, ['Propuesto', 'Propuesto', 'Propuesto']);
+    await page.waitForFunction(() => document.querySelectorAll('#lienzo g.caja').length === 2);
+    await page.waitForFunction(() => /Importados 3 elementos y 1 relaciones/.test(document.querySelector('#toast').textContent));
+    await page.click('#lienzo'); await page.keyboard.press('Control+z');
+    await page.waitForFunction(() => window.__arq.almacen.modelo().elementos.size === 0 && window.__arq.almacen.modelo().relaciones.size === 0);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('importar Excel: la plantilla se descarga, un fichero que no es Excel avisa y sin rol no hay botón', async () => {
+  const page = await abrir();
+  try {
+    await page.click('#btn-importar');
+    const [d] = await Promise.all([page.waitForEvent('download'), page.click('#imp-plantilla')]);
+    assert.equal(d.suggestedFilename(), 'plantilla-arquitectura.xlsx');
+    const fs = await import('node:fs');
+    assert.deepEqual(XLN.read(fs.readFileSync(await d.path())).SheetNames, ['Elementos', 'Relaciones', 'Valores']);
+    await page.setInputFiles('#imp-fichero', { name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b\n1,2') });
+    await page.waitForFunction(() => /No se pudo leer el fichero como Excel/.test(document.querySelector('#f-err')?.textContent || ''));
+    await page.click('#f-ok');
+    assert.equal(await page.locator('.modal').count(), 1);
+    await page.click('#f-cancelar');
+    await page.goto(page.url().split('?')[0] + '?usuario=' + encodeURIComponent('DEMO\\marta'));
+    await page.waitForFunction(() => window.__arq && window.__arq.almacen);
+    await page.waitForSelector('#lista-vistas');
+    assert.equal(await page.locator('#btn-importar').count(), 0);
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
