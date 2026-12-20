@@ -93,3 +93,22 @@ test('el temporizador renueva la marca', async () => {
   assert.deepEqual(await l.leer(), ['DEMO\\ana']);
   await a.parar(); await l.parar();
 });
+
+test('cambiar de vista deprisa no deja la lista ni la marca de la vista anterior', async () => {
+  const kv = new KvMemoria(), reloj = { t: 5_000_000 }, vistos = [];
+  const l = nueva(par(kv, reloj), 'DEMO\\luis', 's2');
+  await l.estar('V1');
+  /* La primera hora del servidor que pide ana se retrasa hasta que ya está en V2. */
+  const base = par(kv, reloj); let soltarH;
+  const puertaH = new Promise(r => soltarH = r);
+  let nH = 0;
+  const io = Object.create(base);
+  io.horaServidor = async () => { if (nH++ === 0) await puertaH; return base.horaServidor(); };
+  const a = nueva(io, 'DEMO\\ana', 's1', { alCambiar: c => vistos.push(c) });
+  const p1 = a.estar('V1');            // queda esperando la hora para escribir
+  const p2 = a.estar('V2');
+  await p2; soltarH(); await p1;
+  assert.deepEqual(vistos.at(-1) ?? [], []);
+  assert.deepEqual(await l.leer(), []);   // la marca de ana está en V2, no en V1
+  await a.parar(); await l.parar();
+});
