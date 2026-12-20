@@ -1207,3 +1207,41 @@ test('ajustes: solo el administrador los ve; exigir requisito en servicios avisa
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
+
+/* Tamaño del lienzo: usa todo el ancho y el alto de la ventana; la lista y la ficha se pueden ocultar. */
+const medidas = page => page.evaluate(() => { const r = s => { const e = document.querySelector(s); return e && e.offsetParent ? e.getBoundingClientRect() : null; };
+  return { lienzo: r('#lienzo'), lista: r('#lista-vistas'), panel: r('#panel'), avisos: r('#avisos'), alto: innerHeight, ancho: innerWidth, scroll: document.documentElement.scrollHeight }; });
+
+test('el lienzo ocupa la ventana: todo el ancho y hasta Avisos sin desplazar la página', async () => {
+  const page = await abrir('modulos/arquitectura/index.html', { demo: true });
+  try {
+    await page.waitForSelector('svg g[data-id]');
+    const m = await medidas(page);
+    assert.ok(m.scroll <= m.alto + 1, `la página no debe desplazarse (${m.scroll} > ${m.alto})`);
+    assert.ok(m.avisos.bottom <= m.alto, 'Avisos se ve');
+    assert.ok(m.lienzo.width >= m.ancho - 600, `el lienzo aprovecha el ancho (${m.lienzo.width})`);
+    assert.ok(m.lienzo.height >= m.alto - 280, `el lienzo aprovecha el alto (${m.lienzo.height})`);
+    assert.match(await page.locator('#lista-vistas').textContent(), /Administrador/);   // los roles, al pie de la lista
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('ocultar la lista de vistas y la ficha agranda el lienzo y se recuerda', async () => {
+  const page = await abrir('modulos/arquitectura/index.html', { demo: true });
+  try {
+    await page.waitForSelector('svg g[data-id]');
+    const antes = await medidas(page);
+    assert.equal(await page.getAttribute('#btn-ver-lista', 'aria-pressed'), 'true');
+    await page.click('#btn-ver-lista'); await page.click('#btn-ver-panel');
+    const despues = await medidas(page);
+    assert.equal(despues.lista, null); assert.equal(despues.panel, null);
+    assert.ok(despues.lienzo.width >= antes.lienzo.width + 400, `${despues.lienzo.width} vs ${antes.lienzo.width}`);
+    assert.equal(await page.getAttribute('#btn-ver-panel', 'aria-pressed'), 'false');
+    await page.reload(); await page.waitForSelector('svg g[data-id]');
+    assert.equal((await medidas(page)).lista, null);
+    await page.click('#btn-ver-lista'); await page.click('#btn-ver-panel');
+    const otra = await medidas(page);
+    assert.ok(otra.lista && otra.panel);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});

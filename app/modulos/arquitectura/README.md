@@ -77,6 +77,11 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 - En la cabecera de la vista, «También aquí: …» con las demás personas que la tienen abierta. Cada pestaña reescribe su marca al cambiar de vista y cada 20 s con la hora del servidor; cuenta lo del último minuto. No bloquea nada. La propia cuenta no se muestra; las marcas de más de 10 minutos (pestañas cerradas sin avisar) se borran al leer.
 - «Ajustes», en la lista de vistas, solo para el administrador: «Exigir requisito también en servicios». Vale para todo el equipo; con él, Avisos muestra los servicios sin traza a requisitos. Se relee cada 20 s; si el fichero falta o está dañado, queda desactivado.
 
+## Tamaño del lienzo
+
+- El módulo usa todo el ancho de la ventana y el lienzo llega hasta la cabecera de Avisos (su alto se recalcula al cambiar la ventana o la barra).
+- «Lista de vistas» y «Ficha», arriba a la derecha, ocultan esas columnas; se recuerda en el navegador (`arq-sin-lista`, `arq-sin-panel`).
+
 ## Pendiente
 
 - Nada del editor; ver «Pendiente conocido» para lo que toca al motor y a Requisitos.

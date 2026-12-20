@@ -31,7 +31,7 @@ import { carpetaDatos } from '../../../motor/modulos.js';
 const ID = 'arquitectura', NOMBRE = "Arquitectura";
 const $ = s => document.querySelector(s);
 const toast = (m, err) => { const t = $('#toast'); t.textContent = m; t.className = err ? 'err' : ''; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, err ? 6000 : 3500); };
-const X = { disp: null, rejilla: localStorage.getItem('arq-rejilla') !== '0', io: null, ident: null, P: '', R: null, almacen: null, mensajes: [], vista: null, colorPor: 'tipo', lienzo: null, marcas: undefined, seleccion: null, ficha: false, impacto: null, conflictos: [], reqs: new Map(), resaltar: false, matriz: false, ajustes: { ...AJUSTES_DEFECTO }, presencia: null, presentes: [], enVista: undefined };
+const X = { disp: null, rejilla: localStorage.getItem('arq-rejilla') !== '0', io: null, ident: null, P: '', R: null, almacen: null, mensajes: [], vista: null, colorPor: 'tipo', lienzo: null, marcas: undefined, seleccion: null, ficha: false, impacto: null, conflictos: [], reqs: new Map(), resaltar: false, matriz: false, sinLista: localStorage.getItem('arq-sin-lista') === '1', sinPanel: localStorage.getItem('arq-sin-panel') === '1', ajustes: { ...AJUSTES_DEFECTO }, presencia: null, presentes: [], enVista: undefined };
 const INICIO = '../../inicio.html?elegir';
 const IR_A = [{ titulo: 'Pantalla inicial', sub: 'Proyecto, usuario y módulos', href: INICIO }, { titulo: 'Usuarios y roles', sub: 'Registro de usuarios del proyecto', href: '../../usuarios.html?volver=modulos/' + ID + '/index.html' }];
 const FILAS = [['C', 'Capacidades (C)'], ['L', 'Lógica (L)'], ['S', 'Servicios (S)'], ['P', 'Recursos (P)']];
@@ -64,7 +64,7 @@ const ITINERARIOS = [{ id: 'basico', titulo: 'Primeros pasos', desc: 'Vistas, li
   { t: 'Bienvenido a ' + NOMBRE, x: 'Este módulo dibuja las vistas NAFv4 del modelo de arquitectura guardado en la carpeta compartida del proyecto.' },
   { t: 'Tus roles', x: 'Aquí ves tus roles en este módulo. Los asigna su administrador en la pantalla inicial.', sel: '#mis-roles' },
   { t: 'Las vistas', x: 'A la izquierda, las vistas agrupadas por fila NAF: capacidades (C), lógica (L), servicios (S) y recursos (P). Elige una para dibujarla; la Matriz muestra la trazabilidad completa. Si alguien más tiene la misma vista abierta, la cabecera dice «También aquí: …»; el administrador tiene aquí también los Ajustes del módulo.', sel: '#lista-vistas' },
-  { t: 'El lienzo', x: 'Rueda para acercar y arrastra el fondo para desplazar. Haz clic en una caja para seleccionarla; si puedes editar, arrástrala para moverla. Mayús+clic o Mayús+arrastre en el fondo seleccionan varias, y las flechas las mueven.', sel: '#lienzo' },
+  { t: 'El lienzo', x: 'Rueda para acercar y arrastra el fondo para desplazar. Haz clic en una caja para seleccionarla; si puedes editar, arrástrala para moverla. Mayús+clic o Mayús+arrastre en el fondo seleccionan varias, y las flechas las mueven. Para dibujar con más sitio, «Lista de vistas» y «Ficha» (arriba a la derecha) ocultan esas columnas.', sel: '#lienzo' },
   { t: 'Disposición', x: 'Recoloca la vista o la selección, alinea y distribuye las cajas, activa la rejilla y deshaz o rehaz (Ctrl+Z, Ctrl+Y). Mover cajas no cambia la aprobación de la vista.', sel: '#barra-disp' },
   { t: 'Modelar en el lienzo', x: 'Arrastra un tipo de la paleta al lienzo para crear un elemento (o púlsalo). Con una caja seleccionada, arrastra el punto de su borde derecho hasta otra para relacionarlas. Ctrl+Z deshace lo creado.', sel: '#paleta' },
   { t: 'El panel del elemento', x: 'Al seleccionar una caja, el panel muestra su ficha, sus relaciones y qué se vería afectado si cambia.', sel: '#panel' },
@@ -143,13 +143,13 @@ function pintar() {
       <div id="cab-vista" class="row"></div>
       <label class="f"><input type="checkbox" id="chk-resaltar"> Resaltar sin requisito</label>
       <label class="f">Color por<select class="inp" id="sel-color"><option value="tipo">Tipo</option><option value="capa">Capa C3</option></select></label>
+      <div class="row" id="ver-cols" role="group" aria-label="Mostrar u ocultar columnas"><button type="button" class="btn sm" id="btn-ver-lista" title="Mostrar u ocultar la lista de vistas">Lista de vistas</button><button type="button" class="btn sm" id="btn-ver-panel" title="Mostrar u ocultar la ficha del elemento">Ficha</button></div>
       <div class="row" id="acc-vista"></div>
       <div class="row paleta" id="paleta" role="toolbar" aria-label="Paleta de elementos" hidden></div>
       <div class="row barra-disp" id="barra-disp" role="toolbar" aria-label="Disposición de la vista" hidden></div>
-      <div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div>
     </div>
     <div id="disposicion">
-      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><button type="button" class="btn sm vista-item" id="btn-exp-proyecto" title="Todas las vistas aprobadas en un solo Markdown">Exportar proyecto (Markdown)</button>${esAdmin() ? '<button type="button" class="btn sm vista-item" id="btn-ajustes" title="Ajustes del módulo para todo el equipo">Ajustes</button>' : ''}<div id="vistas-grupos"></div></nav>
+      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><button type="button" class="btn sm vista-item" id="btn-exp-proyecto" title="Todas las vistas aprobadas en un solo Markdown">Exportar proyecto (Markdown)</button>${esAdmin() ? '<button type="button" class="btn sm vista-item" id="btn-ajustes" title="Ajustes del módulo para todo el equipo">Ajustes</button>' : ''}<div id="vistas-grupos"></div><div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div></nav>
       <div id="lienzo" aria-label="Lienzo de la vista"></div>
       <aside id="panel" aria-label="Elemento seleccionado"></aside>
     </div>
@@ -161,8 +161,32 @@ function pintar() {
   $('#chk-resaltar').checked = X.resaltar; $('#chk-resaltar').onchange = e => { X.resaltar = e.target.checked; marcarResaltado(); };
   $('#sel-color').value = X.colorPor;
   $('#sel-color').onchange = e => { X.colorPor = e.target.value; redibujar(); };
+  $('#btn-ver-lista').onclick = () => verColumna('lista'); $('#btn-ver-panel').onclick = () => verColumna('panel');
+  pintarColumnas();
   X.lienzo?.destruir(); X.lienzo = null; redibujar();
+  ajustarAltura();
 }
+
+/* Columnas a los lados del lienzo: se pueden ocultar para dibujar con más sitio; se recuerda en este equipo. */
+function pintarColumnas() {
+  $('#disposicion')?.classList.toggle('sin-lista', X.sinLista); $('#disposicion')?.classList.toggle('sin-panel', X.sinPanel);
+  $('#btn-ver-lista')?.setAttribute('aria-pressed', String(!X.sinLista)); $('#btn-ver-panel')?.setAttribute('aria-pressed', String(!X.sinPanel));
+}
+function verColumna(c) {
+  const k = c === 'lista' ? 'sinLista' : 'sinPanel';
+  X[k] = !X[k]; localStorage.setItem(c === 'lista' ? 'arq-sin-lista' : 'arq-sin-panel', X[k] ? '1' : '0');
+  pintarColumnas(); X.lienzo?.ajustar();
+}
+/* Alto del lienzo: hasta el final de la ventana, dejando a la vista la cabecera de Avisos. */
+const RESERVA_AVISOS = 80;   // cabecera de Avisos, su margen y el margen inferior de la página
+function ajustarAltura() {
+  const d = $('#disposicion'), l = $('#lienzo'); if (!d || !l) return;
+  const alto = Math.max(360, Math.floor(innerHeight - (l.getBoundingClientRect().top + scrollY) - RESERVA_AVISOS));
+  if (d.style.getPropertyValue('--alto-lienzo') !== alto + 'px') d.style.setProperty('--alto-lienzo', alto + 'px');
+}
+addEventListener('resize', ajustarAltura);
+/* La barra de la vista cambia de alto al cambiar de vista o de ancho (sus botones se reparten en filas). */
+new ResizeObserver(() => ajustarAltura()).observe(document.body);
 
 function pintarLista() {
   const vs = vistasOrdenadas(), g = $('#vistas-grupos'); if (!g) return;
