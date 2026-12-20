@@ -8,6 +8,7 @@ import { abrirColeccion, estable, nombreFichero } from '../../../motor/almacen/c
 import { carpetaDatos } from '../../../motor/modulos.js';
 import { ErrorCambiado } from '../../../motor/deshacer.js';
 import { siguienteId, relacionPermitida, usosDe, reabrirSiCambia, fusionarVista, fusionarPosiciones } from './modelo.js';
+import { esEnlaceDirecto } from './catalogo.js';
 
 const COLECCIONES = { elementos: 'elementos', relaciones: 'relaciones', vistas: 'vistas' };
 const MAX_INTENTOS = 5;
@@ -113,7 +114,8 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
     if (!['elementos', 'relaciones'].includes(nombre) || !obj?.id) throw new Error('Nada que restaurar');
     if (nombre === 'relaciones') {
       const ed = M.elementos.get(obj.de), ea = M.elementos.get(obj.a);
-      if (!ed || !ea || !relacionPermitida(obj.tipo, ed.tipo, ea.tipo)) throw new ErrorCambiado('falta un extremo de la relación');
+      /* Un enlace directo antiguo («se conecta con» entre recursos) se puede reponer al deshacer su conversión. */
+      if (!ed || !ea || !(relacionPermitida(obj.tipo, ed.tipo, ea.tipo) || esEnlaceDirecto(obj, M))) throw new ErrorCambiado('falta un extremo de la relación');
     }
     const dirBloqueo = col.base + '/altas', bq = await io.bloquear(dirBloqueo, 'alta.lock', quien() || 'arquitectura', cliente, bloqueo.ttl, bloqueo.intentos, bloqueo.espera);
     if (!bq.obtenido) throw new Error(MSG_OCUPADO);

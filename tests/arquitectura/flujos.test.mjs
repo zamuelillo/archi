@@ -95,3 +95,82 @@ test('rendimiento: 300 flujos y 60 conexiones en menos de 200 ms', () => {
   catalogoFlujos(B.M); coberturaFlujos(B.M); impactoConexiones(B.M); bloqueantes(B.M);
   assert.ok(performance.now() - t < 200, `${Math.round(performance.now() - t)} ms`);
 });
+
+/* ---- Operaciones con deshacer (Task 3) ---- */
+import { afterEach } from 'node:test';
+import { IoSimulado, KvMemoria } from '../../app/motor/almacen/io.js';
+import { abrirModelo } from '../../app/modulos/arquitectura/js/almacen.js';
+import { crearDisposicion } from '../../app/modulos/arquitectura/js/barra.js';
+import { crearFlujo, asignarConexiones, convertirEnlacesDirectos } from '../../app/modulos/arquitectura/js/flujos.js';
+
+const abiertos = [];
+afterEach(() => { abiertos.splice(0).forEach(x => x.parar()); });
+async function almacen() {
+  const A = await abrirModelo(new IoSimulado(new KvMemoria()), 'Z:/p', { quien: () => 'DEMO\\luis', cliente: 'A', sondeoMs: 50 });
+  abiertos.push(A);
+  const D = crearDisposicion({ almacen: A, colocacion: () => ({}), quien: () => 'DEMO\\luis' });
+  const nuevo = (tipo, codigo, atributos) => A.crearElemento({ tipo, codigo, nombre: codigo, atributos }).then(e => e.id);
+  return { A, D, nuevo, cuenta: tipo => [...A.modelo().relaciones.values()].filter(r => r.tipo === tipo).length };
+}
+const datosFlujo = { codigo: 'IE-1', nombre: 'Órdenes', atributos: { contenido: 'Órdenes', criticidad: 'Crítica' } };
+
+test('crear un flujo crea su needline si falta, y deshacer lo quita todo en un paso', async () => {
+  const { A, D, nuevo, cuenta } = await almacen();
+  const n1 = await nuevo('nodo', 'N1'), n2 = await nuevo('nodo', 'N2');
+  const { flujo, cambios } = await crearFlujo(A, { datos: datosFlujo, emisor: n1, receptor: n2 });
+  assert.equal(cambios.length, 4);
+  assert.equal(flujo.estado, 'Propuesto'); assert.equal(flujo.atributos.criticidad, 'Crítica');
+  assert.deepEqual([cuenta('emite'), cuenta('recibe'), cuenta('intercambia')], [1, 1, 1]);
+  await D.anotar('nuevo flujo', cambios);
+  assert.equal(await D.deshacer(), true);
+  assert.equal(A.modelo().elementos.has(flujo.id), false); assert.equal(A.modelo().relaciones.size, 0);
+  const otra = await crearFlujo(A, { datos: { ...datosFlujo, codigo: 'IE-2' }, emisor: n2, receptor: n1 });
+  assert.equal(otra.cambios.length, 4);
+  const tercera = await crearFlujo(A, { datos: { ...datosFlujo, codigo: 'IE-3' }, emisor: n1, receptor: n2 });
+  assert.equal(tercera.cambios.length, 3, 'con needline previa no crea otra');
+});
+
+test('asignar quita y pone «transporta»; deshacer y rehacer conservan los ids; si otro cambió, no se toca nada', async () => {
+  const { A, D, nuevo } = await almacen();
+  const n1 = await nuevo('nodo', 'N1'), n2 = await nuevo('nodo', 'N2'), r1 = await nuevo('recurso', 'R1'), r2 = await nuevo('recurso', 'R2');
+  const k1 = await nuevo('conexion', 'K1'), k2 = await nuevo('conexion', 'K2');
+  const { flujo } = await crearFlujo(A, { datos: datosFlujo, emisor: n1, receptor: n2 });
+  const ts = () => [...A.modelo().relaciones.values()].filter(r => r.tipo === 'transporta').map(r => r.de + '>' + r.id).sort();
+  await D.anotar('asignar', (await asignarConexiones(A, flujo.id, [k1, k2])).cambios);
+  const antes = ts(); assert.equal(antes.length, 2);
+  await D.anotar('asignar', (await asignarConexiones(A, flujo.id, [k2])).cambios);
+  assert.deepEqual(ts().map(x => x.split('>')[0]), [k2]);
+  assert.equal(await D.deshacer(), true); assert.deepEqual(ts(), antes);
+  assert.equal(await D.rehacer(), true); assert.deepEqual(ts().map(x => x.split('>')[0]), [k2]);
+  /* Otro usuario borra a mano la «transporta» de K2. Deshacer el paso 2 (reponer K1) sí se puede; deshacer el paso 1
+     (quitar K1 y K2) ya no, porque K2 no está como se dejó: no se toca nada y K1 sigue. */
+  const rk2 = [...A.modelo().relaciones.values()].find(r => r.tipo === 'transporta');
+  await A.borrarRelacion(rk2.id);
+  assert.equal(await D.deshacer(), true);
+  assert.deepEqual(ts().map(x => x.split('>')[0]), [k1]);
+  assert.equal(await D.deshacer(), false);
+  assert.deepEqual(ts().map(x => x.split('>')[0]), [k1]);
+  void r1; void r2;
+});
+
+test('convertir enlaces directos: una conexión con dos extremos por enlace, en la P3; deshacer lo devuelve como estaba', async () => {
+  const { A, D, nuevo, cuenta } = await almacen();
+  const r1 = await nuevo('recurso', 'R1'), r2 = await nuevo('recurso', 'R2'), p1 = await nuevo('plataforma', 'P1');
+  await nuevo('conexion', 'CNX-1');
+  const v = await A.crearVista({ codigoNaf: 'P3' }); await A.guardarVista({ ...A.modelo().vistas.get(v.id), elementos: [r1, r2, p1] });
+  /* Formato anterior: se escriben como restauraciones porque crearRelacion ya no las admite. */
+  const directa = id => A.restaurar('relaciones', { id, tipo: 'conecta', de: r1, a: id === 'REL-0100' ? r2 : p1, descripcion: '' });
+  await directa('REL-0100'); await directa('REL-0101');
+  assert.equal(enlacesDirectos(A.modelo()).length, 2);
+  const { creados, cambios } = await convertirEnlacesDirectos(A, { quien: () => 'DEMO\\luis' });
+  assert.deepEqual(creados.map(e => e.codigo), ['CNX-2', 'CNX-3']);
+  const M = A.modelo();
+  assert.equal(enlacesDirectos(M).length, 0);
+  for (const k of creados) assert.equal(extremosConexion(M, k.id).length, 2);
+  assert.ok(creados.every(k => M.vistas.get(v.id).elementos.includes(k.id)));
+  await D.anotar('convertir', cambios);
+  assert.equal(await D.deshacer(), true);
+  assert.deepEqual(enlacesDirectos(A.modelo()).map(r => r.id), ['REL-0100', 'REL-0101']);
+  assert.equal(cuenta('conecta'), 2);
+  assert.ok(creados.every(k => !A.modelo().elementos.has(k.id) && !A.modelo().vistas.get(v.id).elementos.includes(k.id)));
+});

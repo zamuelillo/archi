@@ -118,3 +118,50 @@ export function bloqueantes(M) {
 export function enlacesDirectos(M) {
   return [...M.relaciones.values()].filter(r => esEnlaceDirecto(r, M)).sort((a, b) => String(a.id).localeCompare(String(b.id), 'es', { numeric: true }));
 }
+
+/* ---------- Operaciones (escriben en el almacén; devuelven los cambios para un único paso de deshacer) ---------- */
+const alta = (doc, obj, extra = {}) => ({ clave: (doc === 'relacion' ? 'rel:' : 'elem:') + obj.id, doc, antes: undefined, despues: obj, ...extra });
+const baja = r => ({ clave: 'rel:' + r.id, doc: 'relacion', antes: { ...r }, despues: undefined });
+
+/* Flujo nuevo de `emisor` a `receptor` (nodos); si entre ellos no hay needline («intercambia con»), la crea. */
+export async function crearFlujo(almacen, { datos, emisor, receptor }) {
+  if (!emisor || !receptor || emisor === receptor) throw new Error('El flujo necesita un nodo origen y otro destino distintos');
+  const flujo = await almacen.crearElemento({ tipo: 'informacion', codigo: datos.codigo || '', nombre: datos.nombre || '', descripcion: datos.descripcion || '', estado: datos.estado || 'Propuesto', atributos: datos.atributos || {} });
+  const cambios = [alta('elemento', flujo)];
+  cambios.push(alta('relacion', await almacen.crearRelacion({ tipo: 'emite', de: emisor, a: flujo.id })));
+  cambios.push(alta('relacion', await almacen.crearRelacion({ tipo: 'recibe', de: flujo.id, a: receptor })));
+  if (!indice(almacen.modelo()).needline(emisor, receptor)) cambios.push(alta('relacion', await almacen.crearRelacion({ tipo: 'intercambia', de: emisor, a: receptor })));
+  return { flujo, cambios };
+}
+
+/* Deja exactamente `cnxIds` como conexiones que transportan el flujo. */
+export async function asignarConexiones(almacen, flujoId, cnxIds) {
+  await almacen.pollNow();
+  const quiero = new Set(cnxIds), cambios = [];
+  const actuales = [...almacen.modelo().relaciones.values()].filter(r => r.tipo === 'transporta' && r.a === flujoId);
+  for (const r of actuales) if (!quiero.has(r.de)) { await almacen.borrarRelacion(r.id); cambios.push(baja(r)); }
+  const tiene = new Set(actuales.map(r => r.de));
+  for (const k of cnxIds) if (!tiene.has(k)) cambios.push(alta('relacion', await almacen.crearRelacion({ tipo: 'transporta', de: k, a: flujoId })));
+  return { cambios };
+}
+
+/* Cada «se conecta con» directa A→B pasa a A → CNX-n → B; la conexión entra en la primera P3 donde estaban sus extremos. */
+export async function convertirEnlacesDirectos(almacen, { quien = () => '' } = {}) {
+  await almacen.pollNow();
+  const M = almacen.modelo(), cambios = [], creados = [];
+  let n = Math.max(0, ...[...M.elementos.values()].map(e => /^CNX-(\d+)$/.exec(e.codigo || '')?.[1]).filter(Boolean).map(Number));
+  const p3 = [...M.vistas.values()].filter(v => v.codigoNaf === 'P3').sort((a, b) => a.id < b.id ? -1 : 1);
+  for (const r of enlacesDirectos(M)) {
+    const a = M.elementos.get(r.de), b = M.elementos.get(r.a);
+    const k = await almacen.crearElemento({ tipo: 'conexion', codigo: 'CNX-' + (++n), nombre: `${a.codigo || a.nombre} – ${b.codigo || b.nombre}`, descripcion: r.descripcion || '', atributos: { horizonte: HORIZONTE_DEFECTO } });
+    const v = p3.find(v => [r.de, r.a].every(x => (v.elementos || []).includes(x))) || p3.find(v => [r.de, r.a].some(x => (v.elementos || []).includes(x)));
+    if (v) { const actual = almacen.modelo().vistas.get(v.id); await almacen.guardarVista({ ...actual, elementos: [...(actual.elementos || []), k.id], porUltimo: quien() }); }
+    cambios.push(alta('elemento', k, v ? { vista: v.id } : {}));
+    cambios.push(alta('relacion', await almacen.crearRelacion({ tipo: 'conecta', de: r.de, a: k.id })));
+    cambios.push(alta('relacion', await almacen.crearRelacion({ tipo: 'conecta', de: k.id, a: r.a })));
+    await almacen.borrarRelacion(r.id); cambios.push(baja(r));
+    creados.push(almacen.modelo().elementos.get(k.id) || k);
+  }
+  /* Lo que se anota es el documento tal como quedó (el alta en la vista no cambia el elemento). */
+  return { creados, cambios: cambios.map(c => c.doc === 'elemento' ? { ...c, despues: almacen.modelo().elementos.get(c.despues.id) || c.despues } : c) };
+}
