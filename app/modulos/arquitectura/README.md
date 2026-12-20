@@ -11,6 +11,7 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4 + Taxonomía C3 d
 | `js/app.js` | Página: lista de vistas, cabecera, lienzo, panel, avisos y tutorial |
 | `js/salidas.js` | Matriz de trazabilidad en pantalla y a Excel; exportación de vistas y proyecto (`descargar()`) |
 | `js/presencia.js`, `js/ajustes.js` | Aviso «También aquí» de quién más tiene abierta la vista, y ajustes del módulo comunes al equipo |
+| `js/documento.js`, `js/pdf.js` | Documento de arquitectura: contenido (portada, vistas, anexos) desde el estado actual o una línea base, y su PDF |
 | `js/lineas-base.js`, `js/lineas-base-ui.js` | Líneas base: foto de vistas, propuesta, cierre sellado con hash, comparación con el estado actual, pantalla «Líneas base», visor congelado y Excel |
 | `js/flujos.js`, `js/flujos-ui.js` | Flujos de información (L3) y conexiones físicas (P3): catálogo, cobertura, impacto, bloqueantes, operaciones con deshacer, pantalla «Flujos» y su Excel |
 | `js/importar.js` | Importar desde Excel: plantilla, lectura, análisis (qué es nuevo, qué existe, qué filas fallan) y ejecución en un paso de deshacer |
@@ -107,6 +108,12 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 - **Comparar** con el estado actual de esas vistas: vistas eliminadas o retiradas, cambios de estado y de contenido (nombre, propósito, supuestos, elementos), vistas aprobadas después, elementos añadidos, quitados o cambiados (con los campos y atributos), relaciones añadidas o quitadas y requisitos añadidos o quitados. Mover cajas no cuenta.
 - **Ver** dibuja la vista tal como quedó, en solo lectura; **Excel** baja `linea-base-<id>.xlsx` con las hojas Vistas, Elementos, Relaciones, Trazas y Cambios.
 - No se restaura el modelo desde una línea base ni se comparan dos líneas base entre sí.
+
+## Documento de arquitectura (fase 5.4)
+
+- «Documento PDF…» (cualquiera que abra el módulo) pide el origen: **estado actual** (vistas aprobadas) o una **línea base cerrada e íntegra**. Con línea base, texto, diagramas y trazas salen de lo congelado, nada del modelo actual.
+- Contenido: portada (proyecto, origen, fecha, autor), índice, una sección por vista en el orden C, S, L, P (propósito, diagrama, elementos, trazabilidad de servicios y recursos, supuestos y avisos) y anexos: A matriz de trazabilidad, B flujos y su cobertura, C bloqueantes y, con línea base, D vistas que quedaron fuera. Pie con proyecto, origen y «Página N de M».
+- Generado con jsPDF y su plugin de tablas (`app/vendor/`), cargados bajo demanda. Las fuentes estándar del PDF solo tienen WinAnsi: «→» sale como «->» y lo demás que falte como «?». Fichero `arquitectura-<proyecto>[-<línea base>].pdf`. Documento técnico: sin marca de clasificación ni tabla de control.
 
 ## Tamaño del lienzo
 
