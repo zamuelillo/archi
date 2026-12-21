@@ -14,6 +14,7 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4 + Taxonomía C3 d
 | `js/documento.js`, `js/pdf.js` | Documento de arquitectura: contenido (portada, vistas, anexos) desde el estado actual o una línea base, y su PDF |
 | `js/lineas-base.js`, `js/lineas-base-ui.js` | Líneas base: foto de vistas, propuesta, cierre sellado con hash, comparación con el estado actual, pantalla «Líneas base», visor congelado y Excel |
 | `js/flujos.js`, `js/flujos-ui.js` | Flujos de información (L3) y conexiones físicas (P3): catálogo, cobertura, impacto, bloqueantes, operaciones con deshacer, pantalla «Flujos» y su Excel |
+| `js/archimate.js` | ArchiMate: equivalencias NAF ↔ ArchiMate, exportación a Open Exchange (.xml) e importación al libro del Excel |
 | `js/importar.js` | Importar desde Excel: plantilla, lectura, análisis (qué es nuevo, qué existe, qué filas fallan) y ejecución en un paso de deshacer |
 | `js/modelado.js`, `js/paleta.js`, `js/altas.js` | Modelado desde el lienzo: relaciones dibujadas, paleta de elementos y deshacer de las altas |
 | `js/catalogo.js` | Tipos de elemento, relaciones admitidas, capas C3, vistas NAF y estados (solo datos) |
@@ -116,6 +117,15 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 - «Documento PDF…» (cualquiera que abra el módulo) pide el origen: **estado actual** (vistas aprobadas) o una **línea base cerrada e íntegra**. Con línea base, texto, diagramas y trazas salen de lo congelado, nada del modelo actual.
 - Contenido: portada (proyecto, origen, fecha, autor), índice, una sección por vista en el orden C, S, L, P (propósito, diagrama, elementos, trazabilidad de servicios y recursos, supuestos y avisos) y anexos: A matriz de trazabilidad, B flujos y su cobertura, C bloqueantes y, con línea base, D vistas que quedaron fuera. Pie con proyecto, origen y «Página N de M». Un diagrama muy ancho va en una página apaisada con su título; el índice ocupa las páginas que necesite.
 - Generado con jsPDF y su plugin de tablas (`app/vendor/`), cargados bajo demanda. Las fuentes estándar del PDF solo tienen WinAnsi: «→» sale como «->» y lo demás que falte como «?». Fichero `arquitectura-<proyecto>[-<línea base>].pdf`. Documento técnico: sin marca de clasificación ni tabla de control.
+
+## ArchiMate: intercambio y notación
+
+- «Exportar ArchiMate (.xml)», en la lista de vistas: el proyecto en ArchiMate Model Exchange File Format 3.x (`arquitectura-<proyecto>-archimate.xml`), para abrirlo en Archi, Sparx EA u otras herramientas. Lleva todos los elementos (también los Retirados), las relaciones, las propiedades (NAF código, NAF tipo, Estado, Capa C3, atributos y los requisitos trazados, solo informativos) y cada vista como diagrama con las posiciones de sus cajas.
+- Equivalencias fijas (`js/archimate.js`): Objetivo → Goal, Capacidad → Capability, Fase → Plateau, Servicio → Application Service (Technology Service si su capa C3 es Core Enterprise o Communications), Interfaz → Application Interface, Nodo → Business Actor, Actividad → Business Function, Software → Application Component, Recurso → Node, Plataforma → Equipment, Rol → Business Role, Conexión física → Communication Network, Estándar → Constraint.
+- Una relación sale con su tipo ArchiMate (Composition, Serving, Realization, Assignment) solo si ese par de tipos está en la tabla de pares válidos; si no, como Association. Siempre lleva la propiedad «NAF relación», que es la que manda al importar. Cada flujo de información sale como relación Flow de su emisor a su receptor, con sus atributos y las conexiones que lo transportan; uno sin emisor o receptor sale como Business Object, con aviso.
+- «Importar ArchiMate…» (quien puede editar): el mismo diálogo y las mismas reglas que el Excel (solo añade, lo nuevo entra como Propuesto, un paso de deshacer en la vista elegida). Los tipos sin equivalente NAF (Requirement, Artifact, Junction…) y las relaciones hacia ellos salen en la lista de errores con su motivo. Sin «NAF código», cada elemento recibe el siguiente código libre de su prefijo. Un Flow entre dos nodos crea el flujo con «emite», «recibe» y la needline si falta.
+- No se importan los diagramas ni las trazas a requisitos.
+- «Notación: NAF / ArchiMate», junto a «Color por»: cada persona elige (se recuerda en el navegador). En ArchiMate las cajas llevan el color de su capa ArchiMate y el icono de su tipo, y las líneas el estilo de su relación; «Color por» no se aplica. El SVG y el PNG de la vista salen con la notación en uso; el PDF y el Markdown siguen en NAF.
 
 ## Tamaño del lienzo
 
