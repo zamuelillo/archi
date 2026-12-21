@@ -170,13 +170,44 @@ export const dialogoCerrarLineaBase = nombre => dialogo({
   leer: f => ({ comentario: f.comentario.value }),
 });
 
-/* dialogoDocumento(lineas) → Promise<{origen: 'actual' | idLineaBase}|null>; lineas: [{id, nombre}] cerradas e íntegras. */
-export const dialogoDocumento = lineas => dialogo({
-  titulo: 'Documento de arquitectura (PDF)', boton: 'Generar',
-  cuerpo: `<label class="f"><span>Origen</span><select class="inp" name="origen"><option value="actual">Estado actual (vistas aprobadas)</option>${lineas.map(l => `<option value="${esc(l.id)}">Línea base ${esc(l.nombre)}</option>`).join('')}</select></label>
-    <p class="small muted">Portada, índice, una sección por vista con su diagrama, y anexos con la matriz, los flujos y los bloqueantes.</p>`,
-  leer: f => ({ origen: f.origen.value }),
-});
+/* dialogoExportar({ vista, alcance, notacion, lineas }) → Promise<{ alcance, formato, origen? }|null>.
+   vista: { codigoNaf, nombre } o null (sin vista abierta: solo el proyecto); lineas: [{id, nombre}] cerradas e íntegras (origen del PDF). */
+const FORMATOS = {
+  vista: [['svg', 'Imagen SVG'], ['png', 'Imagen PNG'], ['md', 'Markdown'], ['puml', 'PlantUML (.puml)']],
+  proyecto: [['md', 'Markdown (vistas aprobadas)'], ['archimate', 'ArchiMate (.xml)'], ['puml', 'PlantUML (.puml), todas las vistas'], ['pdf', 'Documento PDF'], ['excel', 'Matriz de trazabilidad (Excel)']],
+};
+const CON_NOTACION = ['svg', 'png', 'puml'];
+export function dialogoExportar({ vista = null, alcance = 'proyecto', notacion = 'naf', lineas = [] } = {}) {
+  if (!vista) alcance = 'proyecto';
+  const radio = (nombre, valor, texto, marcado, extra = '') => `<label class="f-radio"><input type="radio" name="${nombre}" value="${esc(valor)}"${marcado ? ' checked' : ''}${extra}> ${esc(texto)}</label>`;
+  return dialogo({
+    titulo: 'Exportar', boton: 'Exportar',
+    cuerpo: `<fieldset class="f"><legend>Alcance</legend>
+        ${radio('alcance', 'vista', vista ? `Vista actual: ${vista.nombre || vista.codigoNaf}` : 'Vista actual (abre una vista)', alcance === 'vista', vista ? '' : ' disabled')}
+        ${radio('alcance', 'proyecto', 'Proyecto completo', alcance === 'proyecto')}</fieldset>
+      <fieldset class="f" id="f-formatos"><legend>Formato</legend></fieldset>
+      <label class="f" id="f-origen" hidden><span>Origen del documento</span><select class="inp" name="origen"><option value="actual">Estado actual (vistas aprobadas)</option>${lineas.map(l => `<option value="${esc(l.id)}">Línea base ${esc(l.nombre)}</option>`).join('')}</select></label>
+      <p class="small muted" id="f-notacion" hidden>Notación: ${notacion === 'archimate' ? 'ArchiMate' : 'NAF'} (la del selector de la barra)</p>`,
+    alMontar: f => {
+      const actual = () => f.querySelector('input[name="formato"]:checked')?.value;
+      const ajustar = () => { const fm = actual(); f.querySelector('#f-origen').hidden = fm !== 'pdf'; f.querySelector('#f-notacion').hidden = !CON_NOTACION.includes(fm); };
+      const pintar = () => {
+        const al = f.querySelector('input[name="alcance"]:checked').value, previo = actual(), lista = FORMATOS[al];
+        const elegido = lista.some(([v]) => v === previo) ? previo : lista[0][0];
+        f.querySelector('#f-formatos').innerHTML = '<legend>Formato</legend>' + lista.map(([v, t]) => radio('formato', v, t, v === elegido)).join('');
+        ajustar();
+      };
+      f.querySelectorAll('input[name="alcance"]').forEach(r => r.onchange = pintar);
+      f.querySelector('#f-formatos').onchange = ajustar;
+      pintar();
+    },
+    leer: f => {
+      const alcance = f.querySelector('input[name="alcance"]:checked').value, formato = f.querySelector('input[name="formato"]:checked')?.value;
+      if (!formato) return 'Elige un formato';
+      return formato === 'pdf' ? { alcance, formato, origen: f.origen.value } : { alcance, formato };
+    },
+  });
+}
 
 /* confirmar(titulo, texto, { boton, peligro }) → Promise<boolean>. */
 export const confirmar = (titulo, texto, { boton = 'Confirmar', peligro = false } = {}) =>

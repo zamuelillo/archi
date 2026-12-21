@@ -10,7 +10,7 @@ import { abrirModelo } from './almacen.js';
 import { VISTAS } from './catalogo.js';
 import { impacto as impactoDe, resumenUsos, cambiaContenidoVista } from './modelo.js';
 import { validar, bloqueantesDeVista } from './validacion.js';
-import { formularioElemento, formularioVista, formularioAjustes, dialogoImportar, dialogoAsignar, formularioFlujo, formularioLineaBase, dialogoCerrarLineaBase, dialogoDocumento, confirmar, esc } from './formularios.js';
+import { formularioElemento, formularioVista, formularioAjustes, dialogoImportar, dialogoAsignar, formularioFlujo, formularioLineaBase, dialogoCerrarLineaBase, dialogoExportar, confirmar, esc } from './formularios.js';
 import { contenidoDocumento } from './documento.js';
 import { pintarPdf } from './pdf.js';
 import { svgAPng } from './exportar.js';
@@ -66,7 +66,7 @@ function irAElemento(id) {
 const falla = e => toast((e && e.message) || String(e), true);
 async function intentar(f, ok) { try { const r = await f(); if (ok) toast(ok); return r; } catch (e) { falla(e); } }
 
-const { pintarMatriz, exportarVista, exportarProyecto, exportarArchimate, cargarXlsx, cargarPdf, descargar, codigoProyecto } = crearSalidas({ $, modelo, vistaActual, reqs: () => X.reqs, colorPor: () => X.colorPor, notacion: () => X.notacion, io: () => X.io, P: () => X.P, falla });
+const { pintarMatriz, exportarVista, exportarProyecto, exportarArchimate, exportarPlantuml, exportarExcel, cargarXlsx, cargarPdf, descargar, codigoProyecto } = crearSalidas({ $, modelo, vistaActual, reqs: () => X.reqs, colorPor: () => X.colorPor, notacion: () => X.notacion, io: () => X.io, P: () => X.P, falla });
 
 let tutorial = null;
 const ITINERARIOS = [{ id: 'basico', titulo: 'Primeros pasos', desc: 'Vistas, lienzo, panel, trazas a requisitos, avisos y exportar.', pasos: [
@@ -80,9 +80,9 @@ const ITINERARIOS = [{ id: 'basico', titulo: 'Primeros pasos', desc: 'Vistas, li
   { t: 'Trazas a requisitos', x: 'En una capacidad, servicio, nodo, actividad, recurso, flujo de información o conexión física, el bloque «Requisitos» del panel enlaza con los requisitos del módulo Requisitos. «Resaltar sin requisito» marca los que aún no tienen ninguno.', sel: '#chk-resaltar' },
   { t: 'Flujos de información', x: '«Flujos» reúne los flujos de información de las L3 (origen, destino, información, criticidad, clasificación, escenario…), qué conexión física de las P3 lleva cada uno (o «SIN ASIGNAR»), qué enlaces sobran («HUÉRFANO») o qué se pierde si cae uno, y los bloqueantes. Todo se exporta a Excel. Una L3 o P3 con bloqueantes no se puede enviar a revisión ni aprobar.', sel: '#btn-flujos' },
   { t: 'Líneas base', x: '«Líneas base» congela las vistas aprobadas con un hash (las crea y cierra el responsable) y compara cada una con el estado actual: qué vistas, elementos, relaciones y trazas han cambiado. «Ver» enseña la vista tal como quedó, en solo lectura, y «Excel» la exporta.', sel: '#btn-lineas' },
-  { t: 'Documento de arquitectura', x: '«Documento PDF…» genera el documento técnico: portada, índice, una sección por vista aprobada con su diagrama y tablas, y anexos con la matriz, los flujos y los bloqueantes. Puede salir del estado actual o de una línea base cerrada.', sel: '#btn-doc-pdf' },
+  { t: 'Documento de arquitectura', x: 'En «Exportar…», «Documento PDF» genera el documento técnico: portada, índice, una sección por vista aprobada con su diagrama y tablas, y anexos con la matriz, los flujos y los bloqueantes. Puede salir del estado actual o de una línea base cerrada.', sel: '#btn-exportar' },
   { t: 'Avisos', x: 'Aquí se listan los problemas del modelo (relaciones o campos que faltan, elementos huérfanos) y los conflictos con otros usuarios.', sel: '#avisos' },
-  { t: 'Exportar', x: 'Cada vista se exporta como SVG, PNG o Markdown; el proyecto completo, en un solo Markdown o en ArchiMate (.xml) para abrirlo en Archi o Sparx EA.', sel: '#btn-exp-proyecto' },
+  { t: 'Exportar', x: '«Exportar…» reúne todas las salidas: la vista actual como SVG, PNG, Markdown o PlantUML; el proyecto completo como Markdown, ArchiMate (.xml, para Archi o Sparx EA), PlantUML, documento PDF o matriz en Excel.', sel: '#btn-exportar' },
   { t: 'Buscar', x: 'Pulsa «Buscar» o Ctrl K para encontrar un elemento.', sel: '#vx-buscar' }] }];
 
 async function iniciar() {
@@ -162,18 +162,16 @@ function pintar() {
       <div class="row barra-disp" id="barra-disp" role="toolbar" aria-label="Disposición de la vista" hidden></div>
     </div>
     <div id="disposicion">
-      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'matriz' ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'flujos' ? ' on' : ''}" id="btn-flujos" title="Flujos de información L3 y su cobertura en P3">Flujos</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'lineas' ? ' on' : ''}" id="btn-lineas" title="Congelar las vistas aprobadas y compararlas con el estado actual">Líneas base</button><button type="button" class="btn sm vista-item" id="btn-exp-proyecto" title="Todas las vistas aprobadas en un solo Markdown">Exportar proyecto (Markdown)</button><button type="button" class="btn sm vista-item" id="btn-exp-archimate" title="El proyecto en ArchiMate Open Exchange, para Archi, Sparx EA y otras herramientas">Exportar ArchiMate (.xml)</button><button type="button" class="btn sm vista-item" id="btn-doc-pdf" title="Documento de arquitectura en PDF: estado actual o una línea base cerrada">Documento PDF…</button>${ed ? '<button type="button" class="btn sm vista-item" id="btn-importar" title="Añadir elementos y relaciones desde una hoja de Excel">Importar Excel…</button><button type="button" class="btn sm vista-item" id="btn-importar-archimate" title="Añadir elementos y relaciones desde un modelo ArchiMate (.xml)">Importar ArchiMate…</button>' : ''}${esAdmin() ? '<button type="button" class="btn sm vista-item" id="btn-ajustes" title="Ajustes del módulo para todo el equipo">Ajustes</button>' : ''}<div id="vistas-grupos"></div><div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div></nav>
+      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'matriz' ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'flujos' ? ' on' : ''}" id="btn-flujos" title="Flujos de información L3 y su cobertura en P3">Flujos</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'lineas' ? ' on' : ''}" id="btn-lineas" title="Congelar las vistas aprobadas y compararlas con el estado actual">Líneas base</button><button type="button" class="btn sm vista-item" id="btn-exportar" title="Exportar la vista o el proyecto: imágenes, Markdown, ArchiMate, PlantUML, PDF o Excel">Exportar…</button>${ed ? '<button type="button" class="btn sm vista-item" id="btn-importar" title="Añadir elementos y relaciones desde una hoja de Excel">Importar Excel…</button><button type="button" class="btn sm vista-item" id="btn-importar-archimate" title="Añadir elementos y relaciones desde un modelo ArchiMate (.xml)">Importar ArchiMate…</button>' : ''}${esAdmin() ? '<button type="button" class="btn sm vista-item" id="btn-ajustes" title="Ajustes del módulo para todo el equipo">Ajustes</button>' : ''}<div id="vistas-grupos"></div><div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div></nav>
       <div id="lienzo" aria-label="Lienzo de la vista"></div>
       <aside id="panel" aria-label="Elemento seleccionado"></aside>
     </div>
     <details id="avisos"><summary>Avisos (0)</summary><div class="cuerpo-avisos"></div></details>`;
   if ($('#btn-nueva-vista')) $('#btn-nueva-vista').onclick = nuevaVista;
-  $('#btn-exp-proyecto').onclick = exportarProyecto;
-  $('#btn-doc-pdf').onclick = generarDocumento;
+  $('#btn-exportar').onclick = () => abrirExportar('proyecto');
   if ($('#btn-ajustes')) $('#btn-ajustes').onclick = editarAjustes;
   if ($('#btn-importar')) $('#btn-importar').onclick = () => importarExcel();
   if ($('#btn-importar-archimate')) $('#btn-importar-archimate').onclick = importarArchimate;
-  $('#btn-exp-archimate').onclick = async () => { const avisos = await exportarArchimate(); if (avisos.length) toast(avisos[0] + (avisos.length > 1 ? ` (y ${avisos.length - 1} aviso(s) más)` : ''), true); };
   $('#btn-matriz').onclick = () => { X.matriz = true; X.pantalla = 'matriz'; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(); };
   $('#btn-flujos').onclick = () => { X.matriz = true; X.pantalla = 'flujos'; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(); };
   $('#btn-lineas').onclick = () => { X.matriz = true; X.pantalla = 'lineas'; X.lineasUI.ver = null; X.seleccion = null; X.ficha = false; X.impacto = null; cargarLineas(); };
@@ -293,9 +291,9 @@ function pintarCabecera() {
     rs.includes('resp') && v.estado !== 'Aprobado' && b('v-aprobar', 'Aprobar', v.estado !== 'En revisión' || propia ? ` disabled title="${propia ? 'No puedes aprobar una vista que editaste por último' : 'Primero debe estar en revisión'}"` : ''),
     ed && v.codigoNaf === 'P3' && enlacesDirectos(modelo()).length && b('btn-convertir', 'Convertir enlaces directos', ' title="Pasa cada «se conecta con» directo entre recursos a una conexión física"'),
     ed && b('btn-borrar-vista', 'Borrar vista'),
-    b('btn-exp-svg', 'SVG', ' title="Exportar la vista como SVG"'), b('btn-exp-png', 'PNG', ' title="Exportar la vista como imagen PNG"'), b('btn-exp-md', 'Markdown', ' title="Exportar la vista como Markdown"')].filter(Boolean).join('');
+    b('btn-exportar-vista', 'Exportar…', ' title="Exportar la vista: SVG, PNG, Markdown o PlantUML"')].filter(Boolean).join('');
   const on = (id, f) => { const e = $('#' + id); if (e) e.onclick = f; };
-  on('btn-exp-svg', () => exportarVista('svg')); on('btn-exp-png', () => exportarVista('png')); on('btn-exp-md', () => exportarVista('md'));
+  on('btn-exportar-vista', () => abrirExportar('vista'));
   on('btn-convertir', convertirEnlaces);
   on('btn-nuevo-elem', elementoNuevo); on('btn-existente', elementoExistente); on('btn-borrar-vista', borrarVista);
   on('v-revision', () => exige(puedeEditar()) && sinBloqueantes('enviar a revisión') && cambiarEstado(v => ({ ...v, estado: 'En revisión', vistoBueno: null })));
@@ -390,14 +388,24 @@ const accionesLineas = {
     catch (e) { falla(e); }
   },
 };
-/* Documento de arquitectura en PDF: estado actual (vistas aprobadas) o una línea base cerrada e íntegra.
-   Con línea base, texto y diagramas salen de su modelo congelado. */
-async function generarDocumento() {
+/* Ventana «Exportar»: todas las salidas del módulo, de la vista actual o del proyecto. */
+async function abrirExportar(alcance) {
   let lineas = [];
   try { const ls = (await listarLineas(X.io, X.P)).filter(l => l.estado === 'cerrada'); lineas = (await Promise.all(ls.map(async l => await verificarLinea(l) ? l : null))).filter(Boolean); }
   catch (e) { console.error(e); }
-  const d = await dialogoDocumento(lineas); if (!d) return;
-  const lb = lineas.find(l => l.id === d.origen) || null;
+  const v = X.matriz ? null : vistaActual();
+  const d = await dialogoExportar({ vista: v && { codigoNaf: v.codigoNaf, nombre: nombreVista(v) }, alcance, notacion: X.notacion, lineas }); if (!d) return;
+  const avisar = avisos => { if (avisos.length) toast(avisos[0] + (avisos.length > 1 ? ` (y ${avisos.length - 1} aviso(s) más)` : ''), true); };
+  if (d.alcance === 'vista') return d.formato === 'puml' ? avisar(await exportarPlantuml('vista')) : exportarVista(d.formato);
+  if (d.formato === 'md') return exportarProyecto();
+  if (d.formato === 'archimate') return avisar(await exportarArchimate());
+  if (d.formato === 'puml') return avisar(await exportarPlantuml('proyecto'));
+  if (d.formato === 'excel') return exportarExcel();
+  if (d.formato === 'pdf') return generarDocumento(lineas.find(l => l.id === d.origen) || null);
+}
+/* Documento de arquitectura en PDF: estado actual (vistas aprobadas) o una línea base cerrada e íntegra (lb; null = estado actual).
+   Con línea base, texto y diagramas salen de su modelo congelado. */
+async function generarDocumento(lb) {
   if (!lb) await recargarMarcas(true, false);
   try {
     const ficha = await PR.leerFicha(X.io, X.P).catch(() => null), codigo = await codigoProyecto();

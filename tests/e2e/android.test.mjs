@@ -18,7 +18,7 @@ test('las exportaciones de Arquitectura llegan a Android con su nombre y tipo', 
     await page.ir('modulos/arquitectura/index.html');
     await page.waitForFunction(() => window.__arq && window.__arq.almacen, null, { timeout: 20000 });
     await page.waitForSelector('svg g[data-id]');
-    await page.click('#btn-exp-svg'); await page.click('#btn-exp-md');
+    for (const formato of ['svg', 'md']) { await page.click('#btn-exportar-vista'); await page.check(`.modal input[name="formato"][value="${formato}"]`); await page.click('#f-ok'); }
     await page.evaluate(() => { const a = document.createElement('a'); a.href = 'data:text/plain,hola%20mundo'; a.download = 'p.txt'; document.body.append(a); a.click(); a.remove(); });
     await page.waitForFunction(() => window.__guardados.length >= 3, null, { timeout: 10000 });
     const g = await page.evaluate(() => window.__guardados);

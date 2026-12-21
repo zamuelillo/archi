@@ -8,6 +8,7 @@ import { dibujarVista } from './dibujo.js';
 import { filasMatriz, celdasDeFila, COLUMNAS } from './matriz.js';
 import { vistaMarkdown, proyectoMarkdown, svgABlob, svgAPng, nombreFichero } from './exportar.js';
 import { exportarArchimate as xmlArchimate } from './archimate.js';
+import { exportarPlantuml as textoPlantuml } from './plantuml.js';
 
 /* crearSalidas({ $, modelo(), vistaActual(), reqs() → Map, colorPor() → string, notacion() → string, io(), P(), falla(e) }) */
 export function crearSalidas({ $, modelo, vistaActual, reqs, colorPor, notacion = () => 'naf', io, P, falla }) {
@@ -83,5 +84,18 @@ export function crearSalidas({ $, modelo, vistaActual, reqs, colorPor, notacion 
     } catch (e) { falla(e); return []; }
   }
 
-  return { pintarMatriz, exportarExcel, exportarVista, exportarProyecto, exportarArchimate, cargarXlsx, cargarPdf, descargar, codigoProyecto };
+  /* PlantUML (.puml) de la vista actual o de todas las vistas, en la notación del selector; devuelve los avisos (flujos sin extremos). */
+  async function exportarPlantuml(alcance) {
+    try {
+      const v = alcance === 'vista' ? vistaActual() : null; if (alcance === 'vista' && !v) return [];
+      const ficha = await PR.leerFicha(io(), P()).catch(() => null), codigo = await codigoProyecto();
+      const titulo = [ficha?.codigo, ficha?.nombre].filter(Boolean).join(' · ') || codigo;
+      const { texto, avisos } = textoPlantuml(modelo(), { vistas: v ? [v.id] : null, notacion: notacion(), proyecto: titulo, fecha: new Date().toISOString().slice(0, 10),
+        requisitosDe: id => (reqs().get(id)?.refs || []).map(r => String(r).replace(/^req:/, '')) });
+      descargar(new Blob([texto], { type: 'text/plain;charset=utf-8' }), v ? `vista-${nombreFichero(v.codigoNaf, 'X')}-${nombreFichero(v.id, 'vista')}.puml` : `arquitectura-${codigo}.puml`);
+      return avisos;
+    } catch (e) { falla(e); return []; }
+  }
+
+  return { pintarMatriz, exportarExcel, exportarVista, exportarProyecto, exportarArchimate, exportarPlantuml, cargarXlsx, cargarPdf, descargar, codigoProyecto };
 }

@@ -1,6 +1,6 @@
 # Módulo Arquitectura
 
-Módulo de Vértice que guarda el modelo de arquitectura NAFv4 + Taxonomía C3 de un proyecto (capacidades, nodos, actividades, servicios y recursos) y dibuja automáticamente sus vistas en SVG: C1, C3, L2/L3, L4, S1, P1/P2 y P3. Permite trazar los elementos a los requisitos del módulo Requisitos, valida el modelo, ofrece una matriz de trazabilidad y exporta a SVG, PNG y Markdown.
+Módulo de Vértice que guarda el modelo de arquitectura NAFv4 + Taxonomía C3 de un proyecto (capacidades, nodos, actividades, servicios y recursos) y dibuja automáticamente sus vistas en SVG: C1, C3, L2/L3, L4, S1, P1/P2 y P3. Permite trazar los elementos a los requisitos del módulo Requisitos, valida el modelo, ofrece una matriz de trazabilidad y exporta a SVG, PNG, Markdown, PlantUML, ArchiMate, PDF y Excel desde una sola ventana «Exportar…».
 
 ## Ficheros
 
@@ -14,6 +14,7 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4 + Taxonomía C3 d
 | `js/documento.js`, `js/pdf.js` | Documento de arquitectura: contenido (portada, vistas, anexos) desde el estado actual o una línea base, y su PDF |
 | `js/lineas-base.js`, `js/lineas-base-ui.js` | Líneas base: foto de vistas, propuesta, cierre sellado con hash, comparación con el estado actual, pantalla «Líneas base», visor congelado y Excel |
 | `js/flujos.js`, `js/flujos-ui.js` | Flujos de información (L3) y conexiones físicas (P3): catálogo, cobertura, impacto, bloqueantes, operaciones con deshacer, pantalla «Flujos» y su Excel |
+| `js/plantuml.js` | PlantUML: texto `.puml` de una vista o de todas, en notación NAF o ArchiMate |
 | `js/archimate.js` | ArchiMate: equivalencias NAF ↔ ArchiMate, exportación a Open Exchange (.xml) e importación al libro del Excel |
 | `js/importar.js` | Importar desde Excel: plantilla, lectura, análisis (qué es nuevo, qué existe, qué filas fallan) y ejecución en un paso de deshacer |
 | `js/modelado.js`, `js/paleta.js`, `js/altas.js` | Modelado desde el lienzo: relaciones dibujadas, paleta de elementos y deshacer de las altas |
@@ -101,7 +102,7 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 - **En el dibujo.** Cada flecha de la L3 dice cuántos flujos lleva; la P3 dibuja las conexiones como cajas entre sus extremos. Las fichas de nodo, flujo y conexión listan lo relacionado; la del flujo tiene «Asignar conexiones».
 - **Enlaces directos antiguos** («se conecta con» entre dos recursos): se siguen dibujando, salen como aviso y «Convertir enlaces directos» (cabecera de una P3, editores) los pasa a conexiones CNX-n en un paso de deshacer. La conexión entra en todas las P3 que tienen sus dos extremos (si ninguna, en la primera que tenga uno).
 - Crear un flujo, asignar conexiones y convertir enlaces son un paso de deshacer cada uno; Ctrl+Z y Ctrl+Y también funcionan dentro de la pantalla Flujos.
-- Flujos y conexiones se trazan a requisitos (categorías `flujo` y `recurso`). No se comprueba qué recurso despliega cada nodo (no hay relación nodo–recurso). «Exportar proyecto (Markdown)» añade una sección «Flujos de información» con el catálogo, la cobertura y las conexiones.
+- Flujos y conexiones se trazan a requisitos (categorías `flujo` y `recurso`). No se comprueba qué recurso despliega cada nodo (no hay relación nodo–recurso). «Exportar…» › Proyecto › «Markdown» añade una sección «Flujos de información» con el catálogo, la cobertura y las conexiones.
 
 ## Líneas base (fase 5.3)
 
@@ -114,25 +115,37 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 
 ## Documento de arquitectura (fase 5.4)
 
-- «Documento PDF…» (cualquiera que abra el módulo) pide el origen: **estado actual** (vistas aprobadas) o una **línea base cerrada e íntegra**. Con línea base, texto, diagramas y trazas salen de lo congelado, nada del modelo actual.
+- «Exportar…» › Proyecto › «Documento PDF» (cualquiera que abra el módulo) pide el origen: **estado actual** (vistas aprobadas) o una **línea base cerrada e íntegra**. Con línea base, texto, diagramas y trazas salen de lo congelado, nada del modelo actual.
 - Contenido: portada (proyecto, origen, fecha, autor), índice, una sección por vista en el orden C, S, L, P (propósito, diagrama, elementos, trazabilidad de servicios y recursos, supuestos y avisos) y anexos: A matriz de trazabilidad, B flujos y su cobertura, C bloqueantes y, con línea base, D vistas que quedaron fuera. Pie con proyecto, origen y «Página N de M». Un diagrama muy ancho va en una página apaisada con su título; el índice ocupa las páginas que necesite.
 - Generado con jsPDF y su plugin de tablas (`app/vendor/`), cargados bajo demanda. Las fuentes estándar del PDF solo tienen WinAnsi: «→» sale como «->» y lo demás que falte como «?». Fichero `arquitectura-<proyecto>[-<línea base>].pdf`. Documento técnico: sin marca de clasificación ni tabla de control.
 
 ## ArchiMate: intercambio y notación
 
-- «Exportar ArchiMate (.xml)», en la lista de vistas: el proyecto en ArchiMate Model Exchange File Format 3.x (`arquitectura-<proyecto>-archimate.xml`), para abrirlo en Archi, Sparx EA u otras herramientas. Lleva todos los elementos (también los Retirados), las relaciones, las propiedades (NAF código, NAF tipo, Estado, Capa C3, atributos y los requisitos trazados, solo informativos) y cada vista como diagrama con las posiciones de sus cajas.
+- «Exportar…» › Proyecto › «ArchiMate (.xml)»: el proyecto en ArchiMate Model Exchange File Format 3.x (`arquitectura-<proyecto>-archimate.xml`), para abrirlo en Archi, Sparx EA u otras herramientas. Lleva todos los elementos (también los Retirados), las relaciones, las propiedades (NAF código, NAF tipo, Estado, Capa C3, atributos y los requisitos trazados, solo informativos) y cada vista como diagrama con las posiciones de sus cajas.
 - Equivalencias fijas (`js/archimate.js`): Objetivo → Goal, Capacidad → Capability, Fase → Plateau, Servicio → Application Service (Technology Service si su capa C3 es Core Enterprise o Communications), Interfaz → Application Interface, Nodo → Business Actor, Actividad → Business Function, Software → Application Component, Recurso → Node, Plataforma → Equipment, Rol → Business Role, Conexión física → Communication Network, Estándar → Constraint.
 - Una relación sale con su tipo ArchiMate (Composition, Serving, Realization, Assignment) solo si ese par de tipos está en la tabla de pares válidos; si no, como Association. Siempre lleva la propiedad «NAF relación», que es la que manda al importar. Cada flujo de información sale como relación Flow de su emisor a su receptor, con sus atributos y las conexiones que lo transportan; uno sin emisor o receptor sale como Business Object, con aviso.
 - «Importar ArchiMate…» (quien puede editar): el mismo diálogo y las mismas reglas que el Excel (solo añade, lo nuevo entra como Propuesto, un paso de deshacer en la vista elegida). Los tipos sin equivalente NAF (Requirement, Artifact, Junction…) y las relaciones hacia ellos salen en la lista de errores con su motivo. Sin «NAF código», cada elemento recibe el siguiente código libre de su prefijo. Un Flow entre dos nodos crea el flujo con «emite», «recibe» y la needline si falta.
 - No se importan los diagramas ni las trazas a requisitos.
-- «Notación: NAF / ArchiMate», junto a «Color por»: cada persona elige (se recuerda en el navegador). En ArchiMate las cajas llevan el color de su capa ArchiMate y el icono de su tipo, y las líneas el estilo de su relación; «Color por» no se aplica. El SVG y el PNG de la vista salen con la notación en uso; el PDF y el Markdown siguen en NAF.
+- «Notación: NAF / ArchiMate», junto a «Color por»: cada persona elige (se recuerda en el navegador). En ArchiMate las cajas llevan el color de su capa ArchiMate y el icono de su tipo, y las líneas el estilo de su relación; «Color por» no se aplica. El SVG, el PNG y el PlantUML salen con la notación en uso; el PDF y el Markdown siguen en NAF.
+
+## Exportar y PlantUML
+
+- «Exportar…» está en la lista de vistas (abre con *Proyecto completo*) y en la barra de la vista (abre con *Vista actual*; sin vista abierta, esa opción sale deshabilitada).
+  - Vista actual: imagen SVG, imagen PNG, Markdown, PlantUML.
+  - Proyecto completo: Markdown (vistas aprobadas), ArchiMate (.xml), PlantUML (todas las vistas), Documento PDF (con su origen) y la matriz de trazabilidad en Excel. «Exportar a Excel» de la pantalla Matriz sigue ahí.
+- PlantUML (`vista-<NAF>-<id>.puml` o `arquitectura-<proyecto>.puml`): un bloque `@startuml … @enduml` por vista, en orden de la NAF Grid, con título y estado. PlantUML coloca las cajas a su manera: las posiciones del lienzo no se conservan.
+  - NAF: `rectangle` con el tipo como estereotipo y el color de su fila; `descompone` como composición (`*--`).
+  - ArchiMate: `!include <archimate/Archimate>` y las macros de la biblioteca de PlantUML (Strategy_Capability, Business_Actor, Technology_Node…), con las mismas equivalencias que el `.xml`.
+  - En una L3, cada flujo de información de una needline sale como una flecha de su emisor a su receptor (Rel_Flow en ArchiMate); una needline sin flujos sale como «intercambia». Los requisitos trazados van como comentario (`' C1-1: REQ-1, REQ-2`), no se dibujan.
+  - Las etiquetas van en una sola línea y entre comillas: un nombre no puede colar órdenes de PlantUML.
+  - Se prueba con PlantUML 1.2025.4 real (`tests/arquitectura/plantuml-real.test.mjs`; descarga el `.jar` a `tests/.cache/` o usa `PLANTUML_JAR`; se omite sin Java).
 
 ## App de escritorio (macOS)
 
 - `escritorio/` (Tauri) y `motor/almacen/` (almacén en Rust) son copia de los de Modular. La app se llama «Vértice Arquitectura» (`es.vertice.arquitectura`), así convive con Vértice instalado.
 - Se compila en GitHub (Actions › «Escritorio · macOS» › Run workflow) o en Codemagic (`codemagic.yaml`, workflow `tauri-macos-build`). Sale un `.dmg` universal (Apple Silicon e Intel) sin firmar: la primera vez, clic derecho › Abrir (o Ajustes › Privacidad y seguridad › Abrir igualmente).
 - Proyecto de ejemplo para el escritorio: `examples/proyecto-ejemplo.vertice` (Requisitos y Arquitectura de la demostración, sin registro de usuarios). Se carga en la pantalla inicial con «Importar…» (Copia completa) en una carpeta vacía; luego, en «Usuarios», «Crear registro» te deja como superusuario.
-- En el escritorio las descargas (SVG, PNG, Markdown, Excel, PDF, ArchiMate) abren el diálogo nativo de guardar.
+- En el escritorio las descargas (SVG, PNG, Markdown, PlantUML, Excel, PDF, ArchiMate) abren el diálogo nativo de guardar.
 
 ## Tamaño del lienzo
 

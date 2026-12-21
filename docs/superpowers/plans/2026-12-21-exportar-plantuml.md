@@ -39,7 +39,7 @@
 
 ---
 
-### Tarea 1: `js/plantuml.js`, el texto PlantUML
+### Task 1: `js/plantuml.js`, el texto PlantUML
 
 **Ficheros:**
 - Crear: `app/modulos/arquitectura/js/plantuml.js`
@@ -120,7 +120,7 @@
 
 - [ ] **Paso 7: commit.** «Arquitectura: exportación a PlantUML (texto .puml)».
 
-### Tarea 2: ventana «Exportar», que sustituye a los botones sueltos
+### Task 2: ventana «Exportar», que sustituye a los botones sueltos
 
 **Ficheros:**
 - Modificar: `app/modulos/arquitectura/js/formularios.js` (`dialogoExportar`)

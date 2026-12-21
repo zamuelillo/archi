@@ -95,3 +95,8 @@ body.pagina>main#main{max-width:none;padding-bottom:16px}
 .lineas-base #lb-detalle { margin-top: 12px; }
 .lineas-base td.aviso-fl{background:#fff4d6;font-weight:600;color:#b3261e}
 .lineas-base .aviso-lb{background:#fff4d6;padding:4px 6px}
+.modal fieldset.f{border:1px solid var(--line,#d6dbe1);border-radius:10px;padding:8px 12px;margin:0;display:grid;gap:6px}
+.modal fieldset.f legend{font-size:12px;color:var(--muted);padding:0 4px}
+.modal .f-radio{display:flex;align-items:center;gap:8px;font-size:14px;color:inherit;cursor:pointer}
+.modal .f-radio:has(input:disabled){opacity:.55;cursor:default}
+.modal [hidden]{display:none!important}

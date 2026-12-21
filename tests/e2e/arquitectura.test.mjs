@@ -17,6 +17,15 @@ test('el módulo abre desde la pantalla inicial', async () => {
 });
 
 /* Abre el módulo y espera al almacén; devuelve la página. */
+/* Ventana «Exportar»: la abre desde la vista o la barra lateral, elige alcance, formato (y origen del PDF) y pulsa Exportar. */
+async function pulsarExportar(page, { desde = 'vista', alcance, formato, origen }) {
+  await page.click(desde === 'vista' ? '#btn-exportar-vista' : '#btn-exportar');
+  await page.waitForSelector('.modal input[name="formato"]');
+  if (alcance) await page.check(`.modal input[name="alcance"][value="${alcance}"]`);
+  await page.check(`.modal input[name="formato"][value="${formato}"]`);
+  if (origen) await page.selectOption('.modal select[name="origen"]', origen);
+  await page.click('#f-ok');
+}
 async function abrir(ruta = 'modulos/arquitectura/index.html', { demo = false } = {}) {
   const page = await pagina(E);
   await page.ir(ruta);
@@ -371,19 +380,19 @@ test('exportación: SVG, PNG (firma PNG) y Markdown de la vista, y Markdown del 
     const { vista } = await crearC1(page, 'Cap "con" comillas');
     await page.waitForSelector('svg g[data-id]');
     const fs = await import('node:fs');
-    const bajar = async sel => { const [d] = await Promise.all([page.waitForEvent('download'), page.locator(sel).click()]); return { nombre: d.suggestedFilename(), datos: fs.readFileSync(await d.path()) }; };
-    const png = await bajar('#btn-exp-png');
+    const bajar = async o => { const [d] = await Promise.all([page.waitForEvent('download'), pulsarExportar(page, o)]); return { nombre: d.suggestedFilename(), datos: fs.readFileSync(await d.path()) }; };
+    const png = await bajar({ formato: 'png' });
     assert.equal(png.nombre, `vista-C1-${vista}.png`);
     assert.deepEqual([...png.datos.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    const svg = await bajar('#btn-exp-svg');
+    const svg = await bajar({ formato: 'svg' });
     assert.equal(svg.nombre, `vista-C1-${vista}.svg`);
     assert.match(svg.datos.toString(), /<style>[\s\S]*<\/style>/);
-    const md = await bajar('#btn-exp-md');
+    const md = await bajar({ formato: 'md' });
     assert.equal(md.nombre, `vista-C1-${vista}.md`);
     assert.ok(md.datos.toString().startsWith('## [Vista C1] Capability Taxonomy ('));
     assert.match(md.datos.toString(), /#quot;con#quot;/);
     await page.evaluate(async id => { const A = window.__arq.almacen; await A.guardarVista({ ...A.modelo().vistas.get(id), estado: 'Aprobado' }); window.__arq.redibujar(); }, vista);
-    const pr = await bajar('#btn-exp-proyecto');
+    const pr = await bajar({ desde: 'nav', formato: 'md' });
     assert.match(pr.nombre, /^arquitectura-.+\.md$/);
     assert.match(pr.datos.toString(), /^# Arquitectura — [\s\S]*## \[Vista C1\]/);
     assert.deepEqual(erroresReales(page), []);
@@ -535,7 +544,7 @@ test('posiciones: una caja en x -400 queda dentro del dibujo y del SVG exportado
     assert.ok(x >= vx && x + c.w <= vx + vw, `x ${x} fuera de ${d.viewBox}`);
     assert.ok(y >= vy && y + c.h <= vy + vh, `y ${y} fuera de ${d.viewBox}`);
     const fs = await import('node:fs');
-    const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('#btn-exp-svg').click()]);
+    const [dl] = await Promise.all([page.waitForEvent('download'), pulsarExportar(page, { formato: 'svg' })]);
     assert.match(fs.readFileSync(await dl.path()).toString(), /data-x="-400"/);
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
@@ -1401,7 +1410,7 @@ test('archimate: exportar e importar en un proyecto vacío da el mismo modelo', 
   let xml, esperado;
   try {
     await demo.waitForFunction(() => window.__arq.almacen.modelo().elementos.size > 0);
-    const [d] = await Promise.all([demo.waitForEvent('download'), demo.click('#btn-exp-archimate')]);
+    const [d] = await Promise.all([demo.waitForEvent('download'), pulsarExportar(demo, { desde: 'nav', formato: 'archimate' })]);
     assert.match(d.suggestedFilename(), /^arquitectura-.+-archimate\.xml$/);
     xml = fs.readFileSync(await d.path(), 'utf8');
     const bien = await demo.evaluate(t => { const doc = new DOMParser().parseFromString(t, 'application/xml'); return !doc.querySelector('parsererror') && doc.documentElement.localName === 'model'; }, xml);
@@ -1454,7 +1463,7 @@ test('notación ArchiMate: el selector repinta y se recuerda al recargar', async
     await page.evaluate(v => window.__arq.redibujar(v), vista);
     await page.waitForSelector('#lienzo .icono-am');
     assert.equal(await page.locator('#sel-notacion').inputValue(), 'archimate');
-    const [d] = await Promise.all([page.waitForEvent('download'), page.locator('#btn-exp-svg').click()]);
+    const [d] = await Promise.all([page.waitForEvent('download'), pulsarExportar(page, { formato: 'svg' })]);
     const fs = await import('node:fs');
     assert.match(fs.readFileSync(await d.path(), 'utf8'), /icono-am/, 'el SVG exportado sale con la notación en uso');
     await page.selectOption('#sel-notacion', 'naf');
@@ -1472,7 +1481,7 @@ test('escritorio: las descargas usan el diálogo nativo y se escriben en base64'
       window.__TAURI__ = { core: { invoke: async (orden, args) => { window.__llamadas.push([orden, args]); return orden === 'elegir_guardar' ? '/Users/ana/arq.xml' : null; } } };
       window.__arq.io.tipo = 'escritorio';
     });
-    await page.click('#btn-exp-archimate');
+    await pulsarExportar(page, { desde: 'nav', formato: 'archimate' });
     await page.waitForFunction(() => window.__llamadas.some(([o]) => o === 'write_b64'));
     const [guardar, escribir] = await page.evaluate(() => window.__llamadas);
     assert.equal(guardar[0], 'elegir_guardar'); assert.match(guardar[1].nombre, /-archimate\.xml$/);
@@ -1717,15 +1726,13 @@ test('documento PDF: estado actual y línea base, y aviso sin vistas aprobadas',
   try {
     const fs = await import('node:fs');
     const pdf = async (origen, nombre) => {
-      await page.click('#btn-doc-pdf'); await page.waitForSelector('.modal select[name="origen"]');
-      await page.selectOption('.modal select[name="origen"]', origen);
-      const [d] = await Promise.all([page.waitForEvent('download'), page.click('#f-ok')]);
+      const [d] = await Promise.all([page.waitForEvent('download'), pulsarExportar(page, { desde: 'nav', formato: 'pdf', origen })]);
       assert.match(d.suggestedFilename(), nombre);
       return fs.readFileSync(await d.path()).toString('latin1');
     };
     /* Sin vistas aprobadas: aviso y sin descarga. */
     await page.evaluate(async () => { const A = window.__arq.almacen; await A.crearVista({ codigoNaf: 'C1' }); window.__arq.redibujar(); });
-    await page.click('#btn-doc-pdf'); await page.selectOption('.modal select[name="origen"]', 'actual'); await page.click('#f-ok');
+    await pulsarExportar(page, { desde: 'nav', formato: 'pdf', origen: 'actual' });
     await page.waitForFunction(() => /No hay vistas aprobadas/.test(document.querySelector('#toast')?.textContent || ''));
     const ids = await modeloLineasBase(page);
     await como(page, 'eva');
@@ -1793,6 +1800,64 @@ test('flujos: Ctrl+Z y Ctrl+Y deshacen y rehacen dentro de la pantalla Flujos', 
     await page.keyboard.press('Control+y');
     await page.waitForFunction(() => /IE-9/.test(document.querySelector('#tabla-fl-catalogo')?.textContent || ''));
     assert.equal(await hay(), true);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('exportar: la ventana abre con el alcance de donde se pulsa; sin vista, Vista actual deshabilitado', async () => {
+  const page = await abrir();
+  try {
+    await crearC1(page); await page.waitForSelector('svg g[data-id]');
+    await page.click('#btn-exportar-vista');
+    assert.ok(await page.locator('.modal input[name="alcance"][value="vista"]').isChecked());
+    assert.match(await page.locator('.modal').innerText(), /C1/);
+    await page.click('#f-cancelar');
+    await page.click('#btn-exportar');
+    assert.ok(await page.locator('.modal input[name="alcance"][value="proyecto"]').isChecked());
+    await page.click('#f-cancelar');
+    await page.click('#btn-matriz');
+    await page.click('#btn-exportar');
+    assert.ok(await page.locator('.modal input[name="alcance"][value="vista"]').isDisabled());
+    assert.ok(await page.locator('.modal input[name="alcance"][value="proyecto"]').isChecked());
+    await page.click('#f-cancelar');
+    for (const id of ['#btn-exp-svg', '#btn-exp-png', '#btn-exp-md', '#btn-exp-proyecto', '#btn-exp-archimate', '#btn-doc-pdf']) assert.equal(await page.locator(id).count(), 0, id);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('exportar: el origen solo con PDF y la notación solo con SVG, PNG y PlantUML', async () => {
+  const page = await abrir();
+  try {
+    await crearC1(page); await page.waitForSelector('svg g[data-id]');
+    await page.selectOption('#sel-notacion', 'archimate');
+    await page.click('#btn-exportar');
+    const origen = page.locator('.modal select[name="origen"]'), notacion = page.locator('.modal #f-notacion');
+    await page.check('.modal input[name="formato"][value="md"]'); assert.ok(!(await origen.isVisible())); assert.ok(!(await notacion.isVisible()));
+    await page.check('.modal input[name="formato"][value="pdf"]'); assert.ok(await origen.isVisible());
+    await page.check('.modal input[name="formato"][value="puml"]'); assert.ok(!(await origen.isVisible())); assert.ok(await notacion.isVisible());
+    assert.match(await notacion.innerText(), /ArchiMate/);
+    await page.check('.modal input[name="formato"][value="md"]');
+    const [d] = await Promise.all([page.waitForEvent('download'), page.click('#f-ok')]);
+    assert.match(d.suggestedFilename(), /\.md$/);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('exportar: PlantUML de la vista y del proyecto, y matriz Excel desde la ventana', async () => {
+  const page = await abrir();
+  try {
+    const fs = await import('node:fs');
+    const { vista } = await crearC1(page); await page.waitForSelector('svg g[data-id]');
+    const bajar = async o => { const [d] = await Promise.all([page.waitForEvent('download'), pulsarExportar(page, o)]); return { nombre: d.suggestedFilename(), texto: fs.readFileSync(await d.path(), 'utf8') }; };
+    const v = await bajar({ formato: 'puml' });
+    assert.equal(v.nombre, `vista-C1-${vista}.puml`); assert.ok(v.texto.startsWith('@startuml'));
+    assert.ok(!v.texto.includes('!include'));
+    await page.selectOption('#sel-notacion', 'archimate');
+    assert.ok((await bajar({ formato: 'puml' })).texto.includes('!include <archimate/Archimate>'));
+    const n = await page.evaluate(() => window.__arq.almacen.modelo().vistas.size);
+    const p = await bajar({ desde: 'nav', formato: 'puml' });
+    assert.match(p.nombre, /^arquitectura-.+\.puml$/); assert.equal((p.texto.match(/^@startuml/gm) || []).length, n);
+    assert.match((await bajar({ desde: 'nav', formato: 'excel' })).nombre, /\.xlsx$/);
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
