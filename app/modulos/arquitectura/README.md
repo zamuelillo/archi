@@ -131,6 +131,7 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 
 - `escritorio/` (Tauri) y `motor/almacen/` (almacén en Rust) son copia de los de Modular. La app se llama «Vértice Arquitectura» (`es.vertice.arquitectura`), así convive con Vértice instalado.
 - Se compila en GitHub (Actions › «Escritorio · macOS» › Run workflow) o en Codemagic (`codemagic.yaml`, workflow `tauri-macos-build`). Sale un `.dmg` universal (Apple Silicon e Intel) sin firmar: la primera vez, clic derecho › Abrir (o Ajustes › Privacidad y seguridad › Abrir igualmente).
+- Proyecto de ejemplo para el escritorio: `examples/proyecto-ejemplo.vertice` (Requisitos y Arquitectura de la demostración, sin registro de usuarios). Se carga en la pantalla inicial con «Importar…» (Copia completa) en una carpeta vacía; luego, en «Usuarios», «Crear registro» te deja como superusuario.
 - En el escritorio las descargas (SVG, PNG, Markdown, Excel, PDF, ArchiMate) abren el diálogo nativo de guardar.
 
 ## Tamaño del lienzo
