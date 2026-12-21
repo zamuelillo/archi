@@ -91,8 +91,8 @@ Son los mismos elementos y relaciones que dibuja el lienzo (`elementosDeVista`, 
   - Una etiqueta nunca puede empezar una línea, así que no puede formar una orden de PlantUML.
 - **Requisitos trazados:** un comentario `' <código>: REQ-1, REQ-2` antes de cada elemento. No se dibujan.
 - **Flujos:**
-  - Un flujo L3 (`informacion`) con emisor y receptor (nodos) es una flecha de flujo del emisor al receptor, con la etiqueta del flujo. Sus `emite`/`recibe`/`transporta` no salen aparte.
-  - Si le falta alguno, es una caja más y genera el aviso que ya usa ArchiMate: «El flujo X no tiene emisor y receptor…».
+  - Los flujos (`informacion`) no son cajas de ninguna vista; el lienzo de la L3 los cuenta sobre cada needline. En PlantUML, cada needline (`intercambia`) que lleva flujos se sustituye por una flecha por flujo, del emisor al receptor, con «código nombre» (`Rel_Flow` en ArchiMate). Una needline sin flujos sale como «intercambia». *(Ajustado al implementar: el diseño original suponía flujos dentro de la vista.)*
+  - Un flujo sin emisor o receptor no aparece en ningún diagrama y genera el aviso «El flujo X no tiene emisor y receptor: no aparece en ningún diagrama.» cuando el fichero incluye alguna needline.
 - **Vista vacía:** un bloque válido con `note "Vista sin elementos" as N1`.
 
 ### Notación NAF
