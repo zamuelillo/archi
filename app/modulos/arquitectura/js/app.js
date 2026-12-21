@@ -19,6 +19,7 @@ import { pintarLineasBase, libroLineaBase } from './lineas-base-ui.js';
 import { asignarConexiones, crearFlujo, convertirEnlacesDirectos, enlacesDirectos } from './flujos.js';
 import { pintarFlujos, libroFlujos } from './flujos-ui.js';
 import { plantilla as plantillaExcel, leerLibro, analizar as analizarExcel, ejecutar as ejecutarImportacion } from './importar.js';
+import { arbolDeDocumento, libroDeArchimate, ILEGIBLE as ARCHIMATE_ILEGIBLE } from './archimate.js';
 import { pintarPanel, pintarAvisos } from './panel.js';
 import { dibujarVista, entradaDisposicion } from './dibujo.js';
 import { colocarVista, disponerCajas, recolocarSeleccion } from './disposicion.js';
@@ -65,13 +66,13 @@ function irAElemento(id) {
 const falla = e => toast((e && e.message) || String(e), true);
 async function intentar(f, ok) { try { const r = await f(); if (ok) toast(ok); return r; } catch (e) { falla(e); } }
 
-const { pintarMatriz, exportarVista, exportarProyecto, cargarXlsx, cargarPdf, descargar, codigoProyecto } = crearSalidas({ $, modelo, vistaActual, reqs: () => X.reqs, colorPor: () => X.colorPor, io: () => X.io, P: () => X.P, falla });
+const { pintarMatriz, exportarVista, exportarProyecto, exportarArchimate, cargarXlsx, cargarPdf, descargar, codigoProyecto } = crearSalidas({ $, modelo, vistaActual, reqs: () => X.reqs, colorPor: () => X.colorPor, io: () => X.io, P: () => X.P, falla });
 
 let tutorial = null;
 const ITINERARIOS = [{ id: 'basico', titulo: 'Primeros pasos', desc: 'Vistas, lienzo, panel, trazas a requisitos, avisos y exportar.', pasos: [
   { t: 'Bienvenido a ' + NOMBRE, x: 'Este módulo dibuja las vistas NAFv4 del modelo de arquitectura guardado en la carpeta compartida del proyecto.' },
   { t: 'Tus roles', x: 'Aquí ves tus roles en este módulo. Los asigna su administrador en la pantalla inicial.', sel: '#mis-roles' },
-  { t: 'Las vistas', x: 'A la izquierda, las vistas agrupadas por fila NAF: capacidades (C), lógica (L), servicios (S) y recursos (P). Elige una para dibujarla; la Matriz muestra la trazabilidad completa. Si alguien más tiene la misma vista abierta, la cabecera dice «También aquí: …»; «Importar Excel…» añade elementos y relaciones desde una hoja (hay plantilla), y el administrador tiene aquí también los Ajustes del módulo.', sel: '#lista-vistas' },
+  { t: 'Las vistas', x: 'A la izquierda, las vistas agrupadas por fila NAF: capacidades (C), lógica (L), servicios (S) y recursos (P). Elige una para dibujarla; la Matriz muestra la trazabilidad completa. Si alguien más tiene la misma vista abierta, la cabecera dice «También aquí: …»; «Importar Excel…» e «Importar ArchiMate…» añaden elementos y relaciones desde una hoja (hay plantilla) o desde un modelo ArchiMate, y el administrador tiene aquí también los Ajustes del módulo.', sel: '#lista-vistas' },
   { t: 'El lienzo', x: 'Rueda del ratón o pellizco (panel táctil o dos dedos) para acercar y alejar; arrastra el fondo para desplazar. Haz clic en una caja para seleccionarla; si puedes editar, arrástrala para moverla. Mayús+clic o Mayús+arrastre en el fondo seleccionan varias, y las flechas las mueven. Para dibujar con más sitio, «Lista de vistas» y «Ficha» (arriba a la derecha) ocultan esas columnas.', sel: '#lienzo' },
   { t: 'Disposición', x: 'Recoloca la vista o la selección, alinea y distribuye las cajas, activa la rejilla y deshaz o rehaz (Ctrl+Z, Ctrl+Y). Mover cajas no cambia la aprobación de la vista.', sel: '#barra-disp' },
   { t: 'Modelar en el lienzo', x: 'Arrastra un tipo de la paleta al lienzo para crear un elemento (o púlsalo). Con una caja seleccionada, arrastra el punto de su borde derecho hasta otra para relacionarlas. Ctrl+Z deshace lo creado.', sel: '#paleta' },
@@ -81,7 +82,7 @@ const ITINERARIOS = [{ id: 'basico', titulo: 'Primeros pasos', desc: 'Vistas, li
   { t: 'Líneas base', x: '«Líneas base» congela las vistas aprobadas con un hash (las crea y cierra el responsable) y compara cada una con el estado actual: qué vistas, elementos, relaciones y trazas han cambiado. «Ver» enseña la vista tal como quedó, en solo lectura, y «Excel» la exporta.', sel: '#btn-lineas' },
   { t: 'Documento de arquitectura', x: '«Documento PDF…» genera el documento técnico: portada, índice, una sección por vista aprobada con su diagrama y tablas, y anexos con la matriz, los flujos y los bloqueantes. Puede salir del estado actual o de una línea base cerrada.', sel: '#btn-doc-pdf' },
   { t: 'Avisos', x: 'Aquí se listan los problemas del modelo (relaciones o campos que faltan, elementos huérfanos) y los conflictos con otros usuarios.', sel: '#avisos' },
-  { t: 'Exportar', x: 'Cada vista se exporta como SVG, PNG o Markdown; el proyecto completo, en un solo Markdown.', sel: '#btn-exp-proyecto' },
+  { t: 'Exportar', x: 'Cada vista se exporta como SVG, PNG o Markdown; el proyecto completo, en un solo Markdown o en ArchiMate (.xml) para abrirlo en Archi o Sparx EA.', sel: '#btn-exp-proyecto' },
   { t: 'Buscar', x: 'Pulsa «Buscar» o Ctrl K para encontrar un elemento.', sel: '#vx-buscar' }] }];
 
 async function iniciar() {
@@ -160,7 +161,7 @@ function pintar() {
       <div class="row barra-disp" id="barra-disp" role="toolbar" aria-label="Disposición de la vista" hidden></div>
     </div>
     <div id="disposicion">
-      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'matriz' ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'flujos' ? ' on' : ''}" id="btn-flujos" title="Flujos de información L3 y su cobertura en P3">Flujos</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'lineas' ? ' on' : ''}" id="btn-lineas" title="Congelar las vistas aprobadas y compararlas con el estado actual">Líneas base</button><button type="button" class="btn sm vista-item" id="btn-exp-proyecto" title="Todas las vistas aprobadas en un solo Markdown">Exportar proyecto (Markdown)</button><button type="button" class="btn sm vista-item" id="btn-doc-pdf" title="Documento de arquitectura en PDF: estado actual o una línea base cerrada">Documento PDF…</button>${ed ? '<button type="button" class="btn sm vista-item" id="btn-importar" title="Añadir elementos y relaciones desde una hoja de Excel">Importar Excel…</button>' : ''}${esAdmin() ? '<button type="button" class="btn sm vista-item" id="btn-ajustes" title="Ajustes del módulo para todo el equipo">Ajustes</button>' : ''}<div id="vistas-grupos"></div><div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div></nav>
+      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'matriz' ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'flujos' ? ' on' : ''}" id="btn-flujos" title="Flujos de información L3 y su cobertura en P3">Flujos</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'lineas' ? ' on' : ''}" id="btn-lineas" title="Congelar las vistas aprobadas y compararlas con el estado actual">Líneas base</button><button type="button" class="btn sm vista-item" id="btn-exp-proyecto" title="Todas las vistas aprobadas en un solo Markdown">Exportar proyecto (Markdown)</button><button type="button" class="btn sm vista-item" id="btn-exp-archimate" title="El proyecto en ArchiMate Open Exchange, para Archi, Sparx EA y otras herramientas">Exportar ArchiMate (.xml)</button><button type="button" class="btn sm vista-item" id="btn-doc-pdf" title="Documento de arquitectura en PDF: estado actual o una línea base cerrada">Documento PDF…</button>${ed ? '<button type="button" class="btn sm vista-item" id="btn-importar" title="Añadir elementos y relaciones desde una hoja de Excel">Importar Excel…</button><button type="button" class="btn sm vista-item" id="btn-importar-archimate" title="Añadir elementos y relaciones desde un modelo ArchiMate (.xml)">Importar ArchiMate…</button>' : ''}${esAdmin() ? '<button type="button" class="btn sm vista-item" id="btn-ajustes" title="Ajustes del módulo para todo el equipo">Ajustes</button>' : ''}<div id="vistas-grupos"></div><div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div></nav>
       <div id="lienzo" aria-label="Lienzo de la vista"></div>
       <aside id="panel" aria-label="Elemento seleccionado"></aside>
     </div>
@@ -169,7 +170,9 @@ function pintar() {
   $('#btn-exp-proyecto').onclick = exportarProyecto;
   $('#btn-doc-pdf').onclick = generarDocumento;
   if ($('#btn-ajustes')) $('#btn-ajustes').onclick = editarAjustes;
-  if ($('#btn-importar')) $('#btn-importar').onclick = importarExcel;
+  if ($('#btn-importar')) $('#btn-importar').onclick = () => importarExcel();
+  if ($('#btn-importar-archimate')) $('#btn-importar-archimate').onclick = importarArchimate;
+  $('#btn-exp-archimate').onclick = async () => { const avisos = await exportarArchimate(); if (avisos.length) toast(avisos[0] + (avisos.length > 1 ? ` (y ${avisos.length - 1} aviso(s) más)` : ''), true); };
   $('#btn-matriz').onclick = () => { X.matriz = true; X.pantalla = 'matriz'; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(); };
   $('#btn-flujos').onclick = () => { X.matriz = true; X.pantalla = 'flujos'; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(); };
   $('#btn-lineas').onclick = () => { X.matriz = true; X.pantalla = 'lineas'; X.lineasUI.ver = null; X.seleccion = null; X.ficha = false; X.impacto = null; cargarLineas(); };
@@ -234,17 +237,28 @@ async function releerAjustes() {
   X.ajustes = a; pintarAvisosActual();
 }
 /* Importar desde Excel: solo añade. Deja un único paso de deshacer «importar Excel» en la vista elegida. */
-async function importarExcel() {
+/* Importar ArchiMate: mismo diálogo y reglas que el Excel; el .xml se convierte al libro del Excel. */
+function importarArchimate() {
+  const leerFichero = async f => {
+    const doc = new DOMParser().parseFromString(await f.text(), 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error(ARCHIMATE_ILEGIBLE);
+    await X.almacen.pollNow();
+    return analizarExcel(modelo(), libroDeArchimate(arbolDeDocumento(doc), modelo()));
+  };
+  return importarExcel({ leerFichero, plantilla: null, titulo: 'Importar desde ArchiMate', etiqueta: 'Modelo ArchiMate (.xml, Open Exchange)', accept: '.xml,application/xml,text/xml', falta: 'Elige primero un fichero ArchiMate.', paso: 'importar ArchiMate' });
+}
+async function importarExcel(opciones = {}) {
   if (!exige(puedeEditar())) return;
   const vistas = vistasOrdenadas().map(v => [v.id, nombreVista(v)]);
   const leerFichero = async f => { const XL = await cargarXlsx(); await X.almacen.pollNow(); return analizarExcel(modelo(), leerLibro(XL, new Uint8Array(await f.arrayBuffer()))); };
   const plantilla = async () => { try { const XL = await cargarXlsx(); descargar(new Blob([XL.write(plantillaExcel(XL), { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'plantilla-arquitectura.xlsx'); } catch (e) { falla(e); } };
-  const r = await dialogoImportar({ vistas, vista: X.matriz ? '' : (X.vista || ''), leerFichero, plantilla });
+  const { paso = 'importar Excel', ...dialogo } = opciones;
+  const r = await dialogoImportar({ vistas, vista: X.matriz ? '' : (X.vista || ''), leerFichero, plantilla, ...dialogo });
   if (!r || !exige(puedeEditar())) return;
   toast('Importando…');
   const hecho = await ejecutarImportacion(X.almacen, r.analisis, { vista: r.vista, quien: () => X.ident.cuenta, progreso: (h, t) => { if (h % 25 === 0) toast(`Importando… ${h} de ${t}`); } });
   if (r.vista) await redibujar(r.vista); else redibujar();
-  if (hecho.cambios.length) await X.disp.anotar('importar Excel', hecho.cambios);
+  if (hecho.cambios.length) await X.disp.anotar(paso, hecho.cambios);
   const { elementos: e, relaciones: n } = hecho.creados;
   if (hecho.error) toast(`Importación incompleta: se crearon ${e} elementos y ${n} relaciones; faltan ${hecho.faltan}. ${hecho.error}`, true);
   else toast(`Importados ${e} elementos y ${n} relaciones (Ctrl+Z lo deshace)`);

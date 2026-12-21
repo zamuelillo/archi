@@ -7,6 +7,7 @@ import { esc } from './formularios.js';
 import { dibujarVista } from './dibujo.js';
 import { filasMatriz, celdasDeFila, COLUMNAS } from './matriz.js';
 import { vistaMarkdown, proyectoMarkdown, svgABlob, svgAPng, nombreFichero } from './exportar.js';
+import { exportarArchimate as xmlArchimate } from './archimate.js';
 
 /* crearSalidas({ $, modelo(), vistaActual(), reqs() → Map, colorPor() → string, io(), P(), falla(e) }) */
 export function crearSalidas({ $, modelo, vistaActual, reqs, colorPor, io, P, falla }) {
@@ -63,5 +64,16 @@ export function crearSalidas({ $, modelo, vistaActual, reqs, colorPor, io, P, fa
     } catch (e) { falla(e); }
   }
 
-  return { pintarMatriz, exportarExcel, exportarVista, exportarProyecto, cargarXlsx, cargarPdf, descargar, codigoProyecto };
+  /* El proyecto en ArchiMate Open Exchange; devuelve los avisos (flujos que no se pueden expresar como Flow). */
+  async function exportarArchimate() {
+    try {
+      const ficha = await PR.leerFicha(io(), P()).catch(() => null), codigo = await codigoProyecto();
+      const titulo = [ficha?.codigo, ficha?.nombre].filter(Boolean).join(' · ') || codigo;
+      const { xml, avisos } = xmlArchimate(modelo(), { proyecto: titulo, requisitosDe: id => (reqs().get(id)?.refs || []).map(r => String(r).replace(/^req:/, '')) });
+      descargar(new Blob([xml], { type: 'application/xml;charset=utf-8' }), `arquitectura-${codigo}-archimate.xml`);
+      return avisos;
+    } catch (e) { falla(e); return []; }
+  }
+
+  return { pintarMatriz, exportarExcel, exportarVista, exportarProyecto, exportarArchimate, cargarXlsx, cargarPdf, descargar, codigoProyecto };
 }

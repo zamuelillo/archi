@@ -207,26 +207,27 @@ export function formularioAjustes(a) {
    Un solo diálogo: elegir el fichero (o bajar la plantilla), ver qué se creará y qué filas tienen error, y en qué vista
    meter lo nuevo. leerFichero(File) → análisis (o lanza un error legible); plantilla() descarga la plantilla. */
 export const MAX_ERRORES = 200;
-export function dialogoImportar({ vistas = [], vista = '', leerFichero, plantilla }) {
+export function dialogoImportar({ vistas = [], vista = '', leerFichero, plantilla, titulo = 'Importar desde Excel', etiqueta = 'Fichero Excel (.xlsx o .xls)',
+  accept = '.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel', falta = 'Elige primero un fichero Excel.' }) {
   let analisis = null;
   const n = () => analisis ? [analisis.resumen.nuevos, analisis.resumen.relNuevas] : [0, 0];
   return dialogo({
-    titulo: 'Importar desde Excel', boton: 'Importar',
+    titulo, boton: 'Importar',
     cuerpo: `<p class="muted small">Solo añade: lo que ya existe (mismo código) no se toca. Lo nuevo entra como «Propuesto».
-        <a href="#" id="imp-plantilla">Descargar la plantilla</a>.</p>
-      <label class="f"><span>Fichero Excel (.xlsx o .xls)</span><input type="file" id="imp-fichero" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"></label>
+        ${plantilla ? '<a href="#" id="imp-plantilla">Descargar la plantilla</a>.' : ''}</p>
+      <label class="f"><span>${esc(etiqueta)}</span><input type="file" id="imp-fichero" accept="${esc(accept)}"></label>
       <p id="imp-resumen" hidden></p>
       <div id="imp-errores" class="imp-errores" hidden></div>
       <label class="f"><span>Añadir a la vista</span><select name="vista"><option value="">Ninguna (solo al modelo)</option>${opciones(vistas, vista)}</select></label>`,
     leer: fm => {
-      if (!analisis) return 'Elige primero un fichero Excel.';
+      if (!analisis) return falta;
       const [e, r] = n();
       if (!e && !r) return 'No hay nada nuevo que importar.';
       return { analisis, vista: fm.vista.value || null };
     },
     alMontar: f => {
       const ok = f.querySelector('#f-ok'), err = f.querySelector('#f-err'), res = f.querySelector('#imp-resumen'), tabla = f.querySelector('#imp-errores');
-      f.querySelector('#imp-plantilla').onclick = ev => { ev.preventDefault(); plantilla(); };
+      if (plantilla) f.querySelector('#imp-plantilla').onclick = ev => { ev.preventDefault(); plantilla(); };
       f.querySelector('#imp-fichero').onchange = async ev => {
         const fichero = ev.target.files[0]; analisis = null; res.hidden = tabla.hidden = err.hidden = true; ok.textContent = 'Importar';
         if (!fichero) return;
@@ -235,7 +236,7 @@ export function dialogoImportar({ vistas = [], vista = '', leerFichero, plantill
         const s = analisis.resumen;
         res.textContent = `${s.nuevos} elementos nuevos, ${s.existen} ya existen y ${s.errores} con error · ${s.relNuevas} relaciones nuevas, ${s.relExisten} ya existen y ${s.relErrores} con error.`;
         res.hidden = false;
-        const errores = [...analisis.elementos.filter(x => x.accion === 'error').map(x => ({ fila: x.fila, hoja: 'Elementos', motivo: x.motivo })),
+        const errores = [...analisis.elementos.filter(x => x.accion === 'error').map(x => ({ fila: x.fila, hoja: x.hoja || 'Elementos', motivo: x.motivo })),
           ...analisis.relaciones.filter(x => x.accion === 'error').map(x => ({ fila: x.fila, hoja: x.hoja, motivo: x.motivo }))];
         if (errores.length) {
           tabla.innerHTML = `<table><thead><tr><th>Fila</th><th>Hoja</th><th>Motivo</th></tr></thead><tbody>${errores.slice(0, MAX_ERRORES).map(x => `<tr><td>${esc(x.fila)}</td><td>${esc(x.hoja)}</td><td>${esc(x.motivo)}</td></tr>`).join('')}</tbody></table>`

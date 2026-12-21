@@ -1394,6 +1394,47 @@ test('importar Excel: la plantilla se descarga, un fichero que no es Excel avisa
   } finally { await page.cerrar(); }
 });
 
+/* ArchiMate: intercambio (Open Exchange) y notación. */
+test('archimate: exportar e importar en un proyecto vacío da el mismo modelo', async () => {
+  const fs = await import('node:fs');
+  const demo = await abrir('modulos/arquitectura/index.html', { demo: true });
+  let xml, esperado;
+  try {
+    await demo.waitForFunction(() => window.__arq.almacen.modelo().elementos.size > 0);
+    const [d] = await Promise.all([demo.waitForEvent('download'), demo.click('#btn-exp-archimate')]);
+    assert.match(d.suggestedFilename(), /^arquitectura-.+-archimate\.xml$/);
+    xml = fs.readFileSync(await d.path(), 'utf8');
+    const bien = await demo.evaluate(t => { const doc = new DOMParser().parseFromString(t, 'application/xml'); return !doc.querySelector('parsererror') && doc.documentElement.localName === 'model'; }, xml);
+    assert.ok(bien, 'XML bien formado');
+    esperado = await demo.evaluate(() => { const M = window.__arq.almacen.modelo(); return { codigos: [...M.elementos.values()].map(e => e.codigo).sort(), relaciones: M.relaciones.size }; });
+    assert.deepEqual(erroresReales(demo), []);
+  } finally { await demo.cerrar(); }
+  const page = await abrir();
+  try {
+    /* Con una vista abierta, para que la importación sea un paso de su deshacer. */
+    const v = await page.evaluate(async () => (await window.__arq.almacen.crearVista({ codigoNaf: 'C1', nombre: 'Taxonomía' })).id);
+    await page.goto(page.url());
+    await page.waitForFunction(() => window.__arq && window.__arq.almacen);
+    await page.click('#btn-importar-archimate');
+    await page.setInputFiles('#imp-fichero', { name: 'arq.xml', mimeType: 'application/xml', buffer: Buffer.from(xml) });
+    await page.waitForSelector('#imp-resumen:not([hidden])');
+    assert.match(await page.locator('#imp-resumen').textContent(), /0 con error.*0 con error/s);
+    await page.selectOption('select[name="vista"]', v);
+    await page.click('#f-ok');
+    await page.waitForFunction(([n, r]) => window.__arq.almacen.modelo().elementos.size === n && window.__arq.almacen.modelo().relaciones.size === r, [esperado.codigos.length, esperado.relaciones]);
+    await page.waitForFunction(() => /Importados/.test(document.querySelector('#toast').textContent));
+    const real = await page.evaluate(() => { const M = window.__arq.almacen.modelo(); return { codigos: [...M.elementos.values()].map(e => e.codigo).sort(), relaciones: M.relaciones.size }; });
+    assert.deepEqual(real, esperado);
+    await page.click('#lienzo'); await page.keyboard.press('Control+z');
+    await page.waitForFunction(() => window.__arq.almacen.modelo().elementos.size === 0 && window.__arq.almacen.modelo().relaciones.size === 0);
+    await page.click('#btn-importar-archimate');
+    await page.setInputFiles('#imp-fichero', { name: 'x.xml', mimeType: 'application/xml', buffer: Buffer.from('<html><body>no</body></html>') });
+    await page.waitForFunction(() => /No se pudo leer el fichero como ArchiMate/.test(document.querySelector('#f-err')?.textContent || ''));
+    assert.equal(await page.locator('#imp-plantilla').count(), 0, 'sin plantilla');
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
 /* Flujos (fase 5.2) */
 test('flujos: un bloqueante impide enviar la L3 a revisión y se explica', async () => {
   const page = await abrir();
