@@ -12,7 +12,7 @@ const NS = 'http://www.w3.org/2000/svg';
 const ANCHO_CAJA = 180, ALTO_CAJA = 64, MARGEN = 24, CAR_LINEA = 22, MAX_LINEAS = 2;   // 22 caracteres a 12,5 px caben en los 160 px útiles de la caja
 
 /* Un color por fila NAF (nunca solo el color: cada tipo lleva además su letra). */
-const COLOR_FILA = { C: '#2f7fd8', S: '#7a52c4', L: '#1f9a6a', P: '#d9822b', A: '#7a8794' };
+export const COLOR_FILA = { C: '#2f7fd8', S: '#7a52c4', L: '#1f9a6a', P: '#d9822b', A: '#7a8794' };
 /* Capas C3: color y sigla corta (la sigla identifica la capa aunque se confundan los tonos). */
 const COLOR_CAPA = ['#8c6d3f', '#2f7fd8', '#1f9a6a', '#7a52c4', '#c2509a', '#d9822b', '#c0392b', '#4a7f8a'];
 const SIGLA_CAPA = ['CTX', 'CAP', 'APP', 'COI', 'CES', 'COM', 'IA', 'SMC'];

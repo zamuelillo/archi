@@ -71,11 +71,11 @@ function propiedades(pares) {
 const deAtributos = e => Object.entries(e.atributos || {}).filter(([k]) => nombreAtributo.has(k)).map(([k, v]) => [nombreAtributo.get(k), v]);
 
 const FILAS = 'CSLPA', orden = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
-const porVista = (a, b) => {
+export const porVista = (a, b) => {
   const fa = FILAS.indexOf((a.codigoNaf || '?')[0]), fb = FILAS.indexOf((b.codigoNaf || '?')[0]);
   return (fa < 0 ? 9 : fa) - (fb < 0 ? 9 : fb) || orden.compare(a.codigoNaf || '', b.codigoNaf || '') || orden.compare(a.id, b.id);
 };
-const porCodigo = (a, b) => orden.compare(a.codigo || a.id, b.codigo || b.id);
+export const porCodigo = (a, b) => orden.compare(a.codigo || a.id, b.codigo || b.id);
 
 /* El esquema no admite secciones vacías. */
 const seccion = (etq, items) => items.length ? `\n<${etq}>${items.join('\n')}</${etq}>` : '';
