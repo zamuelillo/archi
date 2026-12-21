@@ -3,11 +3,18 @@ package io.github.zamuelillo.archi;
 import android.app.Activity;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.Insets;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -15,6 +22,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import androidx.webkit.WebViewAssetLoader;
@@ -44,7 +52,10 @@ public class MainActivity extends Activity {
         super.onCreate(estado);
         puente = leerPuente();
         web = new WebView(this);
-        setContentView(web);
+        FrameLayout marco = new FrameLayout(this);
+        marco.addView(web);
+        setContentView(marco);
+        ajustarBarras(marco);
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -106,6 +117,33 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onSaveInstanceState(Bundle estado) { super.onSaveInstanceState(estado); web.saveState(estado); }
+
+    /* Android 15 dibuja la app bajo las barras del sistema: el marco deja el hueco de la barra de estado,
+       la de navegación, el recorte de la cámara y el teclado. Desde Android 11 se hace igual en todas las versiones. */
+    private void ajustarBarras(View marco) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getWindow().setDecorFitsSystemWindows(false);
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(Color.TRANSPARENT);
+            marco.setOnApplyWindowInsetsListener((v, i) -> {
+                Insets b = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                v.setPadding(b.left, b.top, b.right, b.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
+        pintarBarras(marco);
+    }
+    /* Fondo de las barras con el color de la app (claro u oscuro) e iconos que se vean sobre él. */
+    private void pintarBarras(View marco) {
+        boolean noche = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        marco.setBackgroundColor(noche ? 0xFF0E1514 : 0xFFEEF2F2);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            int claras = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            getWindow().getInsetsController().setSystemBarsAppearance(noche ? 0 : claras, claras);
+        }
+    }
+    @Override
+    public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); pintarBarras((View) web.getParent()); }
 
     @Override
     public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }

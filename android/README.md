@@ -5,6 +5,7 @@ Envuelve la web de `../app` (pantalla inicial, Requisitos y Arquitectura) en un 
 - La web se sirve desde los recursos del APK en `https://appassets.androidplatform.net/assets/www/` (`WebViewAssetLoader`), así los módulos ES y el almacenamiento local funcionan como en un navegador.
 - Las descargas de la web (SVG, PNG, Markdown, Excel, CSV, `.vertice`) se guardan en la carpeta **Descargas** del móvil. Lo hace `res/raw/puente.js`, inyectado en cada página, con `MainActivity.Puente`.
 - Los enlaces a otros sitios se abren en el navegador del móvil. Abrir ficheros (CSV, `.vertice`) usa el selector de Android.
+- La app respeta las barras del sistema (estado, navegación, recorte de la cámara y teclado) desde Android 11: `MainActivity.ajustarBarras` deja su hueco, con el color de fondo de la app en claro u oscuro.
 - Android 10 o posterior.
 
 ## Compilar
