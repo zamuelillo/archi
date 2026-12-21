@@ -1,6 +1,6 @@
 /* =====================================================================
    Vértice · Arquitectura — salidas: matriz de trazabilidad (en pantalla y a Excel) y exportación de vistas y proyecto.
-   descargar() es el único punto que cambiará al integrar en Modular (guardado de escritorio).
+   descargar(): en el navegador, <a download>; en la app de escritorio, diálogo nativo de guardar.
    ===================================================================== */
 import * as PR from '../../../motor/proyecto.js';
 import { esc } from './formularios.js';
@@ -34,8 +34,16 @@ export function crearSalidas({ $, modelo, vistaActual, reqs, colorPor, notacion 
   };
   /* Descarga un Blob con un <a download>; lo comparten Excel y las exportaciones de vistas. */
   function descargar(blob, nombre) {
+    /* En la app de escritorio la vista web no guarda los <a download>: diálogo nativo y escritura en base64. */
+    if (io()?.tipo === 'escritorio') return guardarEscritorio(blob, nombre).catch(falla);
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  async function guardarEscritorio(blob, nombre) {
+    const ruta = await (await import('../../../motor/escritorio.js')).elegirGuardar(nombre); if (!ruta) return;
+    const b = new Uint8Array(await blob.arrayBuffer()); let bin = '';
+    for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));
+    await window.__TAURI__.core.invoke('write_b64', { path: ruta, data: btoa(bin) });
   }
   const codigoProyecto = async () => { const ficha = await PR.leerFicha(io(), P()).catch(() => null); return nombreFichero(ficha?.codigo || P().split(/[\\/]/).filter(Boolean).pop()); };
   const opcionesMd = () => ({ requisitosDe: id => reqs().get(id)?.refs || [] });

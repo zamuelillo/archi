@@ -127,6 +127,12 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 - No se importan los diagramas ni las trazas a requisitos.
 - «Notación: NAF / ArchiMate», junto a «Color por»: cada persona elige (se recuerda en el navegador). En ArchiMate las cajas llevan el color de su capa ArchiMate y el icono de su tipo, y las líneas el estilo de su relación; «Color por» no se aplica. El SVG y el PNG de la vista salen con la notación en uso; el PDF y el Markdown siguen en NAF.
 
+## App de escritorio (macOS)
+
+- `escritorio/` (Tauri) y `motor/almacen/` (almacén en Rust) son copia de los de Modular. La app se llama «Vértice Arquitectura» (`es.vertice.arquitectura`), así convive con Vértice instalado.
+- Se compila en GitHub: Actions › «Escritorio · macOS» › Run workflow. Sale un `.dmg` universal (Apple Silicon e Intel) sin firmar: la primera vez, clic derecho › Abrir (o Ajustes › Privacidad y seguridad › Abrir igualmente).
+- En el escritorio las descargas (SVG, PNG, Markdown, Excel, PDF, ArchiMate) abren el diálogo nativo de guardar.
+
 ## Tamaño del lienzo
 
 - El módulo usa todo el ancho de la ventana y el lienzo llega hasta la cabecera de Avisos (su alto se recalcula al cambiar la ventana o la barra).

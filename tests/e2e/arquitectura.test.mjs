@@ -1464,6 +1464,25 @@ test('notación ArchiMate: el selector repinta y se recuerda al recargar', async
   } finally { await page.cerrar(); }
 });
 
+test('escritorio: las descargas usan el diálogo nativo y se escriben en base64', async () => {
+  const page = await abrir();
+  try {
+    await page.evaluate(() => {
+      window.__llamadas = [];
+      window.__TAURI__ = { core: { invoke: async (orden, args) => { window.__llamadas.push([orden, args]); return orden === 'elegir_guardar' ? '/Users/ana/arq.xml' : null; } } };
+      window.__arq.io.tipo = 'escritorio';
+    });
+    await page.click('#btn-exp-archimate');
+    await page.waitForFunction(() => window.__llamadas.some(([o]) => o === 'write_b64'));
+    const [guardar, escribir] = await page.evaluate(() => window.__llamadas);
+    assert.equal(guardar[0], 'elegir_guardar'); assert.match(guardar[1].nombre, /-archimate\.xml$/);
+    assert.equal(escribir[1].path, '/Users/ana/arq.xml');
+    assert.match(Buffer.from(escribir[1].data, 'base64').toString('utf8'), /^<\?xml/);
+    await page.evaluate(() => { window.__arq.io.tipo = 'navegador'; delete window.__TAURI__; });
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
 /* Flujos (fase 5.2) */
 test('flujos: un bloqueante impide enviar la L3 a revisión y se explica', async () => {
   const page = await abrir();
