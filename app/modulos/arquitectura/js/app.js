@@ -40,7 +40,7 @@ import { carpetaDatos } from '../../../motor/modulos.js';
 const ID = 'arquitectura', NOMBRE = "Arquitectura";
 const $ = s => document.querySelector(s);
 const toast = (m, err) => { const t = $('#toast'); t.textContent = m; t.className = err ? 'err' : ''; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, err ? 6000 : 3500); };
-const X = { disp: null, rejilla: localStorage.getItem('arq-rejilla') !== '0', io: null, ident: null, P: '', R: null, almacen: null, mensajes: [], vista: null, colorPor: 'tipo', lienzo: null, marcas: undefined, seleccion: null, ficha: false, impacto: null, conflictos: [], reqs: new Map(), resaltar: false, matriz: false, sinLista: localStorage.getItem('arq-sin-lista') === '1', sinPanel: localStorage.getItem('arq-sin-panel') === '1', ajustes: { ...AJUSTES_DEFECTO }, presencia: null, presentes: [], enVista: undefined };
+const X = { disp: null, rejilla: localStorage.getItem('arq-rejilla') !== '0', io: null, ident: null, P: '', R: null, almacen: null, mensajes: [], vista: null, colorPor: 'tipo', notacion: localStorage.getItem('arq-notacion') === 'archimate' ? 'archimate' : 'naf', lienzo: null, marcas: undefined, seleccion: null, ficha: false, impacto: null, conflictos: [], reqs: new Map(), resaltar: false, matriz: false, sinLista: localStorage.getItem('arq-sin-lista') === '1', sinPanel: localStorage.getItem('arq-sin-panel') === '1', ajustes: { ...AJUSTES_DEFECTO }, presencia: null, presentes: [], enVista: undefined };
 const INICIO = '../../inicio.html?elegir';
 const IR_A = [{ titulo: 'Pantalla inicial', sub: 'Proyecto, usuario y módulos', href: INICIO }, { titulo: 'Usuarios y roles', sub: 'Registro de usuarios del proyecto', href: '../../usuarios.html?volver=modulos/' + ID + '/index.html' }];
 const FILAS = [['C', 'Capacidades (C)'], ['L', 'Lógica (L)'], ['S', 'Servicios (S)'], ['P', 'Recursos (P)']];
@@ -66,7 +66,7 @@ function irAElemento(id) {
 const falla = e => toast((e && e.message) || String(e), true);
 async function intentar(f, ok) { try { const r = await f(); if (ok) toast(ok); return r; } catch (e) { falla(e); } }
 
-const { pintarMatriz, exportarVista, exportarProyecto, exportarArchimate, cargarXlsx, cargarPdf, descargar, codigoProyecto } = crearSalidas({ $, modelo, vistaActual, reqs: () => X.reqs, colorPor: () => X.colorPor, io: () => X.io, P: () => X.P, falla });
+const { pintarMatriz, exportarVista, exportarProyecto, exportarArchimate, cargarXlsx, cargarPdf, descargar, codigoProyecto } = crearSalidas({ $, modelo, vistaActual, reqs: () => X.reqs, colorPor: () => X.colorPor, notacion: () => X.notacion, io: () => X.io, P: () => X.P, falla });
 
 let tutorial = null;
 const ITINERARIOS = [{ id: 'basico', titulo: 'Primeros pasos', desc: 'Vistas, lienzo, panel, trazas a requisitos, avisos y exportar.', pasos: [
@@ -155,6 +155,7 @@ function pintar() {
       <div id="cab-vista" class="row"></div>
       <label class="f"><input type="checkbox" id="chk-resaltar"> Resaltar sin requisito</label>
       <label class="f">Color por<select class="inp" id="sel-color"><option value="tipo">Tipo</option><option value="capa">Capa C3</option></select></label>
+      <label class="f">Notación<select class="inp" id="sel-notacion"><option value="naf">NAF</option><option value="archimate">ArchiMate</option></select></label>
       <div class="row" id="ver-cols" role="group" aria-label="Mostrar u ocultar columnas"><button type="button" class="btn sm" id="btn-ver-lista" title="Mostrar u ocultar la lista de vistas">Lista de vistas</button><button type="button" class="btn sm" id="btn-ver-panel" title="Mostrar u ocultar la ficha del elemento">Ficha</button></div>
       <div class="row" id="acc-vista"></div>
       <div class="row paleta" id="paleta" role="toolbar" aria-label="Paleta de elementos" hidden></div>
@@ -179,6 +180,9 @@ function pintar() {
   $('#chk-resaltar').checked = X.resaltar; $('#chk-resaltar').onchange = e => { X.resaltar = e.target.checked; marcarResaltado(); };
   $('#sel-color').value = X.colorPor;
   $('#sel-color').onchange = e => { X.colorPor = e.target.value; redibujar(); };
+  $('#sel-color').disabled = X.notacion === 'archimate';
+  $('#sel-notacion').value = X.notacion;
+  $('#sel-notacion').onchange = e => { X.notacion = e.target.value; localStorage.setItem('arq-notacion', X.notacion); $('#sel-color').disabled = X.notacion === 'archimate'; redibujar(); };
   $('#btn-ver-lista').onclick = () => verColumna('lista'); $('#btn-ver-panel').onclick = () => verColumna('panel');
   pintarColumnas();
   X.lienzo?.destruir(); X.lienzo = null; redibujar();
@@ -347,7 +351,7 @@ function pintarPantallaLineas() {
     $('#acc-vista').innerHTML = '<button type="button" class="btn sm" id="btn-volver-lb">Volver</button>';
     $('#btn-volver-lb').onclick = () => { X.lineasUI.ver = null; redibujar(); };
     const clave = lb.id + '|' + v.id, estado = X.lineasUI.estadoVisor?.clave === clave ? X.lineasUI.estadoVisor.estado : undefined;
-    X.lienzo = montarLienzo(cont, dibujarVista(modeloDe(lb), v.id, { colorPor: X.colorPor }), { editable: false, estado });
+    X.lienzo = montarLienzo(cont, dibujarVista(modeloDe(lb), v.id, { colorPor: X.colorPor, notacion: X.notacion }), { editable: false, estado });
     X.lineasUI.estadoVisor = { clave };
     cont.classList.remove('editable');
     return;
@@ -597,7 +601,7 @@ function redibujar(vistaId) {
   const previas = mismo && X.lienzo ? X.lienzo.seleccion() : [];
   X.lienzo?.destruir();
   if (!X.vista) { cont.innerHTML = '<p class="muted" style="padding:16px">Todavía no hay vistas en este proyecto.</p>'; X.lienzo = null; X.seleccion = null; pintarPanelActual(); pintarAvisosActual(); pintarBarraActual(); return; }
-  X.lienzo = montarLienzo(cont, dibujarVista(modelo(), X.vista, { colorPor: X.colorPor, marcas: X.marcas }), {
+  X.lienzo = montarLienzo(cont, dibujarVista(modelo(), X.vista, { colorPor: X.colorPor, marcas: X.marcas, notacion: X.notacion }), {
     estado, alSeleccionar: id => { if (id || !X.ficha) seleccionado(id); pintarBarraActual(); },
     /* La vista va fijada: unas flechas pendientes se guardan en su vista aunque se cambie de vista antes. */
     editable: puedeEditar(), rejilla: () => X.rejilla, alMover: (vista => pos => moverCajas(pos, undefined, vista))(X.vista),

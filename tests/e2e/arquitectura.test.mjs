@@ -1435,6 +1435,35 @@ test('archimate: exportar e importar en un proyecto vacío da el mismo modelo', 
   } finally { await page.cerrar(); }
 });
 
+test('notación ArchiMate: el selector repinta y se recuerda al recargar', async () => {
+  const page = await abrir();
+  try {
+    const { vista, ids } = await crearC1(page);
+    await page.evaluate(async ([v, a, b]) => { await window.__arq.almacen.crearRelacion({ tipo: 'descompone', de: a, a: b }); window.__arq.redibujar(v); }, [vista, ids[1], ids[2]]);
+    await page.waitForSelector('#lienzo g.caja');
+    assert.equal(await page.locator('#lienzo .icono-am').count(), 0);
+    await page.selectOption('#sel-notacion', 'archimate');
+    await page.waitForSelector('#lienzo .icono-am');
+    assert.ok(await page.locator('#sel-color').isDisabled());
+    const cap = await page.evaluate(id => document.querySelector(`#lienzo g.caja[data-id="${id}"] .fondo`).style.fill, ids[1]);
+    assert.equal(cap, 'rgb(245, 222, 170)');
+    assert.ok(await page.locator('#lienzo path.arista.am-Composition').count() > 0);
+    assert.ok(await page.locator('#lienzo path.arista.am-Composition[marker-start]').count() > 0);
+    await page.goto(page.url());
+    await page.waitForFunction(() => window.__arq && window.__arq.almacen);
+    await page.evaluate(v => window.__arq.redibujar(v), vista);
+    await page.waitForSelector('#lienzo .icono-am');
+    assert.equal(await page.locator('#sel-notacion').inputValue(), 'archimate');
+    const [d] = await Promise.all([page.waitForEvent('download'), page.locator('#btn-exp-svg').click()]);
+    const fs = await import('node:fs');
+    assert.match(fs.readFileSync(await d.path(), 'utf8'), /icono-am/, 'el SVG exportado sale con la notación en uso');
+    await page.selectOption('#sel-notacion', 'naf');
+    await page.waitForFunction(() => !document.querySelector('#lienzo .icono-am') && document.querySelector('#lienzo g.caja'));
+    assert.ok(!(await page.locator('#sel-color').isDisabled()));
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
 /* Flujos (fase 5.2) */
 test('flujos: un bloqueante impide enviar la L3 a revisión y se explica', async () => {
   const page = await abrir();

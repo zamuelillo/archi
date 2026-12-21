@@ -9,8 +9,8 @@ import { filasMatriz, celdasDeFila, COLUMNAS } from './matriz.js';
 import { vistaMarkdown, proyectoMarkdown, svgABlob, svgAPng, nombreFichero } from './exportar.js';
 import { exportarArchimate as xmlArchimate } from './archimate.js';
 
-/* crearSalidas({ $, modelo(), vistaActual(), reqs() → Map, colorPor() → string, io(), P(), falla(e) }) */
-export function crearSalidas({ $, modelo, vistaActual, reqs, colorPor, io, P, falla }) {
+/* crearSalidas({ $, modelo(), vistaActual(), reqs() → Map, colorPor() → string, notacion() → string, io(), P(), falla(e) }) */
+export function crearSalidas({ $, modelo, vistaActual, reqs, colorPor, notacion = () => 'naf', io, P, falla }) {
   /* Matriz de trazabilidad: sustituye al lienzo; las celdas vacías van en ámbar y con «—». */
   function pintarMatriz() {
     const cont = $('#lienzo'), filas = filasMatriz(modelo(), reqs());
@@ -52,7 +52,7 @@ export function crearSalidas({ $, modelo, vistaActual, reqs, colorPor, io, P, fa
     const nombre = `vista-${nombreFichero(v.codigoNaf, 'X')}-${nombreFichero(v.id, 'vista')}.${formato}`;
     try {
       if (formato === 'md') return descargar(new Blob([vistaMarkdown(modelo(), v.id, opcionesMd())], { type: 'text/markdown;charset=utf-8' }), nombre);
-      const svg = dibujarVista(modelo(), v.id, { colorPor: colorPor() });
+      const svg = dibujarVista(modelo(), v.id, { colorPor: colorPor(), notacion: notacion() });
       descargar(formato === 'svg' ? svgABlob(svg) : await svgAPng(svg, 2), nombre);
     } catch (e) { falla(e); }
   }

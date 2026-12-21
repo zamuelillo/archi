@@ -17,6 +17,7 @@ body.pagina>main#main{max-width:none;padding-bottom:16px}
 .vista-svg .caja{cursor:pointer}
 .vista-svg .caja .fondo{fill:var(--surface2);stroke-width:1.5}
 .vista-svg .caja.sel .fondo{stroke-width:4;fill:var(--accent2)}
+.vista-svg .caja.sel .fondo.am{fill:var(--accent2)!important}
 .vista-svg .caja:focus{outline:none}
 .vista-svg .caja:focus-visible .fondo{stroke-width:3}
 .vista-svg text{fill:var(--ink);font-family:var(--body);font-size:12px}

@@ -6,6 +6,7 @@ import { TIPOS, VISTAS, CAPAS_C3 } from './catalogo.js';
 import { colocarVista } from './disposicion.js';
 import { elementosDeVista, relacionesDeVista } from './modelo.js';
 import { flujosPorNeedline } from './flujos.js';
+import { tipoArchimate, relacionArchimate, CAPA_ARCHIMATE } from './archimate.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const ANCHO_CAJA = 180, ALTO_CAJA = 64, MARGEN = 24, CAR_LINEA = 22, MAX_LINEAS = 2;   // 22 caracteres a 12,5 px caben en los 160 px útiles de la caja
@@ -17,6 +18,45 @@ const COLOR_CAPA = ['#8c6d3f', '#2f7fd8', '#1f9a6a', '#7a52c4', '#c2509a', '#d98
 const SIGLA_CAPA = ['CTX', 'CAP', 'APP', 'COI', 'CES', 'COM', 'IA', 'SMC'];
 const SIN_CAPA = { color: '#8a949e', sigla: '–' };
 const AMBAR = '#e0a100';
+/* Notación ArchiMate: relleno por capa e icono del tipo (16×16, trazo oscuro). */
+const COLOR_AM = { estrategia: '#f5deaa', motivacion: '#ccccff', negocio: '#ffffb5', aplicacion: '#b5ffff', tecnologia: '#c9e7b7', implementacion: '#ffe0e0' };
+const TINTA_AM = '#1b1f24';
+const c = (cx, cy, r) => ['circle', { cx, cy, r }], p = d => ['path', { d }], r = (x, y, width, height, rx = 0) => ['rect', { x, y, width, height, rx }];
+const ICONOS_AM = {
+  Capability: [p('M2 14h4v-4h4V6h4v8H2z'), p('M6 14v-4h4v4M10 10V6')],
+  Goal: [c(8, 8, 6.5), c(8, 8, 3.5), c(8, 8, 0.8)],
+  Plateau: [p('M5 4h9M3.5 8h9M2 12h9')],
+  ApplicationService: [r(1, 4, 14, 8, 4)], TechnologyService: [r(1, 4, 14, 8, 4)], BusinessService: [r(1, 4, 14, 8, 4)],
+  ApplicationInterface: [c(11, 8, 3.5), p('M1 8h6.5')],
+  BusinessActor: [c(8, 3.5, 2.5), p('M8 6v5M4 8h8M8 11l-3.5 4M8 11l3.5 4')],
+  BusinessRole: [p('M4 4h8M4 12h8M4 4a2 4 0 0 0 0 8'), ['ellipse', { cx: 12, cy: 8, rx: 2, ry: 4 }]],
+  BusinessFunction: [p('M2 15V6l6-4 6 4v9l-6-4z')],
+  BusinessObject: [r(1, 3, 14, 10), p('M1 6h14')],
+  ApplicationComponent: [r(4, 2, 11, 12), r(1.5, 4.5, 5, 2.5), r(1.5, 9, 5, 2.5)],
+  Node: [p('M1 5h10v10H1zM1 5l3-3h10v10l-3 3M11 5l3-3')],
+  Equipment: [c(6, 10, 4), c(11.5, 4.5, 2.8)],
+  CommunicationNetwork: [p('M1 12L5 4h9l-4 8z'), c(5, 4, 1.4), c(14, 4, 1.4), c(10, 12, 1.4), c(1, 12, 1.4)],
+  Constraint: [p('M4 3h11l-3 10H1zM7 3l-3 10')],
+};
+function icono(tipo) {
+  const g = el('g', { class: 'icono-am', fill: 'none', stroke: TINTA_AM, 'stroke-width': 1.2, 'stroke-linejoin': 'round' });
+  for (const [n, a] of ICONOS_AM[tipo] || [r(2, 2, 12, 12)]) g.append(el(n, a));
+  return g;
+}
+/* Marcadores de las relaciones ArchiMate: [atributos del path, marcador al inicio, marcador al final]. */
+const ESTILO_REL_AM = {
+  Composition: [{}, 'rombo', null], Realization: [{ 'stroke-dasharray': '5 3' }, null, 'hueca'], Serving: [{}, null, 'abierta'],
+  Assignment: [{}, 'punto', 'llena'], Association: [{}, null, null], Flow: [{ 'stroke-dasharray': '6 3' }, null, 'llena'],
+};
+function marcadoresAm(defs, prefijo) {
+  const m = (id, attrs, hijo) => { const k = el('marker', { id: prefijo + id, viewBox: '0 0 12 12', refX: attrs.refX, refY: 6, markerWidth: 10, markerHeight: 10, orient: 'auto-start-reverse' }); k.append(hijo); defs.append(k); };
+  m('am-rombo', { refX: 1 }, el('path', { d: 'M1 6L6 2l5 4-5 4z', style: `fill:${TINTA_AM};stroke:${TINTA_AM}` }));
+  m('am-hueca', { refX: 11 }, el('path', { d: 'M1 1l10 5-10 5z', style: `fill:#ffffff;stroke:${TINTA_AM}` }));
+  m('am-abierta', { refX: 11 }, el('path', { d: 'M1 1l10 5-10 5', style: `fill:none;stroke:${TINTA_AM}` }));
+  m('am-llena', { refX: 11 }, el('path', { d: 'M1 1l10 5-10 5z', style: `fill:${TINTA_AM};stroke:${TINTA_AM}` }));
+  m('am-punto', { refX: 3 }, el('circle', { cx: 3, cy: 6, r: 2.5, style: `fill:${TINTA_AM}` }));
+}
+
 /* Prefijo propio de cada dibujo: dos SVG en la misma página no comparten ids de recorte ni de punta de flecha. */
 let dibujos = 0;
 
@@ -53,8 +93,9 @@ export function cortarNombre(texto, ancho = CAR_LINEA, max = MAX_LINEAS) {
   return lineas;
 }
 
-function estiloElemento(e, colorPor) {
+function estiloElemento(e, colorPor, notacion) {
   const def = TIPOS[e.tipo];
+  if (notacion === 'archimate') { const t = tipoArchimate(e); return { color: '#5b6876', relleno: COLOR_AM[CAPA_ARCHIMATE[t]] || '#ffffff', am: t }; }
   if (colorPor === 'capa') {
     const i = CAPAS_C3.indexOf(e.capaC3);
     return i < 0 ? SIN_CAPA : { color: COLOR_CAPA[i], sigla: SIGLA_CAPA[i] };
@@ -68,19 +109,26 @@ function dibujarCaja(e, caja, estilo, marca, prefijo) {
   const clip = el('clipPath', { id: prefijo + 'clip-' + String(e.id).replace(/[^A-Za-z0-9_-]/g, '_') });
   clip.append(el('rect', { x: 0, y: 0, width: caja.w - 6, height: caja.h }));
   g.append(clip);
-  g.append(el('rect', { class: 'fondo', width: caja.w, height: caja.h, rx: 6, stroke: estilo.color }));
-  g.append(el('rect', { class: 'banda', width: 5, height: caja.h, rx: 2, fill: estilo.color }));
-  g.append(el('circle', { cx: 22, cy: 16, r: 10, fill: estilo.color }));
-  g.append(el('text', { class: 'letra', x: 22, y: 20, 'text-anchor': 'middle' }, estilo.sigla));
-  /* El código se recorta antes de la marca de requisitos (si la hay), que va en la esquina superior derecha. */
+  const am = !!estilo.am, tinta = am ? { style: `fill:${TINTA_AM}` } : {};
+  /* En ArchiMate el relleno va en style (gana a la hoja de estilos; la selección lo pisa con !important). */
+  g.append(el('rect', { class: 'fondo' + (am ? ' am' : ''), width: caja.w, height: caja.h, rx: 6, stroke: estilo.color, ...(am ? { style: `fill:${estilo.relleno}` } : {}) }));
+  if (!am) {
+    g.append(el('rect', { class: 'banda', width: 5, height: caja.h, rx: 2, fill: estilo.color }));
+    g.append(el('circle', { cx: 22, cy: 16, r: 10, fill: estilo.color }));
+    g.append(el('text', { class: 'letra', x: 22, y: 20, 'text-anchor': 'middle' }, estilo.sigla));
+  } else {
+    const ic = icono(estilo.am); ic.setAttribute('transform', `translate(${caja.w - (marca ? 48 : 24)},7)`);
+    ic.append(el('title', {}, estilo.am)); g.append(ic);
+  }
+  /* El código se recorta antes de la marca de requisitos (si la hay) y del icono ArchiMate, en la esquina superior derecha. */
   const clipCod = el('clipPath', { id: clip.id + '-cod' });
-  clipCod.append(el('rect', { x: 0, y: 0, width: caja.w - (marca ? 28 : 6), height: 28 }));
+  clipCod.append(el('rect', { x: 0, y: 0, width: caja.w - (marca ? 28 : 6) - (am ? 22 : 0), height: 28 }));
   g.append(clipCod);
   const gCod = el('g', { 'clip-path': `url(#${clipCod.id})` });
-  gCod.append(el('text', { class: 'codigo', x: 38, y: 20 }, e.codigo || e.id));
+  gCod.append(el('text', { class: 'codigo', x: am ? 12 : 38, y: 20, ...tinta }, e.codigo || e.id));
   g.append(gCod);
   const gNombre = el('g', { 'clip-path': `url(#${clip.id})` });
-  cortarNombre(e.nombre).forEach((linea, i) => gNombre.append(el('text', { class: 'nombre', x: 14, y: 40 + i * 14 }, linea)));
+  cortarNombre(e.nombre).forEach((linea, i) => gNombre.append(el('text', { class: 'nombre', x: am ? 12 : 14, y: 40 + i * 14, ...tinta }, linea)));
   g.append(gNombre);
   if (marca) {
     const aviso = marca.cambiado, sin = !aviso && !marca.requisitos;
@@ -96,10 +144,14 @@ function dibujarCaja(e, caja, estilo, marca, prefijo) {
 }
 
 /* Leyenda: solo lo que aparece en la vista. Devuelve el grupo y su alto. */
-function leyenda(elementos, colorPor, ancho) {
+function leyenda(elementos, colorPor, ancho, notacion) {
   const g = el('g', { class: 'leyenda' });
   const items = [];
-  if (colorPor === 'capa') {
+  if (notacion === 'archimate') {
+    const vistos = new Map();
+    for (const e of elementos) { const t = tipoArchimate(e); if (!vistos.has(t)) vistos.set(t, TIPOS[e.tipo]?.nombre || e.tipo); }
+    for (const [t, n] of vistos) items.push({ color: COLOR_AM[CAPA_ARCHIMATE[t]] || '#ffffff', sigla: '', texto: `${t} (${n})`, borde: true });
+  } else if (colorPor === 'capa') {
     const usadas = new Set(elementos.map(e => CAPAS_C3.indexOf(e.capaC3)));
     [...usadas].sort((a, b) => a - b).forEach(i => items.push(i < 0 ? { ...SIN_CAPA, texto: 'Sin capa C3' } : { color: COLOR_CAPA[i], sigla: SIGLA_CAPA[i], texto: CAPAS_C3[i] }));
   } else {
@@ -111,7 +163,7 @@ function leyenda(elementos, colorPor, ancho) {
     const w = 40 + it.texto.length * 6.4;
     if (x > 0 && x + w > ancho) { x = 0; y += 24; }
     const f = el('g', { transform: `translate(${x},${y})` });
-    f.append(el('circle', { cx: 9, cy: 9, r: 9, fill: it.color }), el('text', { class: 'letra', x: 9, y: 13, 'text-anchor': 'middle' }, it.sigla), el('text', { class: 'leyenda-txt', x: 24, y: 13 }, it.texto));
+    f.append(el('circle', { cx: 9, cy: 9, r: 9, fill: it.color, ...(it.borde ? { stroke: '#5b6876' } : {}) }), el('text', { class: 'letra', x: 9, y: 13, 'text-anchor': 'middle' }, it.sigla), el('text', { class: 'leyenda-txt', x: 24, y: 13 }, it.texto));
     g.append(f); x += w;
   }
   return { g, alto: items.length ? y + 24 : 0 };
@@ -138,15 +190,16 @@ export function entradaDisposicion(M, vistaId) {
   };
 }
 
-/* dibujarVista(M, vistaId, { colorPor, marcas }) → SVGSVGElement */
-export function dibujarVista(M, vistaId, { colorPor = 'tipo', marcas } = {}) {
+/* dibujarVista(M, vistaId, { colorPor, marcas, notacion: 'naf' | 'archimate' }) → SVGSVGElement */
+export function dibujarVista(M, vistaId, { colorPor = 'tipo', marcas, notacion = 'naf' } = {}) {
+  const am = notacion === 'archimate';
   const vista = M.vistas.get(vistaId);
   const def = vista && VISTAS[vista.codigoNaf];
   const elementos = elementosDeVista(M, vistaId), rels = relacionesDeVista(M, vistaId);
   const aristas = aristasDisposicion(rels, def);
   const dis = colocarVista(entradaDisposicion(M, vistaId));
 
-  const ley = leyenda(elementos, colorPor, Math.max(dis.ancho, 480));
+  const ley = leyenda(elementos, colorPor, Math.max(dis.ancho, 480), notacion);
   const ancho = Math.max(dis.ancho, 480) + 2 * MARGEN;
   const altoDibujo = dis.alto + MARGEN;
   const alto = altoDibujo + (ley.alto ? ley.alto + MARGEN : 0) + MARGEN;
@@ -157,6 +210,7 @@ export function dibujarVista(M, vistaId, { colorPor = 'tipo', marcas } = {}) {
   const marcador = el('marker', { id: prefijo + 'flecha', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, orient: 'auto-start-reverse' });
   marcador.append(el('path', { d: 'M0 0 L10 5 L0 10 z', class: 'punta' }));
   svg.firstChild.append(marcador);
+  if (am) marcadoresAm(svg.firstChild, prefijo);
   if (!elementos.length) svg.append(el('text', { class: 'vacio', x: ancho / 2, y: 60, 'text-anchor': 'middle' }, 'La vista no tiene elementos todavía'));
 
   /* Las posiciones guardadas pueden ser negativas: el mundo se traslada para que todo quede dentro del viewBox. */
@@ -169,7 +223,13 @@ export function dibujarVista(M, vistaId, { colorPor = 'tipo', marcas } = {}) {
     /* La flecha va siempre en el sentido real de→a, aunque la disposición use otro padre. */
     const puntos = ar.de === real.de ? ar.puntos : [...ar.puntos].reverse();
     /* «descompone» es la línea del árbol (todo–parte), sin punta; el resto lleva flecha en el sentido de→a. */
-    const p = el('path', { d: trazado(puntos), class: 'arista ' + real.tipo, ...(real.tipo === 'descompone' ? {} : { 'marker-end': `url(#${prefijo}flecha)` }), 'data-rel': real.id, 'data-de': real.de, 'data-a': real.a });
+    let marcas = real.tipo === 'descompone' ? {} : { 'marker-end': `url(#${prefijo}flecha)` }, clase = 'arista ' + real.tipo;
+    if (am) {
+      const t = relacionArchimate(real, M), [extra, ini, fin] = ESTILO_REL_AM[t] || ESTILO_REL_AM.Association;
+      clase += ' am-' + t;
+      marcas = { ...(extra['stroke-dasharray'] ? { style: `stroke-dasharray:${extra['stroke-dasharray']}` } : {}), ...(ini ? { 'marker-start': `url(#${prefijo}am-${ini})` } : {}), ...(fin ? { 'marker-end': `url(#${prefijo}am-${fin})` } : {}) };
+    }
+    const p = el('path', { d: trazado(puntos), class: clase, ...marcas, 'data-rel': real.id, 'data-de': real.de, 'data-a': real.a });
     p.append(el('title', {}, real.tipo + (real.descripcion ? ': ' + real.descripcion : '')));
     gAristas.append(p);
     /* En la L3, cada needline dice cuántos flujos de información lleva. */
@@ -181,7 +241,7 @@ export function dibujarVista(M, vistaId, { colorPor = 'tipo', marcas } = {}) {
   }
   for (const e of elementos) {
     const caja = dis.nodos.get(e.id);
-    if (caja) gCajas.append(dibujarCaja(e, caja, estiloElemento(e, colorPor), marcas?.get(e.id), prefijo));
+    if (caja) gCajas.append(dibujarCaja(e, caja, estiloElemento(e, colorPor, notacion), marcas?.get(e.id), prefijo));
   }
   mundo.append(gAristas, gCajas);
   svg.append(mundo);
