@@ -45,6 +45,8 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
   const creando = new Set();
   let parado = false;
 
+  /* En el escritorio, sin proyecto elegido la ruta saldría de la raíz del disco (y fuera del ámbito permitido). */
+  if (!String(P ?? '').trim()) throw new Error('No hay ningún proyecto abierto: elígelo o créalo en la pantalla inicial.');
   const col = abrirColeccion(io, carpetaDatos(P, 'arquitectura'), {
     quien, cliente, sondeoMs,
     alConflicto(r) {
@@ -69,8 +71,8 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
   await Promise.all(Object.values(COLECCIONES).map(nombre => new Promise((ok, ko) => {
     let primera = true;
     col.collection(nombre).onSnapshot(snap => { aplicar(nombre, snap); if (primera) { primera = false; ok(); } },
-      e => { if (primera) { primera = false; ko(new Error('No se pudo leer la colección ' + nombre + (e && e.code ? ' (' + e.code + ')' : ''))); } });
-  })));
+      e => { if (primera) { primera = false; ko(new Error('No se pudo leer la colección ' + nombre + (col.estado.error ? ': ' + col.estado.error : e && e.code ? ' (' + e.code + ')' : ''))); } });
+  }))).catch(e => { col.parar(); throw e; });
 
   const ruta = (nombre, id) => nombre + '/' + id;
   const cambio = () => { if (!parado) alCambio(); };

@@ -137,3 +137,10 @@ test('los elementos guardan sus atributos (vacío si no se dan)', async () => {
   assert.equal(b.modelo().elementos.get(f.id).atributos.criticidad, 'Alta');
   a.parar(); b.parar();
 });
+
+test('abrirModelo: sin proyecto avisa de elegirlo, y un error de lectura dice el motivo real', async () => {
+  await assert.rejects(abrirModelo(new IoSimulado(new KvMemoria()), '', { quien: () => 'x', cliente: 'x' }), /No hay ningún proyecto abierto.*pantalla inicial/);
+  const io = new IoSimulado(new KvMemoria());
+  io.listar = async () => { throw new Error('SIN_ACCESO: /Users/ana/P no está entre las carpetas permitidas'); };
+  await assert.rejects(abrirModelo(io, P, { quien: () => 'x', cliente: 'x', sondeoMs: 50 }), /No se pudo leer la colección elementos: SIN_ACCESO: \/Users\/ana\/P no está/);
+});
