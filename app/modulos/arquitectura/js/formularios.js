@@ -4,6 +4,7 @@
    ===================================================================== */
 import { TIPOS, RELACIONES, VISTAS, CAPAS_C3, ESTADOS, ATRIBUTOS, HORIZONTE_DEFECTO, CAPAS_FUNCION } from './catalogo.js';
 import { relacionPermitida } from './modelo.js';
+import { DRIVERS, codReq } from './decisiones.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const opciones = (pares, actual) => pares.map(([v, t]) => `<option value="${esc(v)}"${v === actual ? ' selected' : ''}>${esc(t)}</option>`).join('');
@@ -303,6 +304,39 @@ export function dialogoInterfaces(filas) {
       .filter(x => x.interfaz !== x.antes).map(({ antes, ...x }) => x),
   });
 }
+
+/* formularioAsr(asr, requisito) → Promise<{ driver, motivo }|null>. */
+export function formularioAsr(asr, requisito) {
+  return dialogo({
+    titulo: 'Proponer como ASR', boton: 'Proponer',
+    cuerpo: `<p>${esc(`${codReq(requisito.ref)} · ${requisito.titulo}`)}</p><label class="f"><span>Driver</span><select class="inp" name="driver">${opciones([['', 'Elige uno'], ...DRIVERS.map(d => [d, d])], asr?.driver || '')}</select></label>
+      <label class="f"><span>Por qué condiciona la arquitectura</span><textarea class="inp" name="motivo" rows="4">${esc(asr?.motivo)}</textarea></label>`,
+    leer: f => !f.driver.value ? 'Elige el driver.' : !f.motivo.value.trim() ? 'Escribe por qué condiciona la arquitectura.' : { driver: f.driver.value, motivo: f.motivo.value.trim() },
+  });
+}
+/* formularioAdr(adr, { asrs, elementos }) → Promise<datos|null>. asrs y elementos: [{ id, texto }] que se pueden marcar. */
+export function formularioAdr(d, listas) {
+  const textos = [['contexto', 'Contexto'], ['alternativas', 'Alternativas descartadas y por qué'], ['decision', 'Decisión'], ['consecuencias', 'Consecuencias'], ['riesgos', 'Riesgos asumidos (opcional)']];
+  const marcar = (nombre, t, xs) => `<fieldset class="f" data-lista="${nombre}"><legend>${t}</legend>${xs.length > 8 ? '<input class="inp" type="search" placeholder="Filtrar…" aria-label="Filtrar">' : ''}<div class="f-lista">${xs.length
+    ? xs.map(x => `<label class="f-radio"><input type="checkbox" name="${nombre}" value="${esc(x.id)}"${d[nombre].includes(x.id) ? ' checked' : ''}> <span>${esc(x.texto)}</span></label>`).join('') : '<span class="muted small">No hay ninguno.</span>'}</div></fieldset>`;
+  return dialogo({
+    titulo: d.id || (d.sustituye ? 'ADR que sustituye a ' + d.sustituye : 'Nuevo ADR'), boton: 'Guardar',
+    cuerpo: `<label class="f"><span>Título</span><input class="inp" name="titulo" value="${esc(d.titulo)}" maxlength="200"></label>`
+      + textos.map(([k, t]) => `<label class="f"><span>${t}</span><textarea class="inp" name="${k}" rows="3">${esc(d[k])}</textarea></label>`).join('')
+      + marcar('asrs', 'ASR que resuelve', listas.asrs) + marcar('elementos', 'Elementos que gobierna', listas.elementos),
+    alMontar: f => f.querySelectorAll('[data-lista] input[type="search"]').forEach(i => {
+      i.oninput = () => i.parentElement.querySelectorAll('label').forEach(l => { l.hidden = !l.textContent.toLowerCase().includes(i.value.trim().toLowerCase()); });
+      i.onkeydown = e => { if (e.key === 'Enter') e.preventDefault(); };
+    }),
+    leer: f => {
+      const marcados = n => [...f.querySelectorAll(`input[name="${n}"]:checked`)].map(c => c.value), v = k => f.querySelector(`[name="${k}"]`).value.trim();
+      return v('titulo') ? { titulo: v('titulo'), ...Object.fromEntries(textos.map(([k]) => [k, v(k)])), asrs: marcados('asrs'), elementos: marcados('elementos') } : 'El título es obligatorio.';
+    },
+  });
+}
+/* pedirMotivo(titulo, texto, boton) → Promise<string|null>. */
+export const pedirMotivo = (titulo, texto, boton) => dialogo({ titulo, boton, cuerpo: `<p>${esc(texto)}</p><label class="f"><span>Motivo</span><textarea class="inp" name="motivo" rows="3"></textarea></label>`, 
+  leer: f => f.motivo.value.trim() ? { motivo: f.motivo.value.trim() } : 'Escribe el motivo.' }).then(v => v && v.motivo);
 
 /* formularioAjustes(ajustes) → Promise<ajustes|null>. Solo el administrador; valen para todo el equipo. */
 export function formularioAjustes(a) {

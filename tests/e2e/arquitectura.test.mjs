@@ -36,6 +36,9 @@ async function abrir(ruta = 'modulos/arquitectura/index.html', { demo = false } 
       const A = window.__arq.almacen, M = A.modelo();
       for (const id of [...M.vistas.keys()]) await A.borrarVista(id);
       for (const id of [...M.elementos.keys()]) await A.borrarElemento(id);
+      /* Los ASR y ADR no se borran desde la aplicación: se quitan sus ficheros. */
+      const dir = window.__arq.dirDecisiones; for (const f of await window.__arq.io.listar(dir).catch(() => [])) await window.__arq.io.borrar(dir + '/' + f.n);
+      await A.pollNow(); M.decisiones.clear();
       window.__arq.redibujar();
       const { leerEnlaces, retirarEnlace } = await import('../../motor/enlaces.js'), PR = await import('../../motor/proyecto.js');
       const io = await PR.abrirIo(PR.identidadDemo()), P = await PR.carpetaProyecto(io);
@@ -2211,5 +2214,100 @@ test('ICD y contratos: la demo se lee en escritorio y en móvil, y exporta la fi
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'la página no se desborda'); await foto('icd-movil');
     assert.ok(await page.locator('.acuerdos').evaluate(e => { e.scrollTop = 1e6; return e.scrollTop > 0 && e.scrollTop + e.clientHeight >= e.scrollHeight - 2; }), 'se llega al final de la ficha'); await foto('icd-movil-fin');
     assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+/* ---- Decisiones: ASR y ADR ---- */
+/* Dos recursos en una P2. */
+const modeloDecisiones = page => page.evaluate(async () => {
+  const A = window.__arq.almacen, r1 = (await A.crearElemento({ tipo: 'recurso', codigo: 'R-1', nombre: 'Terminal <b>X</b>' })).id, r2 = (await A.crearElemento({ tipo: 'recurso', codigo: 'R-2', nombre: 'Nodo' })).id;
+  const v = await A.crearVista({ codigoNaf: 'P2', nombre: 'Equipos' }); await A.guardarVista({ ...v, elementos: [r1, r2] }); window.__arq.redibujar(v.id);
+  return { r1, r2 };
+});
+const LEER_REQS = `async f => { const PR = await import('../../motor/proyecto.js'), io = await PR.abrirIo(PR.identidadDemo()), ruta = (await PR.carpetaProyecto(io)) + '/requisitos/requisitos.json', d = JSON.parse((await io.leer(ruta)).texto), r = f(d); await io.escribir(ruta, JSON.stringify(d)); return r; }`;
+const cambiarRequisito = (page, id) => page.evaluate(([leer, id]) => eval(leer)(d => { const r = Object.values(d.requisitos).find(x => x.id === id); r.rev++; r.texto = 'Nuevo <i>texto</i>'; }), [LEER_REQS, id]);
+const abrirDec = async (page, id) => { await page.click('#btn-decisiones'); await page.click(id.startsWith('ADR') ? '#de-adr' : '#de-asr'); await page.click(`.acuerdos table [data-decision="${id}"]`); await page.waitForSelector('#de-detalle'); };
+const estadoDec = (page, re) => esperaTexto(page, '#de-estado', re);
+async function proponerAsr(page) {
+  await page.click('#btn-decisiones'); const b = page.locator('#tabla-candidatos [data-decision]').first(), id = await b.getAttribute('data-decision'); await b.click(); await page.click('#de-proponer');
+  await page.selectOption('.modal [name="driver"]', 'Rendimiento'); await page.fill('.modal [name="motivo"]', 'Fija <b>el bus</b>'); await page.click('#f-ok'); await estadoDec(page, /^Propuesto$/); return id;
+}
+const confirmarAsr = async (page, id, u = 'eva') => { await como(page, u); await abrirDec(page, id); await page.click('#de-confirmar'); await estadoDec(page, /^Confirmado$/); };
+async function nuevoAdr(page, { asr, elementos = [] } = {}) {
+  await page.click('#btn-decisiones'); await page.click('#de-adr'); await page.click('#de-nuevo');
+  for (const k of ['titulo', 'contexto', 'alternativas', 'decision', 'consecuencias']) await page.fill(`.modal [name="${k}"]`, `${k} <b>x</b>`);
+  if (asr) await page.check(`.modal input[name="asrs"][value="req:${asr.slice(4)}"]`); for (const e of elementos) await page.check(`.modal input[name="elementos"][value="${e}"]`);
+  await page.click('#f-ok'); await estadoDec(page, /^Propuesto$/); return (await page.locator('#tabla-adr tr.on [data-decision]').getAttribute('data-decision'));
+}
+const enviarAdr = async page => { await page.click('#de-revision'); await estadoDec(page, /^En revisión$/); };
+const aceptarAdr = async (page, id) => { await como(page, 'eva'); await abrirDec(page, id); await page.click('#de-aceptar'); await page.click('#f-ok'); await estadoDec(page, /^Aceptado/); };
+
+test('ASR: un arquitecto propone un candidato y otra persona de Requisitos lo confirma', async () => {
+  const page = await abrir();
+  try {
+    const id = await proponerAsr(page); assert.ok(await page.locator('#de-confirmar').isDisabled(), 'ana también tiene rol en Requisitos, pero lo propuso ella');
+    await confirmarAsr(page, id); await esperaTexto(page, '#avisos', /no tiene ningún ADR aceptado/); assert.equal(await page.locator('#de-detalle b').count(), 0, 'el texto sale escapado');
+    await page.evaluate(() => { document.querySelector('#avisos').open = true; }); await page.click('#btn-matriz'); await page.click(`#lista-avisos [data-ir="${id}"]`); await estadoDec(page, /^Confirmado$/);
+    await como(page, 'ana'); await page.click('#btn-decisiones'); const antes = await page.locator('#tabla-candidatos tbody tr').count(); await page.locator('#tabla-candidatos [data-decision]').first().click();
+    await page.click('#de-descartar'); await page.fill('.modal [name="motivo"]', 'No aplica'); await page.click('#f-ok'); await estadoDec(page, /^No es ASR$/); assert.equal(await page.locator('#tabla-candidatos tbody tr').count(), antes - 1);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('quien solo tiene rol en Requisitos confirma y no ve ningún botón de edición', async () => {
+  const page = await abrir();
+  try {
+    const id = await proponerAsr(page);
+    await page.evaluate(async () => { const PR = await import('../../motor/proyecto.js'), yo = PR.identidadDemo(), io = await PR.abrirIo(yo), P = await PR.carpetaProyecto(io); await PR.modificarRegistro(io, P, yo, R => PR.guardarUsuario(R, yo.cuenta, { clave: PR.usuarioDe(R, 'DEMO\\marta').clave, req: ['validador'] })); });
+    await como(page, 'marta'); await abrirDec(page, id); assert.equal(await page.locator('#de-proponer, #de-retirar, #de-otro').count(), 0); await page.click('#de-confirmar'); await estadoDec(page, /^Confirmado$/);
+    await page.click('#de-adr'); assert.equal(await page.locator('#de-nuevo').count(), 0);
+    await como(page, 'nferrer'); await abrirDec(page, id); assert.equal(await page.locator('#de-detalle button[id^="de-"]').count(), 0, 'sin rol en Requisitos ni edición, solo se lee');
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('ADR: crear, enlazar ASR y elementos, revisar y aceptar entre dos personas; después no se edita', async () => {
+  const page = await abrir();
+  try {
+    const { r1 } = await modeloDecisiones(page), asr = await proponerAsr(page), adr = await nuevoAdr(page, { asr, elementos: [r1] }); await enviarAdr(page);
+    await como(page, 'nferrer'); await abrirDec(page, adr); await page.click('#de-visto'); await estadoDec(page, /Visto bueno de .*nferrer/);
+    await como(page, 'eva'); await abrirDec(page, adr); await page.click('#de-aceptar'); await page.click('#f-ok'); await esperaTexto(page, '#toast', /no es un ASR confirmado/); await estadoDec(page, /^En revisión/);
+    await confirmarAsr(page, asr); await aceptarAdr(page, adr); assert.equal(await page.locator('#de-editar, #de-rechazar, #de-aceptar').count(), 0); assert.equal(await page.locator('#de-detalle b').count(), 0);
+    await page.click(`#de-detalle [data-decision="${asr}"]`); await estadoDec(page, /^Confirmado$/); await page.click(`#de-detalle [data-decision="${adr}"]`); await estadoDec(page, /^Aceptado/);
+    await page.click(`#de-detalle [data-ir="${r1}"]`); await esperaTexto(page, '#p-nombre', /Terminal/); await page.click('#btn-matriz'); await page.evaluate(id => window.__arq.seleccionar(id), r1); await page.click(`#panel [data-decision="${adr}"]`); await estadoDec(page, /^Aceptado/);
+    await abrirIcd(page, 'ICD.' + r1); await page.click(`#ic-adr [data-decision="${adr}"]`); await estadoDec(page, /^Aceptado/);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('cambia el requisito: ASR y ADR por revisar, se reconfirma y «Sigue valiendo»', async () => {
+  const page = await abrir();
+  try {
+    const asr = await proponerAsr(page), adr = await nuevoAdr(page, { asr }); await enviarAdr(page); await confirmarAsr(page, asr); await aceptarAdr(page, adr);
+    await cambiarRequisito(page, asr.slice(4)); await page.click('#btn-matriz'); await abrirDec(page, adr); await estadoDec(page, /por revisar/); await page.click('#de-sigue'); await page.fill('.modal [name="motivo"]', 'cabe'); await page.click('#f-ok'); await esperaTexto(page, '#toast', /ha cambiado/);
+    await page.click(`#de-detalle [data-decision="${asr}"]`); await esperaTexto(page, '#de-motivo', /rev \d+ → rev \d+/); await page.click('#de-confirmar'); await estadoDec(page, /^Confirmado$/);
+    await page.click(`#de-detalle [data-decision="${adr}"]`); await page.click('#de-sigue'); await page.fill('.modal [name="motivo"]', 'cabe'); await page.click('#f-ok'); await estadoDec(page, /^Aceptado$/);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('sustituir un ADR marca el elemento y se revisa desde su ficha', async () => {
+  const page = await abrir();
+  try {
+    const { r1, r2 } = await modeloDecisiones(page), uno = await nuevoAdr(page, { elementos: [r1] }); await enviarAdr(page); await aceptarAdr(page, uno);
+    await como(page, 'ana'); await abrirDec(page, uno); await page.click('#de-sustituir'); assert.match(await page.inputValue('.modal [name="contexto"]'), /contexto/); await page.uncheck(`.modal input[value="${r1}"]`); await page.check(`.modal input[value="${r2}"]`); await page.click('#f-ok'); await estadoDec(page, /^Propuesto$/);
+    const dos = await page.locator('#tabla-adr tr.on [data-decision]').getAttribute('data-decision'); await enviarAdr(page); await aceptarAdr(page, dos); await esperaTexto(page, '#de-pendientes', /R-1.*R-2/); await esperaTexto(page, '#tabla-adr', /Sustituido/);
+    await page.click(`#de-pendientes [data-revisado="${r2}"]`); await page.waitForFunction(id => !document.querySelector(`#de-pendientes [data-revisado="${id}"]`), r2);
+    await page.evaluate(id => window.__arq.seleccionar(id), r1); await page.click('#panel [data-revisado]'); await page.waitForFunction(() => !document.querySelector('#de-pendientes') && !document.querySelector('#panel [data-revisado]'));
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('el ADR cambia con la confirmación abierta y la aceptación se detiene', async () => {
+  const page = await abrir();
+  try {
+    const adr = await nuevoAdr(page); await enviarAdr(page); await como(page, 'eva'); await abrirDec(page, adr); await page.click('#de-aceptar');
+    await page.evaluate(async id => { const A = window.__arq.almacen, d = A.modelo().decisiones.get(id); await A.guardarDecision({ ...d, decision: 'otra' }); }, adr);
+    await page.click('#f-ok'); await esperaTexto(page, '#toast', /ha cambiado mientras lo leías/); await estadoDec(page, /^En revisión$/); assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });

@@ -4,6 +4,7 @@
    ===================================================================== */
 import { esExterno } from './catalogo.js';
 import { componentes, fronteras, contenido, cambios, vigente, basesDe } from './acuerdos.js';
+import { adrsDe } from './decisiones.js';
 import { esc } from './formularios.js';
 
 const cod = e => e.codigo || e.id;
@@ -55,6 +56,8 @@ function ficha(M, f, { filas, permisos, requisitosDe, cuenta }) {
   if (ac) partes.push(datosHtml(ac, nombres));
   if (icd && f.externo) partes.push('<p class="small muted">Es un componente externo: su ICD lo publica su proveedor. Aquí se anotan su referencia y las interfaces que nos afectan.</p>');
   if (ac && !icd && f.externa && !ac.aceptacion?.por) partes.push('<p class="small aviso-lb">Pendiente de aceptación por el otro lado.</p>');
+  const gobiernan = new Map((icd ? [f.componente, ...f.interfaces.map(i => i.interfaz)] : [...f.extremos, ...f.conexiones]).flatMap(e => adrsDe(M, e.id)).map(d => [d.id, d]));
+  if (gobiernan.size) partes.push(`<p class="small" id="ic-adr"><strong>Decisiones que lo gobiernan:</strong> ${[...gobiernan.values()].map(d => `<button type="button" class="enlace" data-decision="${esc(d.id)}">${esc(`${d.id} · ${d.titulo}`)}</button>`).join(', ')}</p>`);
   if (difs.length) partes.push(`<div id="ic-cambios" class="aviso-lb"><strong class="small">Cambios desde v${v.n}</strong><ul class="small">${difs.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>`);
   if (v?.base) { const hoy = basesDe(M, ac); partes.push(`<ul class="small" id="ic-bases">${f.extremos.map(e => `<li>${esc(`Se basa en ICD ${cod(e)}: ${v.base[e.id] || 'sin aprobar'}`)}${hoy[e.id] !== v.base[e.id] ? esc(`; vigente: ${hoy[e.id] || 'ninguno'}`) + (difs.length ? '' : ', sin cambios en lo que usa') : ''}</li>`).join('')}</ul>`); }
   if (f.estado === 'SIN DEFINIR') partes.push(`<ul>${f.flujos.map(x => `<li>${ir(x)}</li>`).join('')}</ul>`);
@@ -75,7 +78,7 @@ function ficha(M, f, { filas, permisos, requisitosDe, cuenta }) {
 }
 
 /* pintarAcuerdos(cont, { M, estado: { pestana, sel }, permisos: { editar, revisar, aprobar }, cuenta, requisitosDe, acciones })
-   acciones: pestana(p), elegir(id), ir(idElemento) y las de la ficha, que reciben su fila. Al repintar conserva el
+   acciones: pestana(p), elegir(id), ir(idElemento), decision(id) y las de la ficha, que reciben su fila. Al repintar conserva el
    desplazamiento, el foco y lo desplegado. */
 export function pintarAcuerdos(cont, { M, estado, permisos, cuenta, requisitosDe, acciones }) {
   const p = estado.pestana, comps = componentes(M, requisitosDe), fronts = fronteras(M, requisitosDe), lista = p === 'icd' ? comps : fronts, sel = lista.find(f => f.id === estado.sel);
@@ -94,6 +97,7 @@ export function pintarAcuerdos(cont, { M, estado, permisos, cuenta, requisitosDe
   for (const [k] of PESTANAS) q('#ic-' + k).onclick = () => acciones.pestana(k);
   cont.querySelectorAll('[data-acuerdo]').forEach(b => b.onclick = () => acciones.elegir(b.dataset.acuerdo));
   cont.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => acciones.ir(b.dataset.ir));
+  cont.querySelectorAll('[data-decision]').forEach(b => b.onclick = () => acciones.decision(b.dataset.decision));
   for (const k of ['editar', 'interfaz', 'interfaces', 'revision', 'visto', 'aprobar', 'retirar', 'md']) if (q('#ic-' + k)) q('#ic-' + k).onclick = () => acciones[k](sel);
   cont.querySelectorAll('details').forEach(d => { d.open = abiertos.has(d.dataset.abierto); });
   q('.acuerdos').scrollTop = scroll; if (foco) q(foco)?.focus({ preventScroll: true });

@@ -4,7 +4,7 @@
    - listaAsr, candidatos, listaAdr, adrsDe: lo que enseña la pantalla.
    - proponer, confirmar, descartar, aRevisionAdr, aceptar…: transiciones; devuelven el documento nuevo o lanzan el motivo.
      Los roles los comprueba quien llama.
-   `requisitos` es Map<ref, { ref, titulo, version, estado, tipoReq }>, o null si no se han podido leer.
+   `requisitos` es Map<ref, { ref, titulo, texto, version, estado, tipoReq }>, o null si no se han podido leer.
    ===================================================================== */
 import { porCodigo, etiqueta } from './flujos.js';
 import { ahora, clone } from '../../../motor/util.js';
@@ -12,7 +12,8 @@ import { ahora, clone } from '../../../motor/util.js';
 export const DRIVERS = ['Rendimiento', 'Fiabilidad', 'Seguridad', 'Cumplimiento', 'SWaP', 'Integración', 'Coste'];
 /* Tipos de requisito que suelen condicionar la arquitectura. */
 export const TIPOS_ASR = ['PRE', 'INT', 'SEG', 'NOR', 'RES', 'EYM'];
-const NO_LEIDOS = 'No se han podido leer los requisitos; vuelve a intentarlo';
+const PROPIO = 'No puedes decidir sobre un ASR que propusiste tú';
+export const NO_LEIDOS = 'No se han podido leer los requisitos; vuelve a intentarlo';
 
 export const codReq = ref => ref.slice(4);
 /* Es también el nombre del fichero: sin «/» ni caracteres que Windows no admite. */
@@ -59,15 +60,14 @@ export function proponer(previo, { requisito, driver, motivo }, cuenta) {
 }
 /* Lo que se confirma: se compara con lo que había en pantalla. */
 export const firmaAsr = (a, r) => JSON.stringify([a.driver, a.motivo, a.estado, r?.version]);
-const noPropio = (a, cuenta) => exigir(a?.estado === 'Propuesto' && a.propuestoPor === cuenta ? 'No puedes decidir sobre un ASR que propusiste tú' : '');
 export function confirmar(a, { requisito, visto, cuenta }) {
   exigir(a.estado === 'Confirmado' ? (a.version === requisito?.version ? 'Ese ASR ya está confirmado' : '') : a.estado !== 'Propuesto' ? 'Primero hay que proponerlo' : '');
   exigir(problemaReq(requisito) || (firmaAsr(a, requisito) !== visto ? 'El requisito o la propuesta ha cambiado mientras lo leías: revísalo y vuelve a confirmar' : ''));
-  noPropio(a, cuenta);
+  exigir(a.propuestoPor === cuenta ? PROPIO : '');
   return { ...a, estado: 'Confirmado', version: requisito.version, historial: hecho(a, 'Confirmado', cuenta, requisito.version) };
 }
 export function descartar(previo, { requisito, motivo, cuenta }) {
-  conMotivo(motivo); noPropio(previo, cuenta);
+  conMotivo(motivo); exigir(previo?.estado === 'Propuesto' && previo.propuestoPor === cuenta ? PROPIO : '');
   return { ...asrBase(previo, requisito), estado: 'No es ASR', version: requisito?.version || null, historial: hecho(previo, 'No es ASR', cuenta, motivo) };
 }
 export function retirarAsr(a, cuenta) {
