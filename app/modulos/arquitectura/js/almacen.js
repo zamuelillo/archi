@@ -1,6 +1,6 @@
 /* =====================================================================
    Vértice · Arquitectura — almacén del modelo sobre la colección del motor.
-   Un fichero JSON por elemento / relación / vista en <carpeta>/arquitectura/vertice/{elementos,relaciones,vistas}/.
+   Un fichero JSON por elemento / relación / vista en <carpeta>/arquitectura/vertice/{elementos,relaciones,vistas,acuerdos}/.
    Mantiene el modelo M en memoria (ver modelo.js) al día con los cambios propios y de otros equipos.
    ===================================================================== */
 import { acotar } from './disposicion.js';
@@ -10,10 +10,11 @@ import { ErrorCambiado } from '../../../motor/deshacer.js';
 import { siguienteId, relacionPermitida, usosDe, reabrirSiCambia, fusionarVista, fusionarPosiciones } from './modelo.js';
 import { esEnlaceDirecto } from './catalogo.js';
 
-const COLECCIONES = { elementos: 'elementos', relaciones: 'relaciones', vistas: 'vistas' };
+const COLECCIONES = { elementos: 'elementos', relaciones: 'relaciones', vistas: 'vistas', acuerdos: 'acuerdos' };
 const MAX_INTENTOS = 5;
 const MSG_CONFLICTO_ELEMENTO = 'Otro usuario cambió este elemento; revisa Conflictos';
 const MSG_CONFLICTO_VISTA = 'Otro usuario cambió esta vista; revisa Conflictos';
+const MSG_CONFLICTO_ACUERDO = 'Otro usuario cambió este documento; revisa Conflictos';
 const copia = o => JSON.parse(JSON.stringify(o));
 /* Error de conflicto con otro usuario: `conflicto` lo distingue de otros errores y `conflictos` da los ids de los registros
    que dejó esta operación en conflictos/ (para poder quitarlos si luego se resuelve). */
@@ -28,13 +29,13 @@ const MAX_POR_RUTA = 10;
 const MSG_OCUPADO = 'Otro usuario está dando de alta en este proyecto o la carpeta compartida no responde; vuelve a intentarlo en unos segundos';
 
 /* abrirModelo(io, P, { quien, cliente, alCambio, alConflicto, sondeoMs, bloqueo }) → Promise<Almacen>
-   Se resuelve cuando la carga inicial de las tres colecciones ha terminado. */
+   Se resuelve cuando la carga inicial de las cuatro colecciones ha terminado. */
 const MAX_MOVER = 3;
 const MSG_MOVER = 'Otro usuario estaba cambiando esta vista a la vez; vuelve a mover la caja';
 const espera = ms => new Promise(r => setTimeout(r, ms));
 
 export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCambio = () => {}, alConflicto = () => {}, sondeoMs = 3000, bloqueo = BLOQUEO } = {}) {
-  const M = { elementos: new Map(), relaciones: new Map(), vistas: new Map() };
+  const M = { elementos: new Map(), relaciones: new Map(), vistas: new Map(), acuerdos: new Map() };
   /* Conflictos del motor, numerados y por ruta: una escritura mira solo los llegados a su ruta desde que empezó.
      Se guardan los últimos de cada ruta: acotado por el número de documentos, nunca se pierde el de una escritura en curso. */
   let nConflictos = 0;
@@ -208,6 +209,22 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
       return copia(r.obj);
     },
 
+    /* ICD o contrato (ver acuerdos.js). El alta va bajo el bloqueo de altas: si otro lo acaba de abrir, no se pisa. */
+    async guardarAcuerdo(ac, { forzar = false } = {}) {
+      const previo = M.acuerdos.get(ac.id), obj = { ...copia(ac), rev: Math.max(previo?.rev || 0, ac.rev || 0) + 1 };
+      const guardar = async () => { const ids = await escribir('acuerdos', obj); if (ids) throw errorConflicto(MSG_CONFLICTO_ACUERDO, ids); return copia(obj); };
+      if (!previo && !ac.rev) {
+        const dirBloqueo = col.base + '/altas', bq = await io.bloquear(dirBloqueo, 'alta.lock', quien() || 'arquitectura', cliente, bloqueo.ttl, bloqueo.intentos, bloqueo.espera);
+        if (!bq.obtenido) throw new Error(MSG_OCUPADO);
+        try {
+          if (await io.leer(col.base + '/acuerdos/' + nombreFichero(ac.id))) throw errorConflicto('Otro usuario acaba de abrir este documento');
+          return await guardar();
+        } finally { await io.liberar(dirBloqueo, 'alta.lock', bq.token).catch(() => {}); }
+      }
+      if (!forzar && desfasado(ac, previo)) throw errorConflicto(MSG_CONFLICTO_ACUERDO, await conflictoDesfase('acuerdos', ac, previo));
+      return guardar();
+    },
+
     /* Guarda posiciones de cajas {id: {x, y, ts} | null} sin tocar estado, visto bueno ni último autor (disposición,
        no contenido). Ignora ids que no están en la vista. Si otro guardó la vista a la vez, relee y vuelve a fusionar
        por caja (gana el ts más reciente), sin avisos de conflicto; tras 3 intentos, error de conflicto. */
@@ -230,12 +247,13 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
     },
 
     /* «Aplicar mi versión» de un conflicto {k, mia}: relee la carpeta y guarda sobre la versión actual.
-       Elemento: la mía entera. Vista: fusión con la actual (Ruling 14), nunca quita lo que añadió otro. */
+       Elemento: la mía entera. ICD o contrato: mis datos en borrador, con las versiones aprobadas que haya ahora. Vista: fusión con la actual (Ruling 14), nunca quita lo que añadió otro. */
     async aplicarMiVersion(c) {
       const [nombre, id] = String(c.k).split('/');
-      if (!c.mia || !id || !['elementos', 'vistas'].includes(nombre)) throw new Error('No hay una versión propia que aplicar');
+      if (!c.mia || !id || !['elementos', 'vistas', 'acuerdos'].includes(nombre)) throw new Error('No hay una versión propia que aplicar');
       await col.pollNow();
       if (nombre === 'elementos') return almacen.guardarElemento(c.mia, { forzar: true });
+      if (nombre === 'acuerdos') return almacen.guardarAcuerdo({ ...c.mia, estado: 'Borrador', vistoBueno: null, versiones: M.acuerdos.get(id)?.versiones || c.mia.versiones || [] }, { forzar: true });
       const actual = M.vistas.get(id), f = fusionarVista(actual, c.mia, x => M.elementos.has(x));
       return almacen.guardarVista({ ...f, rev: actual ? actual.rev : f.rev }, { forzar: !actual });
     },

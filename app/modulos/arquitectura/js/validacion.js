@@ -3,11 +3,13 @@ import { relacionPermitida } from './modelo.js';
 import { esEnlaceDirecto } from './catalogo.js';
 import { bloqueantes } from './flujos.js';
 import { huecos } from './asignacion.js';
+import { avisosAcuerdos } from './acuerdos.js';
 
 const porCodigo = (a, b) => String(a.codigo).localeCompare(String(b.codigo), 'es', { numeric: true });
 const etiqueta = e => `${e.codigo} «${e.nombre}»`;
 
-export function validar(M, { requisitosDe = () => [], exigirRequisitoEnServicios = false } = {}) {
+export function validar(M, { requisitosDe: leidos, exigirRequisitoEnServicios = false } = {}) {
+  const requisitosDe = leidos || (() => []);
   const activos = [...M.elementos.values()].filter(e => e.estado !== 'Retirado').sort(porCodigo);
   const rels = [...M.relaciones.values()].filter(r => M.elementos.has(r.de) && M.elementos.has(r.a));
   /* Una relación cuenta si además está permitida hacia el tipo de su destino (la que no, sale como error aparte). */
@@ -52,7 +54,7 @@ export function validar(M, { requisitosDe = () => [], exigirRequisitoEnServicios
     reglaEl('servicio-sin-requisito', ['servicio'], 'aviso', e => !(requisitosDe(e.id) || []).length,
       e => `El servicio ${etiqueta(e)} no está trazado a ningún requisito.`);
   }
-  out.push(...huecos(M), ...bloqueantes(M));
+  out.push(...huecos(M), ...avisosAcuerdos(M, leidos || (() => [null])), ...bloqueantes(M));
   return out;
 }
 
