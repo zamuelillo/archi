@@ -5,6 +5,7 @@ import { bloqueantes } from './flujos.js';
 import { huecos } from './asignacion.js';
 import { avisosAcuerdos } from './acuerdos.js';
 import { avisosDecisiones } from './decisiones.js';
+import { avisosPresupuestos } from './presupuestos.js';
 
 const porCodigo = (a, b) => String(a.codigo).localeCompare(String(b.codigo), 'es', { numeric: true });
 const etiqueta = e => `${e.codigo} «${e.nombre}»`;
@@ -55,7 +56,7 @@ export function validar(M, { requisitosDe: leidos, requisitos = null, exigirRequ
     reglaEl('servicio-sin-requisito', ['servicio'], 'aviso', e => !(requisitosDe(e.id) || []).length,
       e => `El servicio ${etiqueta(e)} no está trazado a ningún requisito.`);
   }
-  out.push(...huecos(M), ...avisosAcuerdos(M, leidos || (() => [null])), ...avisosDecisiones(M, requisitos), ...bloqueantes(M));
+  out.push(...huecos(M), ...avisosAcuerdos(M, leidos || (() => [null])), ...avisosDecisiones(M, requisitos), ...avisosPresupuestos(M, requisitos), ...bloqueantes(M));
   return out;
 }
 

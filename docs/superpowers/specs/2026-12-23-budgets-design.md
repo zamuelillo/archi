@@ -1,10 +1,10 @@
 # Presupuestos técnicos (Budgets): diseño
 
-**Estado:** pendiente de aprobar (enfoque A elegido)
+**Estado:** aprobado
 
 ## Por qué
 
-- Un ASR fija un límite: masa, latencia, disponibilidad. Hoy nadie reparte ese límite entre equipos y enlaces, y el problema se ve al final, cuando ya no cabe.
+- Un ASR fija un límite: latencia, disponibilidad, capacidad de enlace. Hoy nadie reparte ese límite entre equipos y enlaces, y el problema se ve al final, cuando ya no cabe.
 - Es la cuarta fase del proceso ASR → ADR → SAD → ICD → Budgets.
 
 ## Qué se consigue
@@ -15,6 +15,7 @@
 
 ## Qué queda fuera
 
+- **SWaP** (masa, volumen, centro de gravedad, potencia y energía): lo reparte el Trader de Configuración, ver el apartado 9.
 - Convertir unidades: todo va en la unidad del requisito.
 - Calcular el camino de una latencia: las partidas se eligen a mano.
 - Registro de riesgos completo, y bloquear aprobaciones por presupuesto: perfiles de rigor.
@@ -31,11 +32,11 @@
 
 ## 1. El presupuesto
 
-**Guardado:** código `PTO-0001`, nombre, requisito, cuál de sus límites, regla de cálculo, notas, partidas, revisión del requisito y límite con los que se repasó por última vez, riesgo aceptado, estado (Abierto o Retirado) e historial.
+**Guardado:** código `PTO-0001`, nombre, requisito, regla de cálculo, notas, partidas, revisión del requisito y límite con los que se repasó por última vez, riesgo aceptado, estado (Abierto o Retirado) e historial.
 
-- **El límite se lee siempre de Requisitos:** su criterio numérico, o el volumen, la masa o la potencia asignados. Se usa el *objetivo*, no el aceptable ni el límite con tolerancia.
-- Se crea desde un ASR propuesto o confirmado que tenga algún límite numérico.
-- **Puede haber varios para el mismo límite.** Así se resuelven los modos: un presupuesto «Potencia, en crucero» y otro «Potencia, en espera».
+- **El límite se lee siempre de Requisitos:** su criterio numérico. Se usa el *objetivo*, no el aceptable ni el límite con tolerancia. Si está en unidades de masa, volumen, potencia o energía (g, kg, L, m³, W, Wh…), no se puede repartir aquí.
+- Se crea desde un ASR propuesto o confirmado que tenga límite numérico.
+- **Puede haber varios para el mismo límite.** Así se resuelven los modos: un presupuesto «Latencia, en misión» y otro «Latencia, en espera».
 
 **Partida:** un recurso, software, plataforma o conexión física (sin repetir en el mismo presupuesto), cuota asignada, estimación actual y madurez.
 
@@ -45,7 +46,7 @@
 
 | Regla | Total | Para |
 |---|---|---|
-| Suma | Suma de lo previsto | Masa, potencia, coste, latencia de un camino |
+| Suma | Suma de lo previsto | Latencia de un camino, capacidad de enlace |
 | Producto | Multiplica las partidas, sin crecimiento | Disponibilidad. Con unidad «%», 99,5 cuenta como 0,995 |
 | Peor caso | El mayor con ≤, el menor con ≥ | Temperatura, caudal de una cadena |
 
@@ -68,7 +69,7 @@ Se guardan los números tal como se escriben, con coma o punto. No se admiten ne
 
 ## 4. Propagación
 
-- **Cambia el requisito, o su ASR deja de estar confirmado** → «Por revisar» los presupuestos de ese límite, y ninguno más, con el límite de antes y el de ahora. Con el ASR confirmado de nuevo, quien edita Arquitectura marca «Repasado».
+- **Cambia el requisito, o deja de ser un ASR** → «Por revisar» sus presupuestos, y ninguno más, con el límite de antes y el de ahora. Con el ASR otra vez al día, quien edita Arquitectura marca «Repasado».
 - **El límite desaparece del requisito** → «Por revisar», y el cálculo sigue con el último límite conocido.
 - **Se sustituye un ADR** → la partida de un elemento «por revisar» lo indica, y deja de hacerlo cuando se revisa el elemento. No hay una segunda marca que quitar.
 - **Un elemento retirado o borrado** sigue en su partida, señalado, y cuenta en el total hasta que alguien lo quite.
@@ -98,7 +99,7 @@ CNX-1 SATCOM JFHQ–LCC    150      130       Estimado     156    supera su cuot
 
 - Un formulario crea y edita el presupuesto con todas sus partidas.
 - **Ficha de cada elemento:** los presupuestos en los que tiene partida, con cuota y previsto.
-- **Ficha del ASR:** sus presupuestos. **ICD y contratos:** las cuotas de sus componentes y conexiones; es informativo, no cuenta como cambio del ICD.
+- **Ficha del ASR:** sus presupuestos y, si tiene SWaP, su límite con la nota «se reparte en Configuración». **ICD y contratos:** las cuotas de sus componentes y conexiones; es informativo, no cuenta como cambio del ICD.
 
 ## 7. Salidas y ejemplo
 
@@ -114,3 +115,17 @@ CNX-1 SATCOM JFHQ–LCC    150      130       Estimado     156    supera su cuot
 - El identificador de un elemento borrado que tiene partida no se reutiliza.
 - Conflictos entre dos usuarios, como en los ICD. «Aplicar mi versión» no arrastra una aceptación de riesgo.
 - Las líneas base cerradas antes siguen siendo íntegras. Una nueva con presupuestos, abierta con una versión anterior de la aplicación, saldría como «ALTERADA».
+
+## 9. SWaP: reparto entre módulos
+
+| Módulo | Qué manda |
+|---|---|
+| **Requisitos** | El límite global, en el requisito con SWaP activado |
+| **Configuración** (Trader, en Modular, sin activar) | El reparto por sistema y la negociación del margen |
+| **Arquitectura** | Nada: enseñará la asignación y el margen de cada equipo, enlazado con su pieza (`cfg:…`) |
+
+Pendiente para llevar a Modular al activar Configuración:
+
+- El límite debe ir de Requisitos al Trader. Hoy la masa máxima, el volumen y lo eléctrico se escriben allí a mano, y su manual describe el camino contrario.
+- Si el Trader no puede cumplirlo, pide un cambio del requisito; no lo cambia.
+- Las unidades difieren: por defecto kg y L en Requisitos, g y m³ en Configuración.

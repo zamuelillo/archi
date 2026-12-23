@@ -169,9 +169,10 @@ export function elementoRevisado(M, d, id, cuenta) {
 /* ---------- Avisos (ninguno bloquea) ---------- */
 export function avisosDecisiones(M, requisitos) {
   const out = [], poner = (regla, elemento, texto) => out.push({ regla, elemento, texto, nivel: 'aviso' });
+  const repartidos = new Set([...(M.presupuestos?.values() || [])].filter(p => p.estado !== 'Retirado' && p.partidas.length).map(p => p.requisito));
   for (const f of listaAsr(M, requisitos)) {
     if (f.porRevisar) poner('asr-por-revisar', f.id, `El ASR ${codReq(f.ref)} está por revisar. ${f.porRevisar}.`);
-    if (f.estado === 'Confirmado' && !f.adrs.length) poner('asr-sin-adr', f.id, `El ASR ${codReq(f.ref)} no tiene ningún ADR aceptado que lo resuelva.`);
+    if (f.estado === 'Confirmado' && !f.adrs.length && !repartidos.has(f.ref)) poner('asr-sin-adr', f.id, `El ASR ${codReq(f.ref)} no tiene ningún ADR aceptado ni presupuesto que lo resuelva.`);
   }
   for (const f of listaAdr(M, requisitos)) {
     if (f.porRevisar.length) poner('adr-por-revisar', f.id, `${f.id} «${f.adr.titulo}» está por revisar. ${f.porRevisar.join('. ')}.`);
