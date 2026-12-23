@@ -1,6 +1,6 @@
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { idAcuerdo, componentes, fronteras, contenido, firma, cambios, acuerdoNuevo, editar, aRevision, vistoBueno, aprobar, retirar, crearInterfaz, usarInterfaz, avisosAcuerdos }
+import { idAcuerdo, componentes, fronteras, contenido, firma, cambios, acuerdoNuevo, editar, aRevision, vistoBueno, aprobar, retirar, crearInterfaz, usarInterfaz, avisosAcuerdos, documentosDe }
   from '../../app/modulos/arquitectura/js/acuerdos.js';
 import { validar } from '../../app/modulos/arquitectura/js/validacion.js';
 import { abrirModelo } from '../../app/modulos/arquitectura/js/almacen.js';
@@ -54,6 +54,16 @@ test('ICD sin interfaces: no se envía a revisión', () => {
 test('fronteras: una por pareja con todas sus conexiones; externa primero, y nada entre dos externos', () => {
   const M = modelo('R1 R2 R3* R4* K1 K2 K3 K4 K5!', cnx('K1', 'R1', 'R2'), cnx('K2', 'R2', 'R1'), cnx('K3', 'R2', 'R3'), cnx('K4', 'R3', 'R4'), cnx('K5', 'R1', 'R4'));
   assert.deepEqual(fronteras(M, SIN).map(f => [f.extremos.map(e => e.id).join('-'), f.externa, f.conexiones.map(k => k.id).join('+'), f.estado]), [['R2-R3', true, 'K3', 'SIN CONTRATO'], ['R1-R2', false, 'K1+K2', 'SIN CONTRATO']]);
+});
+
+test('un componente sin conexiones ni interfaces también sale, para poder declararle la primera', () => {
+  assert.deepEqual(componentes(modelo('R1 R2!'), SIN).map(c => c.estado), ['SIN ICD']);
+});
+
+test('documentosDe: ICD y contratos que tocan un componente, una conexión o una interfaz', () => {
+  const M = modelo('R1 R2 R3* R4* K1 K2 K3 T1 N1', cnx('K1', 'R1', 'R2'), cnx('K2', 'R1', 'R3'), cnx('K3', 'R3', 'R4'), 'ofrece R1 T1', 'usa K1 T1'), ids = id => documentosDe(M, id).map(d => d.id);
+  assert.deepEqual(ids('R1'), ['ICD.R1', 'CTR.R1.R2', 'CTR.R1.R3']); assert.deepEqual(ids('K1'), ['CTR.R1.R2']); assert.deepEqual(ids('K3'), []);
+  assert.deepEqual(ids('T1'), ['ICD.R1', 'CTR.R1.R2']); assert.deepEqual(ids('N1'), []); assert.equal(documentosDe(M, 'K1')[0].texto, 'CTR R1 / R2');
 });
 
 test('un repetidor en medio da dos fronteras', () => {

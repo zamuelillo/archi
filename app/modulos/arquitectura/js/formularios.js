@@ -270,6 +270,40 @@ export function dialogoAsignarActividad({ actividad, recurso, opciones: o, capa 
   });
 }
 
+/* formularioAcuerdo(ac, nombres, externo) → Promise<datos|null>: lo que se guarda con un ICD (un nombre) o un contrato (dos). */
+export function formularioAcuerdo(ac, nombres, externo = false) {
+  const icd = nombres.length === 1, campo = (nombre, t, v, extra = '') => `<label class="f"><span>${esc(t)}</span><input class="inp" name="${nombre}" value="${esc(v)}" maxlength="200"${extra}></label>`;
+  const largo = (nombre, t, v) => `<label class="f"><span>${t}</span><textarea class="inp" name="${nombre}" rows="4">${esc(v)}</textarea></label>`;
+  return dialogo({
+    titulo: icd ? 'ICD de ' + nombres[0] : 'Contrato entre ' + nombres.join(' y '), boton: 'Guardar',
+    cuerpo: campo('referencia', 'Referencia', ac.referencia)
+      + (icd && externo ? campo('proveedor', 'Referencia del ICD del proveedor', ac.proveedor?.referencia) + campo('version', 'Versión o edición', ac.proveedor?.version) : '')
+      + nombres.map((n, i) => campo('responsable' + i, icd ? 'Responsable' : 'Responsable de ' + n, ac.responsables[i])).join('')
+      + (icd ? largo('notas', 'Notas', ac.notas) : largo('condiciones', 'Condiciones acordadas', ac.condiciones)
+        + campo('por', 'Aceptado por (el otro lado)', ac.aceptacion?.por) + campo('fecha', 'Fecha de aceptación', ac.aceptacion?.fecha, ' type="date"')),
+    leer: f => {
+      const v = n => f.querySelector(`[name="${n}"]`)?.value.trim() ?? '';
+      if (!v('referencia')) return 'La referencia es obligatoria.';
+      const comun = { referencia: v('referencia'), responsables: nombres.map((_, i) => v('responsable' + i)) };
+      return icd ? { ...comun, notas: v('notas'), ...(externo ? { proveedor: { referencia: v('proveedor'), version: v('version') } } : {}) }
+        : { ...comun, condiciones: v('condiciones'), aceptacion: { por: v('por'), fecha: v('fecha') } };
+    },
+  });
+}
+
+/* dialogoInterfaces(filas) → Promise<[{ conexion, componente, interfaz|null }]|null>, solo lo que cambia.
+   filas: [{ conexion, componente, opciones: [interfaz], actual: id|null }]. */
+export function dialogoInterfaces(filas) {
+  const nom = e => `${e.codigo || e.id} · ${e.nombre}`;
+  return dialogo({
+    titulo: 'Interfaces que usa cada conexión', boton: 'Guardar',
+    cuerpo: filas.map((f, i) => `<label class="f"><span>${esc(nom(f.conexion))}, en ${esc(nom(f.componente))}</span>${f.opciones.length
+      ? `<select class="inp" name="if${i}">${opciones([['', 'Sin indicar'], ...f.opciones.map(t => [t.id, nom(t)])], f.actual || '')}</select>` : '<span class="muted small">No declara interfaces. Añádelas en su ICD.</span>'}</label>`).join(''),
+    leer: d => filas.map((f, i) => ({ conexion: f.conexion.id, componente: f.componente.id, interfaz: d.querySelector(`[name="if${i}"]`)?.value || null, antes: f.actual || null }))
+      .filter(x => x.interfaz !== x.antes).map(({ antes, ...x }) => x),
+  });
+}
+
 /* formularioAjustes(ajustes) → Promise<ajustes|null>. Solo el administrador; valen para todo el equipo. */
 export function formularioAjustes(a) {
   return dialogo({

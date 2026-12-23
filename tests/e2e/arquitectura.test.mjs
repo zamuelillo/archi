@@ -2082,3 +2082,114 @@ test('asignación: la ficha del nodo dice dónde está y la del recurso, qué no
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
+
+/* ---- ICD y contratos ---- */
+/* R-1 (con < > en el nombre), R-2 y R-3 externo; CNX-1 une R-1 y R-2 y lleva FL-1; CNX-2 une R-1 y R-3. Vista P3 con todo. */
+const modeloIcd = page => page.evaluate(async () => {
+  const A = window.__arq.almacen, ids = {}, el = async (k, tipo, codigo, nombre, atributos = {}) => { ids[k] = (await A.crearElemento({ tipo, codigo, nombre, atributos })).id; };
+  const rel = (tipo, de, a) => A.crearRelacion({ tipo, de: ids[de], a: ids[a] });
+  await el('n1', 'nodo', 'N-1', 'Mando'); await el('n2', 'nodo', 'N-2', 'Componente');
+  await el('r1', 'recurso', 'R-1', 'Terminal <b>X</b>'); await el('r2', 'recurso', 'R-2', 'Nodo'); await el('r3', 'recurso', 'R-3', 'Buque', { ambito: 'Externo' });
+  await el('k1', 'conexion', 'CNX-1', 'Enlace'); await el('k2', 'conexion', 'CNX-2', 'Radio'); await el('f1', 'informacion', 'FL-1', 'Órdenes');
+  for (const [k, a, b] of [['k1', 'r1', 'r2'], ['k2', 'r1', 'r3']]) { await rel('conecta', a, k); await rel('conecta', k, b); }
+  await rel('emite', 'n1', 'f1'); await rel('recibe', 'f1', 'n2'); await rel('transporta', 'k1', 'f1');
+  const v = await A.crearVista({ codigoNaf: 'P3', nombre: 'P3 enlaces' }); await A.guardarVista({ ...v, elementos: [ids.r1, ids.r2, ids.r3, ids.k1, ids.k2] });
+  window.__arq.redibujar(v.id);
+  return { ...ids, icd: 'ICD.' + ids.r1, icd3: 'ICD.' + ids.r3, ctr: 'CTR.' + [ids.r1, ids.r2].sort().join('.'), ctr3: 'CTR.' + [ids.r1, ids.r3].sort().join('.') };
+});
+async function abrirIcd(page, id) {
+  await page.click('#btn-icd'); await page.click(id.startsWith('CTR') ? '#ic-contratos' : '#ic-icd');
+  await page.click(`#tabla-acuerdos [data-acuerdo="${id}"]`); await page.waitForSelector('#ic-detalle');
+}
+const estadoIcd = (page, re) => esperaTexto(page, '#ic-estado', re);
+async function nuevaInterfaz(page, codigo, nombre) {
+  await page.click('#ic-interfaz'); await page.fill('.modal [name="codigo"]', codigo); await page.fill('.modal [name="nombre"]', nombre); await page.click('#f-ok');
+  await esperaTexto(page, '#tabla-interfaces', new RegExp(codigo));
+}
+async function abrirYEnviar(page) { await page.click('#ic-editar'); await page.click('#f-ok'); await estadoIcd(page, /^Borrador/); await page.click('#ic-revision'); await estadoIcd(page, /^En revisión/); }
+const aprobarIcd = async (page, id) => { await como(page, 'eva'); await abrirIcd(page, id); await page.click('#ic-aprobar'); await page.click('#f-ok'); await estadoIcd(page, /^Aprobado v1$/); };
+const cambiarAtributos = (page, id, atributos) => page.evaluate(async ([id, at]) => { const A = window.__arq.almacen, e = A.modelo().elementos.get(id); await A.guardarElemento({ ...e, atributos: { ...e.atributos, ...at } }); }, [id, atributos]);
+
+test('ICD: nueva interfaz, deshacer, revisar y aprobar entre dos personas; un cambio sale como diferencia', async () => {
+  const page = await abrir();
+  try {
+    const ids = await modeloIcd(page); await abrirIcd(page, ids.icd); await estadoIcd(page, /^SIN ICD$/);
+    await nuevaInterfaz(page, 'IF-1', 'Puerto Ethernet'); await page.keyboard.press('Control+z');
+    await page.waitForFunction(() => !document.querySelector('#tabla-interfaces')); assert.equal(await page.evaluate(() => [...window.__arq.almacen.modelo().elementos.values()].filter(e => e.tipo === 'interfazRecurso').length), 0);
+    await nuevaInterfaz(page, 'IF-2', 'Puerto serie');
+    await page.click('#ic-editar'); await page.fill('.modal [name="responsable0"]', 'Ana'); await page.click('#f-ok'); await estadoIcd(page, /^Borrador$/); await esperaTexto(page, '#ic-detalle', /Responsable.*Ana/);
+    await page.click('#ic-revision'); await estadoIcd(page, /^En revisión$/);
+    await como(page, 'nferrer'); await abrirIcd(page, ids.icd); await page.click('#ic-visto'); await estadoIcd(page, /Visto bueno de .*nferrer/);
+    await aprobarIcd(page, ids.icd);
+    const t = await page.evaluate(() => [...window.__arq.almacen.modelo().elementos.values()].find(e => e.tipo === 'interfazRecurso').id); await cambiarAtributos(page, t, { capacidad: '8 Mbit/s' });
+    await estadoIcd(page, /con cambios/); await esperaTexto(page, '#ic-cambios', /IF-2 · Capacidad: — → 8 Mbit\/s/);
+    await page.click('#ic-versiones summary'); await esperaTexto(page, '#ic-versiones', /v1.*eva.*IF-2/);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('contrato: abrir, elegir la interfaz de cada extremo, aprobar, y sale con cambios al tocarla', async () => {
+  const page = await abrir();
+  try {
+    const ids = await modeloIcd(page); await abrirIcd(page, ids.icd); await nuevaInterfaz(page, 'IF-1', 'Puerto Ethernet');
+    await page.click('#ic-contratos'); await page.click(`#tabla-acuerdos [data-acuerdo="${ids.ctr}"]`); await estadoIcd(page, /^SIN CONTRATO$/);
+    await page.click('#ic-interfaces'); const t = await page.locator('.modal select option', { hasText: 'IF-1' }).getAttribute('value'); await page.locator('.modal select').first().selectOption(t);
+    if (process.env.CAPTURAS) await page.screenshot({ path: process.env.CAPTURAS + '/icd-dialogo.png' });
+    await page.click('#f-ok'); await esperaTexto(page, '#ic-detalle', /IF-1.*Puerto Ethernet/);
+    await page.click('#ic-editar'); await page.fill('.modal [name="condiciones"]', 'Disponibilidad 99 %'); await page.click('#f-ok'); await esperaTexto(page, '#ic-detalle', /Disponibilidad 99 %/);
+    await page.click('#ic-revision'); await estadoIcd(page, /^En revisión$/); await aprobarIcd(page, ids.ctr); await esperaTexto(page, '#ic-bases', /ICD R-1.*sin aprobar/);
+    await cambiarAtributos(page, t, { formato: 'JSON' }); await esperaTexto(page, '#ic-cambios', /IF-1 · Formato de datos: — → JSON/); await esperaTexto(page, '#tabla-acuerdos', /Aprobado v1, con cambios/);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('ICD externo: se anota la referencia del proveedor y no hay botón de aprobar', async () => {
+  const page = await abrir();
+  try {
+    const ids = await modeloIcd(page); await abrirIcd(page, ids.icd3); await estadoIcd(page, /^SIN REFERENCIA$/);
+    await page.click('#ic-editar'); await page.fill('.modal [name="proveedor"]', 'ICD-NAV-07'); await page.fill('.modal [name="version"]', '3'); await page.click('#f-ok');
+    await estadoIcd(page, /^DEL PROVEEDOR · ICD-NAV-07 ed\. 3$/); assert.equal(await page.locator('#ic-revision, #ic-visto, #ic-aprobar').count(), 0);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('quien lo editó por último no puede aprobar y un bloqueante impide enviar el contrato', async () => {
+  const page = await abrir();
+  try {
+    const ids = await modeloIcd(page); await como(page, 'eva'); await abrirIcd(page, ids.ctr); await abrirYEnviar(page);
+    assert.ok(await page.locator('#ic-aprobar').isDisabled()); assert.match(await page.locator('#ic-aprobar').getAttribute('title'), /editaste por último/);
+    await page.evaluate(async f => { const A = window.__arq.almacen; await A.borrarRelacion([...A.modelo().relaciones.values()].find(r => r.tipo === 'recibe' && r.de === f).id); }, ids.f1);
+    await page.click('#ic-editar'); await page.click('#f-ok'); await estadoIcd(page, /^Borrador$/); await page.click('#ic-revision'); await esperaTexto(page, '#toast', /FL-1.*nodo destino/); await estadoIcd(page, /^Borrador$/);
+  } finally { await page.cerrar(); }
+});
+
+test('el modelo cambia con la ficha abierta y la aprobación se detiene', async () => {
+  const page = await abrir();
+  try {
+    const ids = await modeloIcd(page); await abrirIcd(page, ids.ctr); await abrirYEnviar(page); await como(page, 'eva'); await abrirIcd(page, ids.ctr);
+    await page.click('#ic-aprobar'); await cambiarAtributos(page, ids.k1, { medio: 'HF' }); await page.click('#f-ok');
+    await esperaTexto(page, '#toast', /ha cambiado mientras/); await estadoIcd(page, /^En revisión$/); await esperaTexto(page, '#ic-detalle', /Medio: HF/);
+    await page.click('#ic-aprobar'); await page.click('#f-ok'); await estadoIcd(page, /^Aprobado v1$/);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('el revisor lo ve sin botones de edición, y los textos con < > salen tal cual', async () => {
+  const page = await abrir();
+  try {
+    const ids = await modeloIcd(page); await como(page, 'nferrer'); await abrirIcd(page, ids.icd);
+    assert.equal(await page.locator('#ic-editar, #ic-interfaz, #ic-revision, #ic-aprobar').count(), 0); await esperaTexto(page, '#tabla-acuerdos', /Terminal <b>X<\/b>/); assert.equal(await page.locator('#lienzo b').count(), 0);
+    await page.click('#ic-contratos'); await page.click(`#tabla-acuerdos [data-acuerdo="${ids.ctr}"]`); assert.equal(await page.locator('#ic-editar, #ic-interfaces, #ic-revision').count(), 0); assert.equal(await page.locator('#lienzo b').count(), 0);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('desde la ficha de la conexión se llega a su contrato y desde la del componente a su ICD', async () => {
+  const page = await abrir();
+  try {
+    const ids = await modeloIcd(page); await page.evaluate(id => window.__arq.seleccionar(id), ids.k1);
+    await page.click(`#panel [data-acuerdo="${ids.ctr}"]`); await esperaTexto(page, '#ic-detalle', /CTR R-1 \/ R-2/);
+    await page.evaluate(id => window.__arq.seleccionar(id), ids.r3); await page.click(`#panel [data-acuerdo="${ids.icd3}"]`); await esperaTexto(page, '#ic-detalle', /ICD R-3/);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});

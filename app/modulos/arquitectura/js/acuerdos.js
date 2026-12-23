@@ -116,8 +116,8 @@ function estado(Q, ac) {
 const externosPrimero = externo => (a, b) => externo(b) - externo(a);
 
 function componentesQ(Q) {
-  const guardados = [...acuerdosDe(Q.M).values()].filter(esIcd), abiertos = new Set(guardados.map(a => a.extremos[0]));
-  const vivos = [...Q.M.elementos.values()].filter(e => COMPONENTES.includes(e.tipo) && e.estado !== 'Retirado' && (Q.conexionesDe(e.id).length || Q.interfaces(e.id).length || abiertos.has(e.id)));
+  const guardados = [...acuerdosDe(Q.M).values()].filter(esIcd);
+  const vivos = [...Q.M.elementos.values()].filter(e => COMPONENTES.includes(e.tipo) && e.estado !== 'Retirado');
   const fila = (c, est) => {
     const acuerdo = acuerdosDe(Q.M).get(idAcuerdo([c.id])) || null, externo = esExterno(c);
     const otros = k => Q.I.extremos(k.id).filter(id => id !== c.id).map(Q.el);
@@ -157,6 +157,15 @@ function fronterasQ(Q) {
 }
 export const componentes = (M, requisitosDe) => componentesQ(contexto(M, requisitosDe));
 export const fronteras = (M, requisitosDe) => fronterasQ(contexto(M, requisitosDe));
+
+/* ICD y contratos que tocan un componente, una conexión o una interfaz: [{ id, texto }], estén abiertos o no. */
+export function documentosDe(M, id) {
+  const Q = contexto(M, () => []), e = Q.el(id), t = e?.tipo;
+  const comps = COMPONENTES.includes(t) ? [e] : t === 'interfazRecurso' ? Q.duenos(id) : [];
+  const ks = COMPONENTES.includes(t) ? Q.conexionesDe(id) : t === 'interfazRecurso' ? Q.usos(id) : t === 'conexion' ? [e] : [];
+  const pares = ks.map(k => Q.pareja(k.id)).filter(p => p && !p.map(Q.el).every(esExterno));
+  return [...new Map([...comps.map(c => [c.id]), ...pares].map(x => [idAcuerdo(x), { id: idAcuerdo(x), texto: acuerdosDe(M).get(idAcuerdo(x))?.referencia || (x.length === 1 ? 'ICD ' : 'CTR ') + x.map(i => cod(Q.el(i))).join(' / ') }])).values()];
+}
 
 /* ---------- Transiciones ---------- */
 export function acuerdoNuevo(M, extremos, cuenta) {

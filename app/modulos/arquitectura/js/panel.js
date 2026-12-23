@@ -6,6 +6,7 @@ import { TIPOS, RELACIONES, VISTAS } from './catalogo.js';
 import { cadena, usosDe, relacionPermitida } from './modelo.js';
 import { ATRIBUTOS } from './catalogo.js';
 import { extremosFlujo, extremosConexion, needlineDe, coberturaFlujos } from './flujos.js';
+import { documentosDe } from './acuerdos.js';
 import { esc } from './formularios.js';
 
 const etiqueta = e => `${e.codigo ? e.codigo + ' · ' : ''}${e.nombre}`;
@@ -13,7 +14,7 @@ const enlace = e => `<button type="button" class="enlace" data-sel="${esc(e.id)}
 const lista = (titulo, els) => `<div><h4>${titulo}</h4>${els.length ? `<ul>${els.map(e => `<li>${enlace(e)}</li>`).join('')}</ul>` : '<p class="muted small">Ninguno.</p>'}</div>`;
 
 /* pintarPanel(cont, { M, id, vista, puede, impacto, acciones }) — `impacto`: elementos alcanzados si está activo, si no null.
-   acciones: { seleccionar(id), editar, relacion, borrarRelacion(id), impacto, quitar, borrar }. */
+   acciones: { seleccionar(id), acuerdo(id), editar, relacion, borrarRelacion(id), impacto, quitar, borrar }. */
 export function pintarPanel(cont, { M, id, vista, puede, impacto, acciones }) {
   const e = id && M.elementos.get(id);
   if (!e) { cont.innerHTML = '<p class="muted">Selecciona un elemento para ver su ficha.</p><div id="vx-trazas"></div>'; return; }
@@ -28,7 +29,7 @@ export function pintarPanel(cont, { M, id, vista, puede, impacto, acciones }) {
     <dl class="ficha"><dt>Tipo</dt><dd>${esc(def ? `${def.nombre} (${def.nombreNaf})` : e.tipo)}</dd>
       <dt>Estado</dt><dd>${esc(e.estado)}</dd>${e.capaC3 ? `<dt>Capa C3</dt><dd>${esc(e.capaC3)}</dd>` : ''}
       ${e.descripcion ? `<dt>Descripción</dt><dd>${esc(e.descripcion)}</dd>` : ''}${(ATRIBUTOS[e.tipo] || []).map(a => e.atributos?.[a.clave] ? `<dt>${esc(a.nombre)}</dt><dd>${esc(e.atributos[a.clave])}</dd>` : '').join('')}</dl>
-    ${seccionFlujos(M, e, puede)}
+    ${seccionFlujos(M, e, puede)}${seccionAcuerdos(M, e)}
     <div class="row">${puede ? '<button type="button" class="btn sm" id="p-editar">Editar</button><button type="button" class="btn sm" id="p-relacion">Nueva relación</button>' : ''}
       <button type="button" class="btn sm${impacto ? ' primary' : ''}" id="p-impacto" aria-pressed="${!!impacto}">Impacto</button></div>
     ${impacto ? `<div class="note warn" id="p-impacto-fuera">${fuera.length ? `Fuera de esta vista (${fuera.length}):<ul>${fuera.map(x => `<li>${enlace(x)}</li>`).join('')}</ul>` : 'Todo lo afectado (' + impacto.length + ') está en esta vista.'}</div>` : ''}
@@ -39,6 +40,7 @@ export function pintarPanel(cont, { M, id, vista, puede, impacto, acciones }) {
       ${puede ? '<button type="button" class="btn sm danger" id="p-borrar">Borrar</button>' : ''}</div>`;
   const q = s => cont.querySelector(s);
   cont.querySelectorAll('[data-sel]').forEach(b => b.onclick = () => acciones.seleccionar(b.dataset.sel));
+  cont.querySelectorAll('[data-acuerdo]').forEach(b => b.onclick = () => acciones.acuerdo(b.dataset.acuerdo));
   cont.querySelectorAll('[data-borrar-rel]').forEach(b => b.onclick = () => acciones.borrarRelacion(b.dataset.borrarRel));
   if (q('#p-asignar')) q('#p-asignar').onclick = () => acciones.asignar(e);
   for (const [s, f] of [['#p-editar', 'editar'], ['#p-relacion', 'relacion'], ['#p-impacto', 'impacto'], ['#p-quitar', 'quitar'], ['#p-borrar', 'borrar']]) if (q(s)) q(s).onclick = () => acciones[f](e);
@@ -57,6 +59,12 @@ function seccionFlujos(M, e, puede) {
   return `${lista('Origen', els(emisores))}${lista('Destino', els(receptores))}
     <p class="small">Needline: ${nl ? esc(nl) : '<span class="muted">—</span>'} · Cobertura: <strong id="p-cobertura">${esc(cob?.estado || 'SIN ASIGNAR')}</strong></p>
     ${lista('Transportado por', cob?.enlaces || [])}${puede ? '<div class="row"><button type="button" class="btn sm" id="p-asignar">Asignar conexiones</button></div>' : ''}`;
+}
+
+/* ICD y contratos del componente, la interfaz o la conexión. */
+function seccionAcuerdos(M, e) {
+  const ds = documentosDe(M, e.id);
+  return ds.length ? `<div><h4>ICD y contratos</h4><ul>${ds.map(d => `<li><button type="button" class="enlace" data-acuerdo="${esc(d.id)}">${esc(d.texto)}</button></li>`).join('')}</ul></div>` : '';
 }
 
 /* pintarAvisos(cont, { avisos, conflictos, copias, puede, acciones }) — rellena el interior de <details>.

@@ -10,7 +10,7 @@ import { abrirModelo } from './almacen.js';
 import { VISTAS } from './catalogo.js';
 import { impacto as impactoDe, resumenUsos, cambiaContenidoVista } from './modelo.js';
 import { validar, bloqueantesDeVista } from './validacion.js';
-import { formularioElemento, formularioVista, formularioAjustes, dialogoImportar, dialogoAsignar, formularioFlujo, formularioLineaBase, dialogoCerrarLineaBase, dialogoExportar, dialogoAsignarActividad, confirmar, esc } from './formularios.js';
+import { formularioElemento, formularioVista, formularioAjustes, dialogoImportar, dialogoAsignar, formularioFlujo, formularioLineaBase, dialogoCerrarLineaBase, dialogoExportar, dialogoAsignarActividad, formularioAcuerdo, dialogoInterfaces, confirmar, esc } from './formularios.js';
 import { contenidoDocumento } from './documento.js';
 import { pintarPdf } from './pdf.js';
 import { ficherosPaquete } from './paquete.js';
@@ -21,6 +21,8 @@ import { asignarConexiones, crearFlujo, convertirEnlacesDirectos, enlacesDirecto
 import { pintarFlujos, libroFlujos } from './flujos-ui.js';
 import { asignarActividad, asignarNodo, opcionesCelda, capaPropuesta } from './asignacion.js';
 import { pintarAsignacion, libroAsignacion } from './asignacion-ui.js';
+import * as AC from './acuerdos.js';
+import { pintarAcuerdos } from './acuerdos-ui.js';
 import { plantilla as plantillaExcel, leerLibro, analizar as analizarExcel, ejecutar as ejecutarImportacion } from './importar.js';
 import { arbolDeDocumento, libroDeArchimate, porVista, ILEGIBLE as ARCHIMATE_ILEGIBLE } from './archimate.js';
 import { pintarPanel, pintarAvisos } from './panel.js';
@@ -34,7 +36,7 @@ import { crearModelado } from './modelado.js';
 import { pintarPaleta } from './paleta.js';
 import { montarTrazas, datosTrazas, olvidarCache } from '../../../motor/interfaz/trazas.js';
 import { refPedida } from '../../../motor/modulos.js';
-import { TIPOS } from './catalogo.js';
+import { TIPOS, esExterno } from './catalogo.js';
 import { requisitosPorElemento } from './trazas.js';
 import { crearPresencia, CADA_MS } from './presencia.js';
 import { leerAjustes, guardarAjustes, AJUSTES_DEFECTO } from './ajustes.js';
@@ -61,9 +63,9 @@ const nombreVista = v => `${v.codigoNaf ? v.codigoNaf + ' · ' : ''}${v.nombre |
 const vistasOrdenadas = () => [...modelo().vistas.values()].sort((a, b) => (a.codigoNaf || '') < (b.codigoNaf || '') ? -1 : (a.codigoNaf || '') > (b.codigoNaf || '') ? 1 : a.id < b.id ? -1 : 1);
 const buscar = q => [...modelo().elementos.values()].filter(e => !q || `${e.id} ${e.codigo} ${e.nombre}`.toLowerCase().includes(q.toLowerCase()))
   .map(e => ({ id: e.id, titulo: `${e.codigo ? e.codigo + ' · ' : ''}${e.nombre}`, sub: e.id, abrir: () => irAElemento(e.id) }));
-/* Abrir = seleccionar en la vista actual si está; si no, mostrar su ficha en el panel. */
+/* Abrir = seleccionar en la vista dibujada si está; si no (o en una pantalla de tabla), mostrar su ficha en el panel. */
 function irAElemento(id) {
-  if ((vistaActual()?.elementos || []).includes(id)) { X.ficha = false; X.lienzo?.seleccionar(id); }
+  if (!X.matriz && (vistaActual()?.elementos || []).includes(id)) { X.ficha = false; X.lienzo?.seleccionar(id); }
   else { X.lienzo?.seleccionar(null); X.ficha = true; seleccionado(id); }
 }
 const falla = e => toast((e && e.message) || String(e), true);
@@ -83,6 +85,7 @@ const ITINERARIOS = [{ id: 'basico', titulo: 'Primeros pasos', desc: 'Vistas, li
   { t: 'Trazas a requisitos', x: 'En una capacidad, servicio, nodo, actividad, recurso, flujo de información o conexión física, el bloque «Requisitos» del panel enlaza con los requisitos del módulo Requisitos. «Resaltar sin requisito» marca los que aún no tienen ninguno.', sel: '#chk-resaltar' },
   { t: 'Flujos de información', x: '«Flujos» reúne los flujos de información de las L3 (origen, destino, información, criticidad, clasificación, escenario…), qué conexión física de las P3 lleva cada uno (o «SIN ASIGNAR»), qué enlaces sobran («HUÉRFANO») o qué se pierde si cae uno, y los bloqueantes. Todo se exporta a Excel. Una L3 o P3 con bloqueantes no se puede enviar a revisión ni aprobar.', sel: '#btn-flujos' },
   { t: 'Asignación', x: '«Asignación» cruza actividades y recursos (con función de recurso, directa o a través de un servicio) y nodos y recursos. Si puedes editar, pulsa una celda para cambiarla; Ctrl+Z lo deshace. «Huecos» lista lo que falta por asignar. La vista L4-P4 lo dibuja.', sel: '#btn-asignacion' },
+  { t: 'ICD y contratos', x: 'El ICD describe las interfaces de un componente; el contrato, lo que acuerdan dos componentes conectados. «ICD» los lista con su estado, los lleva a revisión y aprobación, guarda cada versión aprobada y dice qué ha cambiado desde entonces.', sel: '#btn-icd' },
   { t: 'Líneas base', x: '«Líneas base» congela las vistas aprobadas con un hash (las crea y cierra el responsable) y compara cada una con el estado actual: qué vistas, elementos, relaciones y trazas han cambiado. «Ver» enseña la vista tal como quedó, en solo lectura, y «Excel» la exporta.', sel: '#btn-lineas' },
   { t: 'Documento de arquitectura', x: 'En «Exportar…», «Documento PDF» genera el documento técnico: portada, índice, una sección por vista aprobada con su diagrama y tablas, y anexos con la matriz, los flujos y los bloqueantes. Puede salir del estado actual o de una línea base cerrada.', sel: '#btn-exportar' },
   { t: 'Avisos', x: 'Aquí se listan los problemas del modelo (relaciones o campos que faltan, elementos huérfanos) y los conflictos con otros usuarios.', sel: '#avisos' },
@@ -166,7 +169,7 @@ function pintar() {
       <div class="row barra-disp" id="barra-disp" role="toolbar" aria-label="Disposición de la vista" hidden></div>
     </div>
     <div id="disposicion">
-      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'matriz' ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'flujos' ? ' on' : ''}" id="btn-flujos" title="Flujos de información L3 y su cobertura en P3">Flujos</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'asignacion' ? ' on' : ''}" id="btn-asignacion" title="Qué recurso realiza cada actividad y dónde está cada nodo">Asignación</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'lineas' ? ' on' : ''}" id="btn-lineas" title="Congelar las vistas aprobadas y compararlas con el estado actual">Líneas base</button><button type="button" class="btn sm vista-item" id="btn-exportar" title="Exportar la vista o el proyecto: imágenes, Markdown, ArchiMate, PlantUML, PDF o Excel">Exportar…</button>${ed ? '<button type="button" class="btn sm vista-item" id="btn-importar" title="Añadir elementos y relaciones desde una hoja de Excel">Importar Excel…</button><button type="button" class="btn sm vista-item" id="btn-importar-archimate" title="Añadir elementos y relaciones desde un modelo ArchiMate (.xml)">Importar ArchiMate…</button>' : ''}${esAdmin() ? '<button type="button" class="btn sm vista-item" id="btn-ajustes" title="Ajustes del módulo para todo el equipo">Ajustes</button>' : ''}<div id="vistas-grupos"></div><div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div></nav>
+      <nav id="lista-vistas" aria-label="Vistas">${ed ? '<button type="button" class="btn sm primary" id="btn-nueva-vista">Nueva vista</button>' : ''}<button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'matriz' ? ' on' : ''}" id="btn-matriz" title="Matriz de trazabilidad">Matriz</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'flujos' ? ' on' : ''}" id="btn-flujos" title="Flujos de información L3 y su cobertura en P3">Flujos</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'asignacion' ? ' on' : ''}" id="btn-asignacion" title="Qué recurso realiza cada actividad y dónde está cada nodo">Asignación</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'icd' ? ' on' : ''}" id="btn-icd" title="ICD de cada componente y contratos entre los que se conectan">ICD</button><button type="button" class="btn sm vista-item${X.matriz && X.pantalla === 'lineas' ? ' on' : ''}" id="btn-lineas" title="Congelar las vistas aprobadas y compararlas con el estado actual">Líneas base</button><button type="button" class="btn sm vista-item" id="btn-exportar" title="Exportar la vista o el proyecto: imágenes, Markdown, ArchiMate, PlantUML, PDF o Excel">Exportar…</button>${ed ? '<button type="button" class="btn sm vista-item" id="btn-importar" title="Añadir elementos y relaciones desde una hoja de Excel">Importar Excel…</button><button type="button" class="btn sm vista-item" id="btn-importar-archimate" title="Añadir elementos y relaciones desde un modelo ArchiMate (.xml)">Importar ArchiMate…</button>' : ''}${esAdmin() ? '<button type="button" class="btn sm vista-item" id="btn-ajustes" title="Ajustes del módulo para todo el equipo">Ajustes</button>' : ''}<div id="vistas-grupos"></div><div id="mis-roles">${rs.length ? rs.map(r => `<span class="rol">${esc(PR.nombreRol(X.R, ID, r))}</span>`).join('') : '<span class="muted small">Sin rol en este módulo: solo lectura.</span>'}</div></nav>
       <div id="lienzo" aria-label="Lienzo de la vista"></div>
       <aside id="panel" aria-label="Elemento seleccionado"></aside>
     </div>
@@ -179,6 +182,7 @@ function pintar() {
   $('#btn-matriz').onclick = () => { X.matriz = true; X.pantalla = 'matriz'; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(); };
   $('#btn-flujos').onclick = () => { X.matriz = true; X.pantalla = 'flujos'; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(); };
   $('#btn-asignacion').onclick = () => { X.matriz = true; X.pantalla = 'asignacion'; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(); };
+  $('#btn-icd').onclick = () => abrirAcuerdos();
   $('#btn-lineas').onclick = () => { X.matriz = true; X.pantalla = 'lineas'; X.lineasUI.ver = null; X.seleccion = null; X.ficha = false; X.impacto = null; cargarLineas(); };
   $('#chk-resaltar').checked = X.resaltar; $('#chk-resaltar').onchange = e => { X.resaltar = e.target.checked; marcarResaltado(); };
   $('#sel-color').value = X.colorPor;
@@ -218,6 +222,7 @@ function pintarLista() {
   $('#btn-matriz')?.classList.toggle('on', X.matriz && X.pantalla === 'matriz');
   $('#btn-lineas')?.classList.toggle('on', X.matriz && X.pantalla === 'lineas');
   $('#btn-flujos')?.classList.toggle('on', X.matriz && X.pantalla === 'flujos');
+  $('#btn-icd')?.classList.toggle('on', X.matriz && X.pantalla === 'icd');
   $('#btn-asignacion')?.classList.toggle('on', X.matriz && X.pantalla === 'asignacion');
   g.innerHTML = FILAS.map(([f, t]) => { const l = vs.filter(v => (v.codigoNaf || '?')[0] === f); return l.length ? `<h4>${esc(t)}</h4>${l.map(v => `<button type="button" class="btn sm vista-item${v.id === X.vista && !X.matriz ? ' on' : ''}" data-vista="${esc(v.id)}" title="${esc(VISTAS[v.codigoNaf] ? VISTAS[v.codigoNaf].nombreNaf : '')}">${esc(nombreVista(v))}</button>`).join('')}` : ''; }).join('') || '<p class="muted small">Todavía no hay vistas.</p>';
   g.querySelectorAll('[data-vista]').forEach(b => b.onclick = () => { X.matriz = false; X.seleccion = null; X.ficha = false; X.impacto = null; redibujar(b.dataset.vista); });
@@ -367,6 +372,66 @@ const accionesAsignacion = {
   async excel() {
     try { const XL = await cargarXlsx(); descargar(new Blob([XL.write(libroAsignacion(XL, modelo()), { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `asignacion-${await codigoProyecto()}.xlsx`); }
     catch (e) { falla(e); }
+  },
+};
+/* Pantalla «ICD y contratos». Lo que se aprueba es el contenido que estaba en pantalla al pulsar «Aprobar». */
+X.icdUI = { pestana: 'icd', sel: null };
+function abrirAcuerdos(sel) {
+  X.matriz = true; X.pantalla = 'icd'; X.seleccion = null; X.ficha = false; X.impacto = null;
+  if (sel) X.icdUI = { pestana: sel.startsWith('ICD.') ? 'icd' : 'contratos', sel };
+  redibujar(); if (sel) document.querySelector('#ic-detalle')?.scrollIntoView({ block: 'nearest' });
+}
+function pintarPantallaAcuerdos() {
+  $('#cab-vista').innerHTML = '<strong>ICD y contratos</strong> <span class="muted small">interfaces de cada componente y acuerdos entre los que se conectan</span>'; $('#acc-vista').innerHTML = '';
+  pintarAcuerdos($('#lienzo'), { M: modelo(), estado: X.icdUI, cuenta: X.ident.cuenta, requisitosDe: requisitosParaValidar(), acciones: accionesAcuerdos,
+    permisos: { editar: puedeEditar(), revisar: tieneRol('rev'), aprobar: tieneRol('resp') } });
+}
+const extremosDe = f => f.id.startsWith('ICD.') ? [f.componente.id] : f.extremos.map(e => e.id);
+/* Aplica `f` al documento guardado y repinta; los motivos por los que no se puede salen como aviso. */
+async function cambiarAcuerdo(id, f, ok) { await intentar(async () => X.almacen.guardarAcuerdo(await f(modelo().acuerdos.get(id))), ok); redibujar(); }
+const accionesAcuerdos = {
+  pestana: p => { X.icdUI = { pestana: p, sel: null }; pintarPantallaAcuerdos(); $('#ic-' + p)?.focus(); },
+  elegir: id => { X.icdUI.sel = id; pintarPantallaAcuerdos(); },
+  ir: id => accionesPanel.seleccionar(id),
+  async editar(f) {
+    if (!exige(puedeEditar())) return;
+    const ex = extremosDe(f), ac = modelo().acuerdos.get(f.id) || AC.acuerdoNuevo(modelo(), ex, X.ident.cuenta), es = ex.map(id => modelo().elementos.get(id));
+    const d = await formularioAcuerdo(ac, es.map(e => e.codigo || e.id), esExterno(es[0])); if (!d || !exige(puedeEditar())) return;
+    /* Se guarda sobre lo que había al abrir el formulario: si otro lo cambió entretanto, sale como conflicto. */
+    await cambiarAcuerdo(f.id, () => AC.editar(ac, d, X.ident.cuenta), 'Guardado');
+  },
+  async interfaz(f) {
+    if (!exige(puedeEditar())) return;
+    const datos = await formularioElemento(null, { tiposPermitidos: ['interfazRecurso'], M: modelo() }); if (!datos || !exige(puedeEditar())) return;
+    const r = await intentar(() => AC.crearInterfaz(X.almacen, { componente: f.componente.id, datos }), 'Interfaz creada');
+    if (r) await X.disp.anotar('nueva interfaz', r.cambios);
+    redibujar();
+  },
+  async interfaces(f) {
+    if (!exige(puedeEditar())) return;
+    const M = modelo(), rel = (tipo, de) => [...M.relaciones.values()].filter(r => r.tipo === tipo && r.de === de).map(r => M.elementos.get(r.a)).filter(e => e && e.estado !== 'Retirado');
+    const cs = await dialogoInterfaces(f.conexiones.flatMap(conexion => f.extremos.map(componente => {
+      const opciones = rel('ofrece', componente.id).filter(e => e.tipo === 'interfazRecurso'), usa = new Set(rel('usa', conexion.id).map(e => e.id));
+      return { conexion, componente, opciones, actual: opciones.find(t => usa.has(t.id))?.id || null };
+    })));
+    if (!cs?.length || !exige(puedeEditar())) return;
+    const hechos = [];
+    await intentar(async () => { for (const c of cs) hechos.push(...(await AC.usarInterfaz(X.almacen, c)).cambios); }, 'Interfaces guardadas');
+    if (hechos.length) await X.disp.anotar('interfaces', hechos);
+    redibujar();
+  },
+  revision: f => exige(puedeEditar()) && cambiarAcuerdo(f.id, ac => AC.aRevision(modelo(), ac, { cuenta: X.ident.cuenta, requisitosDe: requisitosParaValidar() }), 'Enviado a revisión'),
+  visto: f => exige(tieneRol('rev')) && cambiarAcuerdo(f.id, ac => AC.vistoBueno(ac, X.ident.cuenta), 'Visto bueno anotado'),
+  retirar: f => exige(puedeEditar()) && cambiarAcuerdo(f.id, ac => AC.retirar(ac, X.ident.cuenta), 'Retirado'),
+  async aprobar(f) {
+    if (!exige(tieneRol('resp'))) return;
+    const visto = AC.firma(AC.contenido(modelo(), extremosDe(f), requisitosParaValidar())), rev = f.acuerdo.rev;
+    if (!await confirmar('Aprobar', `Se guardará una versión nueva de «${f.acuerdo.referencia}» con el contenido que tienes en pantalla. Las versiones no se modifican ni se borran. ¿Aprobar?`, { boton: 'Aprobar' }) || !exige(tieneRol('resp')) || !await conTrazas()) return;
+    await cambiarAcuerdo(f.id, async () => {
+      await X.almacen.pollNow(); const ac = modelo().acuerdos.get(f.id);
+      if (ac?.rev !== rev) throw new Error('El documento ha cambiado mientras lo leías: revísalo y vuelve a aprobar');
+      return AC.aprobar(modelo(), ac, { cuenta: X.ident.cuenta, visto, requisitosDe: requisitosParaValidar() });
+    }, 'Aprobado');
   },
 };
 /* Pantalla «Líneas base»: los ficheros se leen al entrar y tras cada acción; la comparación se calcula al pintar
@@ -555,7 +620,8 @@ function elementoExistente() {
 }
 
 const accionesPanel = {
-  seleccionar: id => { X.ficha = !(vistaActual()?.elementos || []).includes(id); if (X.ficha) { X.lienzo?.seleccionar(null); seleccionado(id); } else X.lienzo?.seleccionar(id); },
+  acuerdo: id => abrirAcuerdos(id),
+  seleccionar: irAElemento,
   async asignar(e) {
     if (!exige(puedeEditar())) return;
     const actuales = [...modelo().relaciones.values()].filter(r => r.tipo === 'transporta' && r.a === e.id).map(r => r.de);
@@ -607,8 +673,8 @@ function pintarAvisosActual() {
     },
     async aplicar(id) {
       const c = X.conflictos.find(x => x.id === id); if (!c || !exige(puedeConflicto(c))) return;
-      /* Elemento: la mía sobre la actual. Vista: se une con la actual (no se quita lo que añadió otro). */
-      const mia = c.mia && String(c.k).startsWith('vistas/') ? { ...c.mia, porUltimo: X.ident.cuenta } : c.mia;
+      /* Elemento: la mía sobre la actual. Vista: se une con la actual (no se quita lo que añadió otro). ICD o contrato: mis datos, otra vez en borrador. */
+      const mia = c.mia && /^(vistas|acuerdos)\//.test(c.k) ? { ...c.mia, porUltimo: X.ident.cuenta } : c.mia;
       if (await intentar(() => X.almacen.aplicarMiVersion({ ...c, mia }), 'Tu versión se ha vuelto a guardar') !== undefined) { X.conflictos = X.conflictos.filter(x => x !== c); X.almacen.olvidarConflicto(c); pintarAvisosActual(); }
     } } });
 }
@@ -638,9 +704,9 @@ function pintarBarraActual() {
   pintarBarra($('#barra-disp'), { puede: puedeEditar() && !!X.vista && !X.matriz && !!X.lienzo, nSel: seleccionLienzo().length, rejilla: X.rejilla, estado: X.disp ? X.disp.estado() : {}, acciones: accionesBarra });
 }
 /* Ctrl+Z / Ctrl+Y (y Ctrl+Mayús+Z) deshacen y rehacen la disposición, fuera de los campos de texto y de los diálogos.
-   En las pantallas Flujos y Asignación deshacen sus altas, asignaciones y conversiones (la pila es la de la vista abierta). */
+   En las pantallas Flujos, Asignación e ICD deshacen sus altas, asignaciones y conversiones (la pila es la de la vista abierta). */
 function tecladoDisposicion(ev) {
-  const enTabla = X.matriz && ['flujos', 'asignacion'].includes(X.pantalla) && !!X.disp;
+  const enTabla = X.matriz && ['flujos', 'asignacion', 'icd'].includes(X.pantalla) && !!X.disp;
   if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !((X.lienzo && !X.matriz) || enTabla) || !puedeEditar()) return;
   if (ev.target?.closest?.('input, textarea, select, [contenteditable], dialog') || document.querySelector('[role="dialog"], dialog[open]')) return;
   const k = ev.key.toLowerCase();
@@ -661,7 +727,7 @@ function redibujar(vistaId) {
   pintarLista(); pintarCabecera(); anunciarPresencia();
   /* El visor de una línea base conserva zoom y desplazamiento al redibujarse por cambios de otros usuarios. */
   if (X.matriz && X.pantalla === 'lineas' && X.lineasUI.ver && X.lienzo && X.lineasUI.estadoVisor) X.lineasUI.estadoVisor.estado = X.lienzo.estado();
-  if (X.matriz) { X.lienzo?.destruir(); X.lienzo = null; if (!['flujos', 'asignacion'].includes(X.pantalla)) X.seleccion = null; X.pantalla === 'flujos' ? pintarPantallaFlujos() : X.pantalla === 'asignacion' ? pintarPantallaAsignacion() : X.pantalla === 'lineas' ? pintarPantallaLineas() : pintarMatriz(); pintarPanelActual(); pintarAvisosActual(); pintarBarraActual(); return; }
+  if (X.matriz) { X.lienzo?.destruir(); X.lienzo = null; if (!['flujos', 'asignacion', 'icd'].includes(X.pantalla)) X.seleccion = null; X.pantalla === 'flujos' ? pintarPantallaFlujos() : X.pantalla === 'asignacion' ? pintarPantallaAsignacion() : X.pantalla === 'icd' ? pintarPantallaAcuerdos() : X.pantalla === 'lineas' ? pintarPantallaLineas() : pintarMatriz(); pintarPanelActual(); pintarAvisosActual(); pintarBarraActual(); return; }
   const cont = $('#lienzo'), estado = mismo && X.lienzo ? X.lienzo.estado() : undefined, previa = mismo ? X.seleccion : null, ficha = X.ficha, imp = X.impacto;
   /* La selección múltiple se conserva al redibujar la misma vista; la principal (la última) es la del panel. */
   const previas = mismo && X.lienzo ? X.lienzo.seleccion() : [];
