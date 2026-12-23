@@ -54,3 +54,16 @@ test('línea base: todo desde el modelo congelado y sus trazas, con anexo de exc
   assert.ok(!JSON.stringify(c).includes('Nueva'), 'nada del modelo actual');
   assert.deepEqual(c.anexos.at(-1), { titulo: 'Anexo D. Vistas fuera de la línea base', cabecera: ['Vista', 'Estado al cerrar'], filas: [['Vista C1', 'Propuesto']] });
 });
+
+test('vistas elegidas: entran sin aprobar, con su estado y en orden; la portada lo dice', () => {
+  const c = contenidoDocumento(modelo(), opciones({ vistas: ['VIS-4', 'VIS-5'] }));
+  assert.deepEqual(c.vistas.map(v => v.titulo), ['C1 · Capability Taxonomy · Vista C1 (Propuesto)', 'P1 · Resource Taxonomy · Vista P1 (Aprobado)']);
+  assert.equal(c.portada.origen, 'Estado actual: vistas elegidas');
+});
+
+test('vistas elegidas de una línea base: solo esas y del modelo congelado', () => {
+  const M = modelo(), lb = { id: 'H', nombre: 'Hito', cerrada: '2026-12-19', hash: 'ab', vistas: [M.vistas.get('VIS-1'), M.vistas.get('VIS-2')], elementos: [...M.elementos.values()], relaciones: [], trazas: {}, excluidas: [] };
+  const actual = modelo(); actual.elementos.get('CAP-1').nombre = 'Nueva';
+  const c = contenidoDocumento(actual, opciones({ origen: { tipo: 'linea', lb }, vistas: ['VIS-1', 'VIS-4'] }));
+  assert.deepEqual(c.vistas.map(v => v.id), ['VIS-1']); assert.match(c.portada.origen, /^Línea base Hito/); assert.ok(!JSON.stringify(c).includes('Nueva'));
+});

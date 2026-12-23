@@ -35,12 +35,13 @@ function seccion(M, v, requisitosDe, avisos) {
   };
 }
 
-export function contenidoDocumento(actual, { reqs = new Map(), proyecto = '', origen = { tipo: 'actual' }, autor = '', fecha = '' } = {}) {
+/* vistas: ids elegidos (en cualquier estado); null = las aprobadas, o todas las de la línea base. */
+export function contenidoDocumento(actual, { reqs = new Map(), proyecto = '', origen = { tipo: 'actual' }, autor = '', fecha = '', vistas: elegidas = null } = {}) {
   const lb = origen.tipo === 'linea' ? origen.lb : null;
   const M = lb ? modeloDe(lb) : actual;
   const R = lb ? new Map(Object.entries(lb.trazas || {}).map(([id, refs]) => [id, { refs }])) : reqs;
   const requisitosDe = id => R.get(id)?.refs || [];
-  const vistas = [...M.vistas.values()].filter(v => lb || v.estado === 'Aprobado')
+  const vistas = [...M.vistas.values()].filter(v => elegidas ? elegidas.includes(v.id) : lb || v.estado === 'Aprobado')
     .sort((a, b) => fila(a) - fila(b) || orden.compare(a.codigoNaf || '', b.codigoNaf || '') || orden.compare(a.id, b.id));
   const avisos = validar(M, { requisitosDe });
   const T = tablasFlujos(M);
@@ -52,8 +53,9 @@ export function contenidoDocumento(actual, { reqs = new Map(), proyecto = '', or
   if (lb) anexos.push({ titulo: 'Anexo D. Vistas fuera de la línea base', cabecera: ['Vista', 'Estado al cerrar'], filas: (lb.excluidas || []).map(x => [x.nombre || x.id, x.estado]) });
   return {
     portada: { titulo: 'Documento de arquitectura', proyecto, fecha, autor,
-      origen: lb ? `Línea base ${lb.nombre}, cerrada el ${String(lb.cerrada || '').slice(0, 10)} por ${lb.cerradaPor || '—'} (hash ${String(lb.hash || '').slice(0, 12)})` : 'Estado actual: vistas aprobadas' },
-    vistas: vistas.map(v => seccion(M, v, requisitosDe, avisos)),
+      origen: lb ? `Línea base ${lb.nombre}, cerrada el ${String(lb.cerrada || '').slice(0, 10)} por ${lb.cerradaPor || '—'} (hash ${String(lb.hash || '').slice(0, 12)})` : elegidas ? 'Estado actual: vistas elegidas' : 'Estado actual: vistas aprobadas' },
+    /* Elegidas a mano puede haberlas sin aprobar: cada una dice su estado. */
+    vistas: vistas.map(v => { const s = seccion(M, v, requisitosDe, avisos); return elegidas ? { ...s, titulo: `${s.titulo} (${v.estado})` } : s; }),
     anexos,
   };
 }
