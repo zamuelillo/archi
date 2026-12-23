@@ -9,6 +9,7 @@
 import { esExterno, llevaInformacion, CAPAS_FUNCION } from './catalogo.js';
 import { relacionPermitida } from './modelo.js';
 import { indice, alta, baja, porCodigo, etiqueta } from './flujos.js';
+import { gobernados } from './decisiones.js';
 
 const ACTIVOS = ['recurso', 'software', 'plataforma', 'rol'];
 
@@ -81,7 +82,8 @@ export function huecos(M) {
   }
   const conFlujos = new Set(I.conexiones().filter(k => I.transportados(k.id).length || !llevaInformacion(k)).flatMap(k => I.extremos(k.id)));
   const util = r => conFlujos.has(r.id) || I.desde('asigna', r.id).length > 0 || ['implementa', 'realiza', 'ejecuta'].some(t => I.hacia(t, r.id).length > 0);
-  for (const r of I.recursos) if (!esExterno(r) && !tieneHijos(r) && !cubierto(r, util)) poner('recurso-sin-servicio', r, `${etiqueta(r)} no tiene asignación lógica: no implementa ningún servicio, no realiza ninguna actividad ni ejecuta ninguna función, no aloja ningún nodo ni lleva flujos.`);
+  const decididos = gobernados(M);
+  for (const r of I.recursos) if (!decididos.has(r.id) && !esExterno(r) && !tieneHijos(r) && !cubierto(r, util)) poner('recurso-sin-servicio', r, `${etiqueta(r)} no tiene asignación lógica: no implementa ningún servicio, no realiza ninguna actividad ni ejecuta ninguna función, no aloja ningún nodo ni lleva flujos.`);
 
   for (const f of I.vivos('funcion')) {
     if (tieneHijos(f)) continue;

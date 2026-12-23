@@ -1,6 +1,6 @@
 # ASR y ADR: diseño
 
-**Estado:** pendiente de aprobación
+**Estado:** aprobado
 
 ## Por qué
 
@@ -68,7 +68,7 @@
 - **Cambia un ASR** → «Por revisar» los ADR aceptados que lo resuelven, y ninguno más. También si el ASR se descarta. Cuando el ASR vuelve a estar confirmado, el Responsable marca «Sigue valiendo», con motivo, o se sustituye el ADR.
 - **Se sustituye un ADR** → «Por revisar» los elementos que gobernaban el antiguo y el nuevo. Quien edita Arquitectura los marca como revisados uno a uno; queda en el historial del ADR nuevo.
 - Aceptar un primer ADR, sin sustituir a otro, no marca nada.
-- Si no se han podido leer los Requisitos, no se marca nada por revisar ni se puede confirmar o aceptar.
+- Si no se han podido leer los Requisitos, no se marca nada por revisar ni se puede confirmar un ASR o aceptar un ADR que los tenga.
 
 ## 4. Avisos
 
