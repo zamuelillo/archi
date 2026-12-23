@@ -3,7 +3,7 @@
    Solo pinta HTML (todo texto escapado) y llama a las acciones que le pasa app.js.
    ===================================================================== */
 import { TIPOS, RELACIONES, VISTAS } from './catalogo.js';
-import { cadena, usosDe } from './modelo.js';
+import { cadena, usosDe, relacionPermitida } from './modelo.js';
 import { ATRIBUTOS } from './catalogo.js';
 import { extremosFlujo, extremosConexion, needlineDe, coberturaFlujos } from './flujos.js';
 import { esc } from './formularios.js';
@@ -44,13 +44,14 @@ export function pintarPanel(cont, { M, id, vista, puede, impacto, acciones }) {
   for (const [s, f] of [['#p-editar', 'editar'], ['#p-relacion', 'relacion'], ['#p-impacto', 'impacto'], ['#p-quitar', 'quitar'], ['#p-borrar', 'borrar']]) if (q(s)) q(s).onclick = () => acciones[f](e);
 }
 
-/* Flujos en la ficha: un nodo lista lo que emite y recibe; un flujo, sus nodos, needline y conexiones; una conexión,
+/* Flujos y asignación en la ficha: un nodo lista dónde está y lo que emite y recibe; un recurso, los nodos que aloja; un flujo, sus nodos, needline y conexiones; una conexión,
    sus extremos y lo que transporta. */
 function seccionFlujos(M, e, puede) {
   const els = ids => ids.map(id => M.elementos.get(id)).filter(Boolean);
   const vivos = (tipo, lado) => [...M.relaciones.values()].filter(r => r.tipo === tipo && r[lado] === e.id).map(r => M.elementos.get(lado === 'de' ? r.a : r.de)).filter(x => x && x.estado !== 'Retirado');
-  if (e.tipo === 'nodo') return lista('Flujos que emite', vivos('emite', 'de')) + lista('Flujos que recibe', vivos('recibe', 'a'));
+  if (e.tipo === 'nodo') return lista('Asignado a', vivos('asigna', 'de')) + lista('Flujos que emite', vivos('emite', 'de')) + lista('Flujos que recibe', vivos('recibe', 'a'));
   if (e.tipo === 'conexion') return lista('Extremos', els(extremosConexion(M, e.id))) + lista('Transporta', vivos('transporta', 'de'));
+  if (relacionPermitida('asigna', 'nodo', e.tipo)) return lista('Nodos que aloja', vivos('asigna', 'a'));
   if (e.tipo !== 'informacion') return '';
   const { emisores, receptores } = extremosFlujo(M, e.id), nl = needlineDe(M, e.id), cob = coberturaFlujos(M).find(c => c.flujo.id === e.id);
   return `${lista('Origen', els(emisores))}${lista('Destino', els(receptores))}

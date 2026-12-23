@@ -2069,3 +2069,16 @@ test('asignación: la demo se lee en escritorio y en móvil, con la primera colu
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
+
+test('asignación: la ficha del nodo dice dónde está y la del recurso, qué nodos aloja', async () => {
+  const page = await abrir();
+  try {
+    const ids = await modeloAsignacion(page);
+    await page.evaluate(async i => { await window.__arq.almacen.crearRelacion({ tipo: 'asigna', de: i.n1, a: i.r1 }); window.__arq.seleccionar(i.n1); }, ids);
+    await esperaTexto(page, '#panel', /Asignado a[\s\S]*Pasarela[\s\S]*Relaciones/);
+    await page.evaluate(i => window.__arq.seleccionar(i.r1), ids);
+    const nodo = await page.evaluate(i => window.__arq.almacen.modelo().elementos.get(i.n1).nombre, ids);
+    await esperaTexto(page, '#panel', new RegExp('Nodos que aloja[\\s\\S]*' + nodo + '[\\s\\S]*Relaciones'));
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
