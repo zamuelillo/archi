@@ -1,5 +1,5 @@
 /* =====================================================================
-   Vértice · Arquitectura — catálogo NAFv4 + C3 (solo datos, sin DOM).
+   Vértice · Arquitectura — catálogo NAFv4.1 + C3 (solo datos, sin DOM).
    Tipos de elemento, relaciones admitidas, capas C3, vistas y estados.
    ===================================================================== */
 
@@ -52,14 +52,14 @@ const vt = (nombre, nombreNaf, tipos, relaciones, disposicion) => ({ nombre, nom
 
 export const VISTAS = {
   C1: vt('Taxonomía de Capacidades', 'C1 Capability Taxonomy', ['objetivo', 'capacidad'], ['descompone'], 'arbol'),
-  C3: vt('Dependencias de Capacidades', 'C3 Enterprise Capability Dependencies', ['capacidad'], ['depende'], 'capas'),
-  L2: vt('Nodos Lógicos', 'L2 Logical Scenario', ['nodo'], ['intercambia'], 'capas'),
-  L3: vt('Conectividad de Nodos', 'L3 Node Interactions', ['nodo'], ['intercambia'], 'capas'),
+  C3: vt('Dependencias de Capacidades', 'C3 Capability Dependencies', ['capacidad'], ['depende'], 'capas'),
+  L2: vt('Estructura Lógica', 'L2 Logical Structure', ['nodo'], ['intercambia'], 'capas'),
+  L3: vt('Interacciones Lógicas', 'L3 Logical Interactions', ['nodo'], ['intercambia'], 'capas'),
   L4: vt('Actividades Lógicas', 'L4 Logical Activities', ['actividad', 'capacidad'], ['descompone', 'contribuye'], 'arbol'),
   S1: vt('Taxonomía de Servicios', 'S1 Service Taxonomy', ['servicio'], ['descompone'], 'arbol'),
-  P1: vt('Taxonomía de Recursos', 'P1 Resource Types', ['recurso', 'software', 'plataforma', 'rol'], ['descompone'], 'arbol'),
+  P1: vt('Taxonomía de Recursos', 'P1 Resource Taxonomy', ['recurso', 'software', 'plataforma', 'rol'], ['descompone'], 'arbol'),
   P2: vt('Estructura de Recursos', 'P2 Resource Structure', ['recurso', 'software', 'plataforma', 'rol'], ['descompone'], 'arbol'),
-  P3: vt('Conectividad de Recursos', 'P3 Resource Connectivity', ['recurso', 'plataforma', 'conexion'], ['conecta'], 'capas'),
+  P3: vt('Interacciones de Recursos', 'P3 Resource Interactions', ['recurso', 'plataforma', 'conexion', 'estandar'], ['conecta', 'cumple'], 'capas'),
 };
 
 export const ESTADOS = ['Propuesto', 'En revisión', 'Aprobado', 'Retirado'];
@@ -76,6 +76,8 @@ export const ATRIBUTOS = {
     at('periodicidad', 'Periodicidad'), at('latencia', 'Latencia'), at('volumen', 'Volumen'), at('clasificacion', 'Clasificación', CLASIFICACIONES),
     at('escenario', 'Escenario de misión'), at('horizonte', 'Horizonte', HORIZONTES)],
   conexion: [at('medio', 'Medio'), at('capacidad', 'Capacidad'), at('horizonte', 'Horizonte', HORIZONTES)],
+  /* Un protocolo es un tipo de norma (NAFv4.1); sin clase, norma. */
+  estandar: [at('clase', 'Clase', ['Norma', 'Protocolo'])],
 };
 
 /* «se conecta con» directa entre dos recursos o plataformas (formato anterior a la fase 5.2): se lee, se avisa y se convierte. */

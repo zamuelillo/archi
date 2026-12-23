@@ -1,14 +1,14 @@
-# Matriz NAFv4 (NAF Grid) — referencia rápida
+# Matriz NAFv4.1 (NAF Grid) — referencia rápida
 
-Filas = Sujetos de interés. Columnas = Aspectos de interés. El código de cada vista es la letra de la fila más el número de la columna (`r` = Roadmap).
+Filas = Sujetos de interés. Columnas = Aspectos de interés. El código de cada vista es la letra de la fila más el número de la columna (`r` = Roadmap). Nombres del índice de «NAFv4.1 ArchiMate Implementation» (OTAN), que además trata tres vistas combinadas: C1-S1 Service to Capability Mapping, L2-L3 Logical Concept y L4-P4 Activity to Function Mapping.
 
 | Aspecto → | 1 Taxonomy | 2 Structure | 3 Connectivity | 4 Processes | 5 States | 6 Sequences | 7 Information | 8 Constraints | r Roadmap |
 |---|---|---|---|---|---|---|---|---|---|
-| **C – Concepts** | C1 Capability Taxonomy | C2 Enterprise Vision | C3 Capability Dependencies | C4 Standard Processes | C5 Effects | — | C7 Performance Parameters | C8 Planning Assumptions | Cr Capability Roadmap |
-| **S – Service Specifications** | S1 Service Taxonomy | S2 Service Structure | S3 Service Interfaces | S4 Service Functions | S5 Service States | S6 Service Interactions | S7 Service Interface Parameters | S8 Service Policy | Sr Service Roadmap |
-| **L – Logical Specifications** | L1 Node Types | L2 Logical Scenario | L3 Node Interactions | L4 Logical Activities | L5 Logical States | L6 Logical Sequence | L7 Logical Data Model | L8 Logical Constraints | Lr Lines of Development |
-| **P – Physical Resource Specifications** | P1 Resource Types | P2 Resource Structure | P3 Resource Connectivity | P4 Resource Functions | P5 Resource States | P6 Resource Sequence | P7 Physical Data Model | P8 Resource Constraints | Pr Configuration Management |
-| **A – Architecture Meta-Data** | A1 Meta-Data Definitions | A2 Architecture Products | A3 Architecture Correspondence | A4 Methodology Used | A5 Architecture Status | A6 Architecture Versions | A7 Architecture Meta-Data | A8 Standards | Ar Architecture Roadmap |
+| **C – Concepts** | C1 Capability Taxonomy | C2 Enterprise Vision | C3 Capability Dependencies | C4 Standard Processes | C5 Effects | — | C7 Performance Criteria | C8 Planning Constraints | Cr Capability Roadmap |
+| **S – Service Specifications** | S1 Service Taxonomy | S2 Service Structure | S3 Service Interfaces | S4 Service Functions | S5 Service States | S6 Service Sequence | S7 Service Interface Parameters | S8 Service Constraints | Sr Service Roadmap |
+| **L – Logical Specifications** | L1 Logical Taxonomy | L2 Logical Structure | L3 Logical Interactions | L4 Logical Activities | L5 Logical States | L6 Logical Sequence | L7 Information Model | L8 Logical Constraints | Lr Logical Roadmap |
+| **P – Physical Resource Specifications** | P1 Resource Taxonomy | P2 Resource Structure | P3 Resource Interactions | P4 Resource Functions | P5 Resource States | P6 Resource Sequence | P7 Data Model | P8 Resource Constraints | Pr Resource Roadmap |
+| **A – Architecture Foundation** | A1 Metadata Definitions | A2 Architecture Products | A3 Architecture Correspondence | A4 Architecture Methodology | A5 Architecture Status | A6 Architecture Versions | A7 Architecture Metadata | A8 Architecture Standards | Ar Architecture Roadmap |
 
 ## Qué vista usar para cada pregunta habitual
 

@@ -70,7 +70,7 @@ const { pintarMatriz, exportarVista, exportarProyecto, exportarArchimate, export
 
 let tutorial = null;
 const ITINERARIOS = [{ id: 'basico', titulo: 'Primeros pasos', desc: 'Vistas, lienzo, panel, trazas a requisitos, avisos y exportar.', pasos: [
-  { t: 'Bienvenido a ' + NOMBRE, x: 'Este módulo dibuja las vistas NAFv4 del modelo de arquitectura guardado en la carpeta compartida del proyecto.' },
+  { t: 'Bienvenido a ' + NOMBRE, x: 'Este módulo dibuja las vistas NAFv4.1 del modelo de arquitectura guardado en la carpeta compartida del proyecto.' },
   { t: 'Tus roles', x: 'Aquí ves tus roles en este módulo. Los asigna su administrador en la pantalla inicial.', sel: '#mis-roles' },
   { t: 'Las vistas', x: 'A la izquierda, las vistas agrupadas por fila NAF: capacidades (C), lógica (L), servicios (S) y recursos (P). Elige una para dibujarla; la Matriz muestra la trazabilidad completa. Si alguien más tiene la misma vista abierta, la cabecera dice «También aquí: …»; «Importar Excel…» e «Importar ArchiMate…» añaden elementos y relaciones desde una hoja (hay plantilla) o desde un modelo ArchiMate, y el administrador tiene aquí también los Ajustes del módulo.', sel: '#lista-vistas' },
   { t: 'El lienzo', x: 'Rueda del ratón o pellizco (panel táctil o dos dedos) para acercar y alejar; arrastra el fondo para desplazar. Haz clic en una caja para seleccionarla; si puedes editar, arrástrala para moverla. Mayús+clic o Mayús+arrastre en el fondo seleccionan varias, y las flechas las mueven. Para dibujar con más sitio, «Lista de vistas» y «Ficha» (arriba a la derecha) ocultan esas columnas.', sel: '#lienzo' },
@@ -309,7 +309,7 @@ function pintarCabecera() {
 /* Pantalla «Flujos» (sustituye al lienzo, como la Matriz). Cada alta, asignación o conversión es un paso de deshacer. */
 X.flujosUI = { pestana: 'catalogo', escenario: '', texto: '' };
 function pintarPantallaFlujos() {
-  $('#cab-vista').innerHTML = '<strong>Flujos de información</strong> <span class="muted small">L3 Node Interactions · P3 Resource Connectivity</span>'; $('#acc-vista').innerHTML = '';
+  $('#cab-vista').innerHTML = '<strong>Flujos de información</strong> <span class="muted small">L3 Logical Interactions · P3 Resource Interactions</span>'; $('#acc-vista').innerHTML = '';
   pintarFlujos($('#lienzo'), { M: modelo(), estado: X.flujosUI, puede: puedeEditar(), acciones: accionesFlujos });
 }
 const accionesFlujos = {

@@ -6,7 +6,7 @@ import { TIPOS, VISTAS, CAPAS_C3 } from './catalogo.js';
 import { colocarVista } from './disposicion.js';
 import { elementosDeVista, relacionesDeVista } from './modelo.js';
 import { flujosPorNeedline } from './flujos.js';
-import { tipoArchimate, relacionArchimate, CAPA_ARCHIMATE } from './archimate.js';
+import { tipoArchimate, relacionArchimate, especialidad, CAPA_ARCHIMATE } from './archimate.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const ANCHO_CAJA = 180, ALTO_CAJA = 64, MARGEN = 24, CAR_LINEA = 22, MAX_LINEAS = 2;   // 22 caracteres a 12,5 px caben en los 160 px útiles de la caja
@@ -28,15 +28,14 @@ const ICONOS_AM = {
   Plateau: [p('M5 4h9M3.5 8h9M2 12h9')],
   ApplicationService: [r(1, 4, 14, 8, 4)], TechnologyService: [r(1, 4, 14, 8, 4)], BusinessService: [r(1, 4, 14, 8, 4)],
   ApplicationInterface: [c(11, 8, 3.5), p('M1 8h6.5')],
-  BusinessActor: [c(8, 3.5, 2.5), p('M8 6v5M4 8h8M8 11l-3.5 4M8 11l3.5 4')],
+  Grouping: [r(1, 5, 14, 9), p('M1 5V2h8v3')],
   BusinessRole: [p('M4 4h8M4 12h8M4 4a2 4 0 0 0 0 8'), ['ellipse', { cx: 12, cy: 8, rx: 2, ry: 4 }]],
-  BusinessFunction: [p('M2 15V6l6-4 6 4v9l-6-4z')],
-  BusinessObject: [r(1, 3, 14, 10), p('M1 6h14')],
+  BusinessProcess: [p('M1 6h8V3l6 5-6 5v-3H1z')],
+  BusinessObject: [r(1, 3, 14, 10), p('M1 6h14')], Contract: [r(1, 3, 14, 10), p('M1 6h14M1 10h14')],
   ApplicationComponent: [r(4, 2, 11, 12), r(1.5, 4.5, 5, 2.5), r(1.5, 9, 5, 2.5)],
-  Node: [p('M1 5h10v10H1zM1 5l3-3h10v10l-3 3M11 5l3-3')],
+  Device: [r(2, 2, 12, 9, 1.5), p('M4 11l-3 3h14l-3-3')], Artifact: [p('M3 1h7l3 3v11H3zM10 1v3h3')],
   Equipment: [c(6, 10, 4), c(11.5, 4.5, 2.8)],
   CommunicationNetwork: [p('M1 12L5 4h9l-4 8z'), c(5, 4, 1.4), c(14, 4, 1.4), c(10, 12, 1.4), c(1, 12, 1.4)],
-  Constraint: [p('M4 3h11l-3 10H1zM7 3l-3 10')],
 };
 function icono(tipo) {
   const g = el('g', { class: 'icono-am', fill: 'none', stroke: TINTA_AM, 'stroke-width': 1.2, 'stroke-linejoin': 'round' });
@@ -45,12 +44,13 @@ function icono(tipo) {
 }
 /* Marcadores de las relaciones ArchiMate: [atributos del path, marcador al inicio, marcador al final]. */
 const ESTILO_REL_AM = {
-  Composition: [{}, 'rombo', null], Realization: [{ 'stroke-dasharray': '5 3' }, null, 'hueca'], Serving: [{}, null, 'abierta'],
+  Composition: [{}, 'rombo', null], Aggregation: [{}, 'rombo-hueco', null], Realization: [{ 'stroke-dasharray': '5 3' }, null, 'hueca'], Serving: [{}, null, 'abierta'],
   Assignment: [{}, 'punto', 'llena'], Association: [{}, null, null], Flow: [{ 'stroke-dasharray': '6 3' }, null, 'llena'],
 };
 function marcadoresAm(defs, prefijo) {
   const m = (id, attrs, hijo) => { const k = el('marker', { id: prefijo + id, viewBox: '0 0 12 12', refX: attrs.refX, refY: 6, markerWidth: 10, markerHeight: 10, orient: 'auto-start-reverse' }); k.append(hijo); defs.append(k); };
   m('am-rombo', { refX: 1 }, el('path', { d: 'M1 6L6 2l5 4-5 4z', style: `fill:${TINTA_AM};stroke:${TINTA_AM}` }));
+  m('am-rombo-hueco', { refX: 1 }, el('path', { d: 'M1 6L6 2l5 4-5 4z', style: `fill:#ffffff;stroke:${TINTA_AM}` }));
   m('am-hueca', { refX: 11 }, el('path', { d: 'M1 1l10 5-10 5z', style: `fill:#ffffff;stroke:${TINTA_AM}` }));
   m('am-abierta', { refX: 11 }, el('path', { d: 'M1 1l10 5-10 5', style: `fill:none;stroke:${TINTA_AM}` }));
   m('am-llena', { refX: 11 }, el('path', { d: 'M1 1l10 5-10 5z', style: `fill:${TINTA_AM};stroke:${TINTA_AM}` }));
@@ -95,7 +95,7 @@ export function cortarNombre(texto, ancho = CAR_LINEA, max = MAX_LINEAS) {
 
 function estiloElemento(e, colorPor, notacion) {
   const def = TIPOS[e.tipo];
-  if (notacion === 'archimate') { const t = tipoArchimate(e); return { color: '#5b6876', relleno: COLOR_AM[CAPA_ARCHIMATE[t]] || '#ffffff', am: t }; }
+  if (notacion === 'archimate') { const t = tipoArchimate(e); return { color: '#5b6876', relleno: COLOR_AM[CAPA_ARCHIMATE[t]] || '#ffffff', am: t, especialidad: especialidad(e) }; }
   if (colorPor === 'capa') {
     const i = CAPAS_C3.indexOf(e.capaC3);
     return i < 0 ? SIN_CAPA : { color: COLOR_CAPA[i], sigla: SIGLA_CAPA[i] };
@@ -125,7 +125,8 @@ function dibujarCaja(e, caja, estilo, marca, prefijo) {
   clipCod.append(el('rect', { x: 0, y: 0, width: caja.w - (marca ? 28 : 6) - (am ? 22 : 0), height: 28 }));
   g.append(clipCod);
   const gCod = el('g', { 'clip-path': `url(#${clipCod.id})` });
-  gCod.append(el('text', { class: 'codigo', x: am ? 12 : 38, y: 20, ...tinta }, e.codigo || e.id));
+  gCod.append(el('text', { class: 'codigo', x: am ? 12 : 38, y: am ? 14 : 20, ...tinta }, e.codigo || e.id));
+  if (am) gCod.append(el('text', { class: 'especialidad', x: 12, y: 25, style: `fill:${TINTA_AM};font-size:9px` }, estilo.especialidad));
   g.append(gCod);
   const gNombre = el('g', { 'clip-path': `url(#${clip.id})` });
   cortarNombre(e.nombre).forEach((linea, i) => gNombre.append(el('text', { class: 'nombre', x: am ? 12 : 14, y: 40 + i * 14, ...tinta }, linea)));
@@ -149,8 +150,8 @@ function leyenda(elementos, colorPor, ancho, notacion) {
   const items = [];
   if (notacion === 'archimate') {
     const vistos = new Map();
-    for (const e of elementos) { const t = tipoArchimate(e); if (!vistos.has(t)) vistos.set(t, TIPOS[e.tipo]?.nombre || e.tipo); }
-    for (const [t, n] of vistos) items.push({ color: COLOR_AM[CAPA_ARCHIMATE[t]] || '#ffffff', sigla: '', texto: `${t} (${n})`, borde: true });
+    for (const e of elementos) vistos.set(especialidad(e), e);
+    for (const [n, e] of vistos) items.push({ color: COLOR_AM[CAPA_ARCHIMATE[tipoArchimate(e)]] || '#ffffff', sigla: '', texto: `${n} (${TIPOS[e.tipo]?.nombre || e.tipo})`, borde: true });
   } else if (colorPor === 'capa') {
     const usadas = new Set(elementos.map(e => CAPAS_C3.indexOf(e.capaC3)));
     [...usadas].sort((a, b) => a - b).forEach(i => items.push(i < 0 ? { ...SIN_CAPA, texto: 'Sin capa C3' } : { color: COLOR_CAPA[i], sigla: SIGLA_CAPA[i], texto: CAPAS_C3[i] }));

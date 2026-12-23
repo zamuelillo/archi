@@ -3,7 +3,7 @@
   "version": 3,
   "id": "arquitectura",
   "nombre": "Arquitectura",
-  "descripcion": "Arquitectura NAFv4 y Taxonomía C3: capacidades, nodos, actividades, servicios y recursos, con vistas y trazas.",
+  "descripcion": "Arquitectura NAFv4.1 y Taxonomía C3: capacidades, nodos, actividades, servicios y recursos, con vistas y trazas.",
   "icono": "cubo",
   "entrada": "index.html",
   "tecla": "2",

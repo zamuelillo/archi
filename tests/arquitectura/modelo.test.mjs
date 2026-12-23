@@ -174,7 +174,7 @@ test('flujos y conexiones: relaciones admitidas y atributos', () => {
   for (const [r, d, a, ok] of [['emite', 'nodo', 'informacion', true], ['emite', 'informacion', 'nodo', false], ['recibe', 'informacion', 'nodo', true],
     ['transporta', 'conexion', 'informacion', true], ['conecta', 'recurso', 'conexion', true], ['conecta', 'conexion', 'plataforma', true],
     ['conecta', 'recurso', 'recurso', false], ['conecta', 'plataforma', 'recurso', false]]) assert.equal(relacionPermitida(r, d, a), ok, `${r} ${d}→${a}`);
-  assert.deepEqual(VISTAS.P3.tipos, ['recurso', 'plataforma', 'conexion']);
+  assert.deepEqual(VISTAS.P3.tipos, ['recurso', 'plataforma', 'conexion', 'estandar']);
   assert.deepEqual(HORIZONTES, ['Actual', 'Objetivo', 'Actual y objetivo']);
   assert.deepEqual(CRITICIDADES, ['Baja', 'Media', 'Alta', 'Crítica']);
   assert.deepEqual(CLASIFICACIONES, ['SIN CLASIFICAR', 'DIFUSIÓN LIMITADA', 'CONFIDENCIAL', 'RESERVADO', 'SECRETO']);
@@ -184,4 +184,12 @@ test('flujos y conexiones: relaciones admitidas y atributos', () => {
   const M = modelo([el('R-1', 'recurso'), el('R-2', 'plataforma'), el('K-1', 'conexion')], [rel('X1', 'conecta', 'R-1', 'R-2'), rel('X2', 'conecta', 'R-1', 'K-1')]);
   assert.equal(esEnlaceDirecto(M.relaciones.get('X1'), M), true);
   assert.equal(esEnlaceDirecto(M.relaciones.get('X2'), M), false);
+});
+
+test('vistas: nombres de NAFv4.1; P3 admite protocolos y normas', () => {
+  assert.deepEqual(['C3', 'L2', 'L3', 'P1', 'P3'].map(c => VISTAS[c].nombreNaf),
+    ['C3 Capability Dependencies', 'L2 Logical Structure', 'L3 Logical Interactions', 'P1 Resource Taxonomy', 'P3 Resource Interactions']);
+  assert.deepEqual(['L2', 'L3', 'P3'].map(c => VISTAS[c].nombre), ['Estructura Lógica', 'Interacciones Lógicas', 'Interacciones de Recursos']);
+  assert.ok(VISTAS.P3.tipos.includes('estandar')); assert.ok(VISTAS.P3.relaciones.includes('cumple'));
+  assert.deepEqual(ATRIBUTOS.estandar, [{ clave: 'clase', nombre: 'Clase', valores: ['Norma', 'Protocolo'] }]);
 });

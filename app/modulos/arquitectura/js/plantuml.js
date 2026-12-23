@@ -6,16 +6,16 @@
    ===================================================================== */
 import { VISTAS, TIPOS } from './catalogo.js';
 import { elementosDeVista, relacionesDeVista } from './modelo.js';
-import { tipoArchimate, relacionArchimate, porVista, porCodigo } from './archimate.js';
+import { tipoArchimate, relacionArchimate, especialidad, porVista, porCodigo } from './archimate.js';
 import { COLOR_FILA } from './dibujo.js';
 import { extremosFlujo, needlineDe } from './flujos.js';
 
 /* Macros de la biblioteca archimate de PlantUML (comprobadas con PlantUML 1.2025.4). */
 const MACRO = {
   Capability: 'Strategy_Capability', Goal: 'Motivation_Goal', Constraint: 'Motivation_Constraint',
-  BusinessActor: 'Business_Actor', BusinessRole: 'Business_Role', BusinessFunction: 'Business_Function', BusinessObject: 'Business_Object',
+  BusinessRole: 'Business_Role', BusinessProcess: 'Business_Process', BusinessObject: 'Business_Object', Contract: 'Business_Contract',
   ApplicationComponent: 'Application_Component', ApplicationService: 'Application_Service', ApplicationInterface: 'Application_Interface',
-  Node: 'Technology_Node', TechnologyService: 'Technology_Service', CommunicationNetwork: 'Technology_CommunicationNetwork',
+  Device: 'Technology_Device', Artifact: 'Technology_Artifact', TechnologyService: 'Technology_Service', CommunicationNetwork: 'Technology_CommunicationNetwork',
   Equipment: 'Physical_Equipment', Plateau: 'Implementation_Plateau',
 };
 
@@ -39,7 +39,7 @@ function bloque(M, v, { am, proyecto, fecha, requisitosDe, flujos }) {
   for (const e of els) {
     const reqs = (requisitosDe(e.id) || []).map(linea).filter(Boolean);
     if (reqs.length) out.push(`' ${linea(e.codigo || e.id)}: ${reqs.join(', ')}`);
-    out.push(am ? `${MACRO[tipoArchimate(e)] || 'Grouping'}(${idDe(e.id)}, "${textoEl(e)}")` : `rectangle "${textoEl(e)}" <<${e.tipo}>> as ${idDe(e.id)}`);
+    out.push(am ? `${MACRO[tipoArchimate(e)] || 'Grouping'}(${idDe(e.id)}, "«${especialidad(e)}»\\n${textoEl(e)}")` : `rectangle "${textoEl(e)}" <<${e.tipo}>> as ${idDe(e.id)}`);
   }
   const flecha = (de, a, texto, tipoAm) => am ? `Rel_${tipoAm}(${idDe(de)}, ${idDe(a)}, "${etiqueta(texto)}")` : `${idDe(de)} ${tipoAm === 'Composition' ? '*--' : '-->'} ${idDe(a)} : ${etiqueta(texto)}`;
   for (const r of rels) {

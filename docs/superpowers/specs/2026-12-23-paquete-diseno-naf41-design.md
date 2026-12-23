@@ -100,7 +100,7 @@ El módulo y su README dicen «NAFv4.1». La skill `arquitecto-nafv4-c3` y el ej
 | estándar (protocolo) | Constraint | **Artifact** | # Protocol |
 | objetivo, capacidad, fase | — | sin cambio | # Goal, # Capability, # Enterprise Phase |
 | servicio | — | sin cambio | # Application Service o # Technology Service |
-| interfaz | — | sin cambio | # Application Service Interface |
+| interfaz | — | sin cambio | # Application Interface |
 | software, plataforma, rol, conexión | — | sin cambio | # Application, # Equipment, # Post, # Communication Network |
 | flujo sin emisor o receptor | — | BusinessObject | # Information Object |
 

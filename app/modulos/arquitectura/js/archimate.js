@@ -13,41 +13,54 @@ import { relacionesDeVista, relacionPermitida, siguienteId } from './modelo.js';
 export const NS_ARCHIMATE = 'http://www.opengroup.org/xsd/archimate/3.0/';
 export const NS_XSI = 'http://www.w3.org/2001/XMLSchema-instance';
 
+/* Tipos y especializaciones de «NAFv4.1 ArchiMate Implementation» (OTAN): el nodo es genérico (Grouping) y el recurso, un Device. */
 export const TIPO_ARCHIMATE = {
   objetivo: 'Goal', capacidad: 'Capability', fase: 'Plateau', servicio: 'ApplicationService', interfaz: 'ApplicationInterface',
-  nodo: 'BusinessActor', actividad: 'BusinessFunction', informacion: 'Flow', software: 'ApplicationComponent', recurso: 'Node',
-  plataforma: 'Equipment', rol: 'BusinessRole', conexion: 'CommunicationNetwork', estandar: 'Constraint',
+  nodo: 'Grouping', actividad: 'BusinessProcess', informacion: 'Flow', software: 'ApplicationComponent', recurso: 'Device',
+  plataforma: 'Equipment', rol: 'BusinessRole', conexion: 'CommunicationNetwork', estandar: 'Contract',
 };
 export const CAPA_ARCHIMATE = {
   Capability: 'estrategia', Goal: 'motivacion', Outcome: 'motivacion', Constraint: 'motivacion', Principle: 'motivacion',
   BusinessActor: 'negocio', BusinessRole: 'negocio', BusinessFunction: 'negocio', BusinessProcess: 'negocio', BusinessService: 'negocio',
-  BusinessInterface: 'negocio', BusinessObject: 'negocio',
+  BusinessInterface: 'negocio', BusinessObject: 'negocio', Contract: 'negocio',
   ApplicationComponent: 'aplicacion', ApplicationService: 'aplicacion', ApplicationInterface: 'aplicacion',
   Node: 'tecnologia', Device: 'tecnologia', SystemSoftware: 'tecnologia', TechnologyService: 'tecnologia', TechnologyInterface: 'tecnologia',
-  CommunicationNetwork: 'tecnologia', Path: 'tecnologia', Equipment: 'tecnologia', Facility: 'tecnologia',
+  CommunicationNetwork: 'tecnologia', Path: 'tecnologia', Equipment: 'tecnologia', Facility: 'tecnologia', Artifact: 'tecnologia',
   Plateau: 'implementacion',
 };
 const CAPAS_TECNOLOGIA = ['Core Enterprise Services', 'Communications Services'];
 
+const esProtocolo = e => e?.tipo === 'estandar' && e.atributos?.clase === 'Protocolo';
 export function tipoArchimate(e) {
   if (e?.tipo === 'servicio' && CAPAS_TECNOLOGIA.includes(e.capaC3)) return 'TechnologyService';
+  if (esProtocolo(e)) return 'Artifact';
   return TIPO_ARCHIMATE[e?.tipo] || 'Grouping';
+}
+const ESPECIALIDAD = {
+  objetivo: 'Goal', capacidad: 'Capability', fase: 'Enterprise Phase', servicio: 'Application Service', interfaz: 'Application Interface',
+  nodo: 'Node', actividad: 'Operational Activity', informacion: 'Information Object', software: 'Application', recurso: 'Device',
+  plataforma: 'Equipment', rol: 'Post', conexion: 'Communication Network', estandar: 'Standard',
+};
+/* Nombre de la especialización en la guía, con su «#»: «# Node». */
+export function especialidad(e) {
+  if (tipoArchimate(e) === 'TechnologyService') return '# Technology Service';
+  return '# ' + (esProtocolo(e) ? 'Protocol' : ESPECIALIDAD[e?.tipo] || 'Grouping');
 }
 
 /* Relación NAF → [tipo ArchiMate, pares (de|a) válidos]. Fuera de la tabla: Association (siempre válida). */
 const REL_ARCHIMATE = {
   depende: ['Serving', ['Capability|Capability']],
-  soporta: ['Serving', ['ApplicationService|BusinessFunction', 'TechnologyService|BusinessFunction']],
-  contribuye: ['Realization', ['BusinessFunction|Capability']],
-  implementa: ['Realization', ['ApplicationComponent|ApplicationService', 'Node|TechnologyService']],
-  realiza: ['Assignment', ['BusinessRole|BusinessFunction']],
+  soporta: ['Serving', ['ApplicationService|BusinessProcess', 'TechnologyService|BusinessProcess']],
+  contribuye: ['Realization', ['BusinessProcess|Capability']],
+  implementa: ['Realization', ['ApplicationComponent|ApplicationService', 'Device|TechnologyService']],
+  realiza: ['Assignment', ['BusinessRole|BusinessProcess']],
+  intercambia: ['Flow', ['Grouping|Grouping']],
 };
 export const PARES_VALIDOS = new Set(Object.entries(REL_ARCHIMATE).flatMap(([k, [, ps]]) => ps.map(p => k + '|' + p)));
 
 export function relacionArchimate(r, M) {
   const de = tipoArchimate(M.elementos.get(r.de)), a = tipoArchimate(M.elementos.get(r.a));
-  if (r.tipo === 'descompone') return de === a ? 'Composition' : 'Association';
-  if (r.tipo === 'cumple') return a === 'Constraint' ? 'Realization' : 'Association';
+  if (r.tipo === 'descompone') return de !== a ? 'Association' : de === 'Grouping' ? 'Aggregation' : 'Composition';
   const def = REL_ARCHIMATE[r.tipo];
   return def && PARES_VALIDOS.has(`${r.tipo}|${de}|${a}`) ? def[0] : 'Association';
 }
@@ -60,7 +73,7 @@ const nombre = s => `<name xml:lang="es">${escXml(s)}</name>`;
 const doc = s => String(s ?? '').trim() ? `<documentation xml:lang="es">${escXml(s)}</documentation>` : '';
 
 /* Definiciones de propiedad: nombre visible → identificador. */
-export const PROPIEDADES = ['NAF código', 'NAF tipo', 'NAF relación', 'Estado', 'Capa C3', 'Requisitos', 'NAF transportado por',
+export const PROPIEDADES = ['NAF código', 'NAF tipo', 'NAF relación', 'Estado', 'Capa C3', 'Requisitos', 'NAF transportado por', 'NAF especialización',
   ...new Set(Object.values(ATRIBUTOS).flat().map(a => a.nombre))];
 const PD = new Map(PROPIEDADES.map((n, i) => [n, 'pd-' + (i + 1)]));
 const nombreAtributo = new Map(Object.values(ATRIBUTOS).flat().map(a => [a.clave, a.nombre]));
@@ -97,7 +110,7 @@ export function exportarArchimate(M, { proyecto = '', requisitosDe = () => [] } 
   const propsEl = e => [['NAF código', e.codigo], ['NAF tipo', e.tipo], ['Estado', e.estado], ['Capa C3', e.capaC3], ...deAtributos(e), ['Requisitos', (requisitosDe(e.id) || []).join(', ')]];
 
   const elementos = [...M.elementos.values()].filter(e => !flows.has(e.id)).sort(porCodigo).map(e =>
-    `<element identifier="${idXml('id', e.id)}" xsi:type="${tipoEl(e)}">${nombre(e.nombre)}${doc(e.descripcion)}${propiedades(propsEl(e))}</element>`);
+    `<element identifier="${idXml('id', e.id)}" xsi:type="${tipoEl(e)}">${nombre(e.nombre)}${doc(e.descripcion)}${propiedades([...propsEl(e), ['NAF especialización', especialidad(e)]])}</element>`);
   const exportadas = rels.filter(r => !dentroDeFlow(r));
   const relaciones = [
     ...exportadas.map(r => `<relationship identifier="${idXml('id', r.id)}" source="${idXml('id', r.de)}" target="${idXml('id', r.a)}" xsi:type="${relacionArchimate(r, M)}">${r.descripcion ? doc(r.descripcion) : ''}${propiedades([['NAF relación', r.tipo]])}</relationship>`),
@@ -130,7 +143,7 @@ const IMPORTA = {
   BusinessActor: 'nodo', BusinessFunction: 'actividad', BusinessProcess: 'actividad',
   ApplicationComponent: 'software', SystemSoftware: 'software', Node: 'recurso', Device: 'recurso',
   Equipment: 'plataforma', Facility: 'plataforma', BusinessRole: 'rol', CommunicationNetwork: 'conexion', Path: 'conexion',
-  Constraint: 'estandar', Principle: 'estandar',
+  Constraint: 'estandar', Principle: 'estandar', Contract: 'estandar',
 };
 
 /* DOM (DOMParser) → árbol { nombre, atributos, hijos, texto } con nombres sin prefijo (xsi:type queda en atributos.type). */
@@ -183,6 +196,9 @@ export function libroDeArchimate(arbol, M) {
   /* Tipo NAF de una relación sin «NAF relación»: la primera cuyo tipo ArchiMate y par de tipos coinciden. */
   const inferir = (t, de, a) => {
     if ((t === 'Composition' || t === 'Aggregation') && de === a) return 'descompone';
+    /* Como se exportaban antes de NAFv4.1, y como las traen otras herramientas. */
+    if (t === 'Association' && de === 'nodo' && a === 'nodo') return 'intercambia';
+    if (t === 'Realization' && a === 'estandar') return 'cumple';
     const fx = { elementos: new Map([['d', { tipo: de }], ['a', { tipo: a }]]) };
     return Object.keys(RELACIONES).find(k => relacionPermitida(k, de, a) && relacionArchimate({ tipo: k, de: 'd', a: 'a' }, fx) === t) || null;
   };

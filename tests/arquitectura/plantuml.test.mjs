@@ -60,6 +60,8 @@ test('flujos: cada flujo de una needline es una flecha; sin emisor o receptor, a
   assert.ok(am.texto.includes('Rel_Flow(e_NOD_1, e_NOD_2, "X-1 Nombre X-1")'), am.texto);
   const M = modelo(); M.relaciones.delete('REL-5');
   assert.ok(exportarPlantuml(M, { vistas: ['VIS-2'] }).texto.includes('e_NOD_1 --> e_NOD_2 : intercambia'), 'sin flujos queda la needline');
+  const needline = exportarPlantuml(M, { vistas: ['VIS-2'], notacion: 'archimate' }).texto;
+  assert.ok(needline.includes('Rel_Flow(e_NOD_1, e_NOD_2, "intercambia")'), needline); assert.ok(needline.includes('Grouping(e_NOD_1, "«# Node»'));
   assert.deepEqual(exportarPlantuml(modelo(), { vistas: ['VIS-1'] }).avisos, [], 'sin needlines no hay aviso');
 });
 
@@ -67,12 +69,18 @@ test('notación ArchiMate: include, macros por capa y relaciones', () => {
   const M = modelo();
   const { texto } = exportarPlantuml(M, { vistas: ['VIS-1'], notacion: 'archimate' });
   assert.ok(texto.includes('!include <archimate/Archimate>'));
-  assert.ok(texto.includes(`Strategy_Capability(e_CAP_1, "C-1\\nA & <B> 'c'")`), texto);
+  assert.ok(texto.includes(`Strategy_Capability(e_CAP_1, "«# Capability»\\nC-1\\nA & <B> 'c'")`), texto);
   assert.ok(texto.includes('Rel_Composition(e_CAP_1, e_CAP_2, "descompone")'));
   M.vistas.set('VIS-3', { id: 'VIS-3', codigoNaf: 'P3', nombre: 'Recursos', estado: 'Propuesto', elementos: ['REC-1', 'CNX-1', 'REC-2'], posiciones: {} });
   const p3 = exportarPlantuml(M, { vistas: ['VIS-3'], notacion: 'archimate' }).texto;
-  assert.ok(p3.includes('Technology_Node(e_REC_1,')); assert.ok(p3.includes('Technology_CommunicationNetwork(e_CNX_1,'));
+  assert.ok(p3.includes('Technology_Device(e_REC_1, "«# Device»')); assert.ok(p3.includes('Technology_CommunicationNetwork(e_CNX_1,'));
   assert.ok(p3.includes('Rel_Association(e_REC_1, e_CNX_1, "conecta")'));
+  M.elementos.set('EST-1', { ...M.elementos.get('REC-1'), id: 'EST-1', tipo: 'estandar', codigo: 'E-1', atributos: { clase: 'Protocolo' } }); M.elementos.set('EST-2', { ...M.elementos.get('EST-1'), id: 'EST-2', codigo: 'E-2', atributos: {} });
+  M.relaciones.set('REL-90', { id: 'REL-90', tipo: 'cumple', de: 'CNX-1', a: 'EST-1' }); M.vistas.get('VIS-3').elementos.push('EST-1', 'EST-2');
+  const conNorma = exportarPlantuml(M, { vistas: ['VIS-3'], notacion: 'archimate' }).texto;
+  assert.ok(conNorma.includes('Technology_Artifact(e_EST_1, "«# Protocol»')); assert.ok(conNorma.includes('Business_Contract(e_EST_2, "«# Standard»'));
+  assert.ok(conNorma.includes('Rel_Association(e_CNX_1, e_EST_1, "cumple")'));
+  assert.ok(!exportarPlantuml(M, { vistas: ['VIS-3'] }).texto.includes('«'), 'la notación propia no lleva «#»');
 });
 
 test('vista vacía y proyecto completo', () => {

@@ -1473,6 +1473,32 @@ test('notación ArchiMate: el selector repinta y se recuerda al recargar', async
   } finally { await page.cerrar(); }
 });
 
+test('ArchiMate NAFv4.1: «#» en cajas y leyenda; P3 con protocolo y norma, y needline como Flow', async () => {
+  const page = await abrir();
+  try {
+    const v = await page.evaluate(async () => {
+      const A = window.__arq.almacen, el = (tipo, codigo, nombre, atributos = {}) => A.crearElemento({ tipo, codigo, nombre, atributos });
+      const r1 = await el('recurso', 'R-1', 'Radio de a bordo'), r2 = await el('plataforma', 'P-1', 'Estación de tierra'), k = await el('conexion', 'CNX-1', 'Enlace de datos');
+      const pr = await el('estandar', 'E-1', 'STANAG 4586', { clase: 'Protocolo' }), no = await el('estandar', 'E-2', 'MIL-STD-461'), n1 = await el('nodo', 'N-1', 'Mando'), n2 = await el('nodo', 'N-2', 'Unidad');
+      for (const [tipo, de, a] of [['conecta', r1, k], ['conecta', k, r2], ['cumple', k, pr], ['cumple', k, no], ['intercambia', n1, n2]]) await A.crearRelacion({ tipo, de: de.id, a: a.id });
+      const p3 = await A.crearVista({ codigoNaf: 'P3', nombre: 'Enlaces' }); await A.guardarVista({ ...p3, elementos: [r1, r2, k, pr, no].map(e => e.id) });
+      const l3 = await A.crearVista({ codigoNaf: 'L3', nombre: 'Nodos' }); await A.guardarVista({ ...l3, elementos: [n1.id, n2.id] });
+      window.__arq.redibujar(p3.id); return { p3: p3.id, l3: l3.id };
+    });
+    await page.waitForSelector('#lienzo g.caja');
+    assert.ok(!(await page.locator('#lienzo').textContent()).includes('#'), 'la notación propia no lleva «#»');
+    await page.selectOption('#sel-notacion', 'archimate'); await page.waitForSelector('#lienzo text.especialidad');
+    assert.deepEqual((await page.locator('#lienzo text.especialidad').allTextContents()).sort(), ['# Communication Network', '# Device', '# Equipment', '# Protocol', '# Standard']);
+    assert.match(await page.locator('#lienzo g.leyenda').textContent(), /# Protocol \(Estándar\)/);
+    assert.equal(await page.locator('#lienzo path.arista.cumple').count(), 2);
+    if (process.env.CAPTURAS) await page.screenshot({ path: process.env.CAPTURAS + '/p3.png' });
+    await page.evaluate(id => window.__arq.redibujar(id), v.l3); await page.waitForSelector('#lienzo path.arista.am-Flow', { state: 'attached' });
+    assert.match(await page.locator('#lienzo g.leyenda').textContent(), /# Node \(Nodo\)/);
+    if (process.env.CAPTURAS) await page.screenshot({ path: process.env.CAPTURAS + '/l3.png' });
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
 test('escritorio: las descargas usan el diálogo nativo y se escriben en base64', async () => {
   const page = await abrir();
   try {

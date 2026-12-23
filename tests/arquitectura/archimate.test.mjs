@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tipoArchimate, relacionArchimate, exportarArchimate } from '../../app/modulos/arquitectura/js/archimate.js';
+import { tipoArchimate, relacionArchimate, especialidad, exportarArchimate } from '../../app/modulos/arquitectura/js/archimate.js';
 
 function modelo() {
   const elementos = new Map(), relaciones = new Map(), vistas = new Map();
@@ -25,10 +25,10 @@ const attr = (tag, a) => tag.match(new RegExp(`\\s${a}="([^"]*)"`))?.[1];
 
 test('tipoArchimate: equivalencias y servicio según su capa C3', () => {
   const M = modelo(), t = id => tipoArchimate(M.elementos.get(id));
-  assert.equal(t('OBJ-1'), 'Goal'); assert.equal(t('CAP-1'), 'Capability'); assert.equal(t('ACT-1'), 'BusinessFunction');
+  assert.equal(t('OBJ-1'), 'Goal'); assert.equal(t('CAP-1'), 'Capability'); assert.equal(t('ACT-1'), 'BusinessProcess');
   assert.equal(t('SRV-1'), 'ApplicationService'); assert.equal(t('SRV-2'), 'TechnologyService');
-  assert.equal(t('NOD-1'), 'BusinessActor'); assert.equal(t('REC-1'), 'Node'); assert.equal(t('ROL-1'), 'BusinessRole');
-  assert.equal(t('CNX-1'), 'CommunicationNetwork'); assert.equal(t('EST-1'), 'Constraint'); assert.equal(t('INF-1'), 'Flow');
+  assert.equal(t('NOD-1'), 'Grouping'); assert.equal(t('REC-1'), 'Device'); assert.equal(t('ROL-1'), 'BusinessRole');
+  assert.equal(t('CNX-1'), 'CommunicationNetwork'); assert.equal(t('EST-1'), 'Contract'); assert.equal(t('INF-1'), 'Flow');
   assert.equal(tipoArchimate({ tipo: 'fase' }), 'Plateau'); assert.equal(tipoArchimate({ tipo: 'plataforma' }), 'Equipment');
   assert.equal(tipoArchimate({ tipo: 'software' }), 'ApplicationComponent'); assert.equal(tipoArchimate({ tipo: 'interfaz' }), 'ApplicationInterface');
 });
@@ -37,8 +37,9 @@ test('relacionArchimate: tipo propio solo con par válido; si no, Association', 
   const M = modelo(), r = id => relacionArchimate(M.relaciones.get(id), M);
   assert.equal(r('REL-1'), 'Composition'); assert.equal(r('REL-2'), 'Association');
   assert.equal(r('REL-3'), 'Assignment'); assert.equal(r('REL-4'), 'Association');
-  assert.equal(r('REL-5'), 'Realization'); assert.equal(r('REL-6'), 'Realization'); assert.equal(r('REL-7'), 'Serving');
-  assert.equal(r('REL-8'), 'Association');
+  assert.equal(r('REL-5'), 'Realization'); assert.equal(r('REL-6'), 'Association', 'cumple (NAFv4.1 §35.3)'); assert.equal(r('REL-7'), 'Serving');
+  assert.equal(r('REL-8'), 'Flow', 'needline (NAFv4.1 §24.3)');
+  assert.equal(relacionArchimate({ tipo: 'descompone', de: 'NOD-1', a: 'NOD-2' }, M), 'Aggregation', 'un nodo agrega nodos (§24.3)');
 });
 
 test('exportarArchimate: XML con elementos, relaciones, flujos como Flow y propiedades', () => {
@@ -54,9 +55,9 @@ test('exportarArchimate: XML con elementos, relaciones, flujos como Flow y propi
   assert.equal(avisos.length, 1); assert.match(avisos[0], /X-2/);
   assert.match(xml, /A &amp; &lt;B&gt; &quot;c&quot;/);
   const rels = etiquetas(xml, 'relationship');
-  const flow = rels.find(t => attr(t, 'xsi:type') === 'Flow');
+  const flow = rels.find(t => attr(t, 'xsi:type') === 'Flow' && attr(t, 'identifier') === 'id-INF-1');
   assert.equal(attr(flow, 'source'), 'id-NOD-1'); assert.equal(attr(flow, 'target'), 'id-NOD-2'); assert.equal(attr(flow, 'identifier'), 'id-INF-1');
-  assert.equal(rels.filter(t => attr(t, 'xsi:type') === 'Flow').length, 1);
+  assert.equal(rels.filter(t => attr(t, 'xsi:type') === 'Flow').length, 2, 'el flujo y su needline');
   /* emite/recibe/transporta del INF-1 van dentro del Flow; las del INF-2 (BusinessObject) sí salen. */
   assert.equal(rels.length, M.relaciones.size - 3 + 1);
   const tipos = new Set(['Composition', 'Serving', 'Realization', 'Assignment', 'Association', 'Flow']);
@@ -183,4 +184,42 @@ test('importar: modelo ajeno sin propiedades NAF', () => {
 test('importar: un fichero que no es ArchiMate', () => {
   assert.throws(() => libroDeArchimate({ nombre: 'html', atributos: {}, hijos: [], texto: '' }, vacio()), /No se pudo leer el fichero como ArchiMate \(\.xml\)/);
   assert.throws(() => libroDeArchimate(null, vacio()), /No se pudo leer el fichero como ArchiMate/);
+});
+
+test('especialidad: el nombre «#» de la guía NAFv4.1', () => {
+  const e = (tipo, mas = {}) => especialidad({ tipo, ...mas });
+  assert.deepEqual(['objetivo', 'capacidad', 'fase', 'interfaz', 'nodo', 'actividad', 'informacion', 'recurso', 'software', 'plataforma', 'rol', 'conexion'].map(t => e(t)),
+    ['# Goal', '# Capability', '# Enterprise Phase', '# Application Interface', '# Node', '# Operational Activity', '# Information Object', '# Device', '# Application', '# Equipment', '# Post', '# Communication Network']);
+  assert.equal(e('servicio', { capaC3: 'COI Services' }), '# Application Service'); assert.equal(e('servicio', { capaC3: 'Communications Services' }), '# Technology Service');
+  assert.equal(e('estandar'), '# Standard'); assert.equal(e('estandar', { atributos: { clase: 'Norma' } }), '# Standard');
+  assert.equal(e('estandar', { atributos: { clase: 'Protocolo' } }), '# Protocol'); assert.equal(tipoArchimate({ tipo: 'estandar', atributos: { clase: 'Protocolo' } }), 'Artifact');
+});
+
+test('exportar e importar: especialización y clase del estándar', () => {
+  const M = modelo(); M.elementos.get('EST-1').atributos = { clase: 'Protocolo' };
+  const { xml } = exportarArchimate(M);
+  assert.ok(xml.includes('<value xml:lang="es"># Node</value>')); assert.ok(xml.includes('<value xml:lang="es"># Protocol</value>'));
+  const libro = libroDeArchimate(xmlAArbol(xml), { elementos: new Map(), relaciones: new Map(), vistas: new Map() });
+  const est = libro.elementos.find(e => e.codigo === 'E-1');
+  assert.equal(est.tipo, 'estandar'); assert.equal(est['at:clase'], 'Protocolo');
+  assert.equal(libro.relaciones.filter(r => r.tipo === 'cumple').length, 1); assert.equal(libro.relaciones.filter(r => r.tipo === 'intercambia').length, 1);
+  assert.ok(libro.relaciones.every(r => !r.motivo));
+});
+
+const minimo = (els, rels, props = '') => xmlAArbol(`<?xml version="1.0"?><model xmlns="http://www.opengroup.org/xsd/archimate/3.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" identifier="m"><name>X</name><elements>${els.map(([id, t]) => `<element identifier="${id}" xsi:type="${t}"><name>${id}</name></element>`).join('')}</elements><relationships>${rels}</relationships>${props}</model>`);
+
+test('needline: formato nuevo, antiguo y ajeno dan lo mismo', () => {
+  const pd = '<propertyDefinitions><propertyDefinition identifier="p1" type="string"><name>NAF relación</name></propertyDefinition></propertyDefinitions>';
+  const rel = (t, naf) => `<relationship identifier="r" source="a" target="b" xsi:type="${t}">${naf ? '<properties><property propertyDefinitionRef="p1"><value>intercambia</value></property></properties>' : ''}</relationship>`;
+  for (const [t, naf] of [['Flow', true], ['Association', true], ['Association', false]]) {
+    const l = libroDeArchimate(minimo([['a', 'BusinessActor'], ['b', 'BusinessActor']], rel(t, naf), pd), vacio());
+    assert.deepEqual(l.relaciones.map(r => [r.tipo, r.motivo]), [['intercambia', undefined]], t + naf); assert.equal(l.elementos.length, 2);
+  }
+});
+
+test('importar sin propiedades NAF: tipos y relaciones de antes, y Contract; Grouping y Artifact se descartan', () => {
+  const l = libroDeArchimate(minimo([['ac', 'BusinessActor'], ['f', 'BusinessFunction'], ['p', 'BusinessProcess'], ['n', 'Node'], ['d', 'Device'], ['k', 'Constraint'], ['c', 'Contract'], ['s', 'ApplicationService'], ['w', 'ApplicationComponent'], ['g', 'Grouping'], ['x', 'Artifact'], ['r', 'BusinessRole'], ['cp', 'Capability']],
+    [['Realization', 'n', 'k'], ['Association', 'd', 'c'], ['Realization', 'w', 's'], ['Assignment', 'r', 'f'], ['Realization', 'f', 'cp'], ['Serving', 's', 'f']].map(([t, a, b], i) => `<relationship identifier="r${i}" source="${a}" target="${b}" xsi:type="${t}"/>`).join('')), vacio());
+  assert.deepEqual(l.elementos.map(e => e.motivo ? 'no' : e.tipo), ['nodo', 'actividad', 'actividad', 'recurso', 'recurso', 'estandar', 'estandar', 'servicio', 'software', 'no', 'no', 'rol', 'capacidad']);
+  assert.deepEqual(l.relaciones.map(r => r.motivo || r.tipo), ['cumple', 'cumple', 'implementa', 'realiza', 'contribuye', 'soporta']);
 });

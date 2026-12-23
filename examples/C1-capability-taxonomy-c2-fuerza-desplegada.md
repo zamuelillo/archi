@@ -69,7 +69,7 @@ Leyenda: gris = Operational Context · azul = Operational Capabilities · verde 
 
 ### Trazabilidad
 
-No aplica todavía: la vista C1 solo contiene capacidades, sin servicios ni recursos. La trazabilidad aparecerá cuando se elaboren L4 (Logical Activities), S1 (Service Taxonomy) y P1 (Resource Types), que referenciarán los IDs `C1-x.y` de esta tabla.
+No aplica todavía: la vista C1 solo contiene capacidades, sin servicios ni recursos. La trazabilidad aparecerá cuando se elaboren L4 (Logical Activities), S1 (Service Taxonomy) y P1 (Resource Taxonomy), que referenciarán los IDs `C1-x.y` de esta tabla.
 
 ### Supuestos y huecos
 
