@@ -5,6 +5,7 @@
 import { esExterno } from './catalogo.js';
 import { componentes, fronteras, contenido, cambios, vigente, basesDe } from './acuerdos.js';
 import { adrsDe } from './decisiones.js';
+import { listaPartidas } from './presupuestos-ui.js';
 import { esc } from './formularios.js';
 
 const cod = e => e.codigo || e.id;
@@ -49,7 +50,7 @@ function cabecera(f, permisos, cuenta) {
 const FALTA = { 'SIN DEFINIR': 'Estos flujos van entre los dos, pero ninguna conexión los lleva. Crea la conexión en una vista P3 y asígnales los flujos en «Flujos».', 'SIN FRONTERA': 'Ya no hay ninguna conexión entre los dos componentes. El contrato se conserva hasta que lo retires.',
   'SIN COMPONENTE': 'El componente ya no está en el modelo. El ICD se conserva hasta que lo retires.' };
 
-function ficha(M, f, { filas, permisos, requisitosDe, cuenta }) {
+function ficha(M, f, { filas, permisos, requisitosDe, requisitos, cuenta }) {
   const ac = f.acuerdo, icd = f.id.startsWith('ICD.'), v = vigente(ac), nombres = (icd ? [f.componente] : f.extremos).map(cod);
   const difs = ac && !['SIN COMPONENTE', 'SIN FRONTERA'].includes(f.estado) ? cambios(M, ac, requisitosDe) : [];
   const partes = [cabecera(f, permisos, cuenta), FALTA[f.estado] ? `<p class="small aviso-lb">${FALTA[f.estado]}</p>` : ''];
@@ -58,6 +59,8 @@ function ficha(M, f, { filas, permisos, requisitosDe, cuenta }) {
   if (ac && !icd && f.externa && !ac.aceptacion?.por) partes.push('<p class="small aviso-lb">Pendiente de aceptación por el otro lado.</p>');
   const gobiernan = new Map((icd ? [f.componente, ...f.interfaces.map(i => i.interfaz)] : [...f.extremos, ...f.conexiones]).flatMap(e => adrsDe(M, e.id)).map(d => [d.id, d]));
   if (gobiernan.size) partes.push(`<p class="small" id="ic-adr"><strong>Decisiones que lo gobiernan:</strong> ${[...gobiernan.values()].map(d => `<button type="button" class="enlace" data-decision="${esc(d.id)}">${esc(`${d.id} · ${d.titulo}`)}</button>`).join(', ')}</p>`);
+  const partidas = listaPartidas(M, (icd ? [f.componente] : [...f.extremos, ...f.conexiones]).map(e => e.id), requisitos);
+  if (partidas) partes.push(`<div id="ic-presupuestos"><h4>Presupuestos</h4><ul class="small">${partidas}</ul></div>`);
   if (difs.length) partes.push(`<div id="ic-cambios" class="aviso-lb"><strong class="small">Cambios desde v${v.n}</strong><ul class="small">${difs.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>`);
   if (v?.base) { const hoy = basesDe(M, ac); partes.push(`<ul class="small" id="ic-bases">${f.extremos.map(e => `<li>${esc(`Se basa en ICD ${cod(e)}: ${v.base[e.id] || 'sin aprobar'}`)}${hoy[e.id] !== v.base[e.id] ? esc(`; vigente: ${hoy[e.id] || 'ninguno'}`) + (difs.length ? '' : ', sin cambios en lo que usa') : ''}</li>`).join('')}</ul>`); }
   if (f.estado === 'SIN DEFINIR') partes.push(`<ul>${f.flujos.map(x => `<li>${ir(x)}</li>`).join('')}</ul>`);
@@ -77,10 +80,10 @@ function ficha(M, f, { filas, permisos, requisitosDe, cuenta }) {
   return `<section id="ic-detalle">${partes.join('')}</section>`;
 }
 
-/* pintarAcuerdos(cont, { M, estado: { pestana, sel }, permisos: { editar, revisar, aprobar }, cuenta, requisitosDe, acciones })
-   acciones: pestana(p), elegir(id), ir(idElemento), decision(id) y las de la ficha, que reciben su fila. Al repintar conserva el
+/* pintarAcuerdos(cont, { M, estado: { pestana, sel }, permisos: { editar, revisar, aprobar }, cuenta, requisitosDe, requisitos, acciones })
+   acciones: pestana(p), elegir(id), ir(idElemento), decision(id), presupuesto(id) y las de la ficha, que reciben su fila. Al repintar conserva el
    desplazamiento, el foco y lo desplegado. */
-export function pintarAcuerdos(cont, { M, estado, permisos, cuenta, requisitosDe, acciones }) {
+export function pintarAcuerdos(cont, { M, estado, permisos, cuenta, requisitosDe, requisitos = null, acciones }) {
   const p = estado.pestana, comps = componentes(M, requisitosDe), fronts = fronteras(M, requisitosDe), lista = p === 'icd' ? comps : fronts, sel = lista.find(f => f.id === estado.sel);
   const caja = cont.querySelector('.acuerdos'), mismo = caja?.dataset.clave === p + '|' + (sel?.id || ''), scroll = caja?.dataset.clave?.split('|')[0] === p ? caja.scrollTop : 0;
   const abiertos = new Set(mismo ? [...cont.querySelectorAll('details[open]')].map(d => d.dataset.abierto) : []);
@@ -92,12 +95,13 @@ export function pintarAcuerdos(cont, { M, estado, permisos, cuenta, requisitosDe
   cont.innerHTML = `<div class="matriz flujos acuerdos" data-clave="${esc(p + '|' + (sel?.id || ''))}"><div class="row pestanas" role="tablist">${PESTANAS.map(([k, t]) => `<button type="button" role="tab" class="btn sm${k === p ? ' primary' : ''}" id="ic-${k}" aria-selected="${k === p}">${t}</button>`).join('')}</div>
     ${lista.length ? `<div class="matriz-tabla"><table id="tabla-acuerdos"><thead><tr>${cab.map(c => `<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${lista.map(f => `<tr${f === sel ? ' class="on"' : ''}>${fila(f).map(c => `<td>${c}</td>`).join('')}<td${ATENCION.test(f.estado) ? ' class="aviso-fl"' : ''}>${esc(f.estado)}</td></tr>`).join('')}</tbody></table></div>`
       : `<p class="muted">${p === 'icd' ? 'Todavía no hay recursos, plataformas ni aplicaciones en el modelo.' : 'Todavía no hay componentes conectados.'}</p>`}
-    ${sel ? ficha(M, sel, { filas: { contratos: new Map(fronts.map(f => [f.id, f.estado])) }, permisos, requisitosDe, cuenta }) : lista.length ? '<p class="small muted">Elige una fila para ver su ficha.</p>' : ''}</div>`;
+    ${sel ? ficha(M, sel, { filas: { contratos: new Map(fronts.map(f => [f.id, f.estado])) }, permisos, requisitosDe, requisitos, cuenta }) : lista.length ? '<p class="small muted">Elige una fila para ver su ficha.</p>' : ''}</div>`;
   const q = s => cont.querySelector(s);
   for (const [k] of PESTANAS) q('#ic-' + k).onclick = () => acciones.pestana(k);
   cont.querySelectorAll('[data-acuerdo]').forEach(b => b.onclick = () => acciones.elegir(b.dataset.acuerdo));
   cont.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => acciones.ir(b.dataset.ir));
   cont.querySelectorAll('[data-decision]').forEach(b => b.onclick = () => acciones.decision(b.dataset.decision));
+  cont.querySelectorAll('[data-presupuesto]').forEach(b => b.onclick = () => acciones.presupuesto(b.dataset.presupuesto));
   for (const k of ['editar', 'interfaz', 'interfaces', 'revision', 'visto', 'aprobar', 'retirar', 'md']) if (q('#ic-' + k)) q('#ic-' + k).onclick = () => acciones[k](sel);
   cont.querySelectorAll('details').forEach(d => { d.open = abiertos.has(d.dataset.abierto); });
   q('.acuerdos').scrollTop = scroll; if (foco) q(foco)?.focus({ preventScroll: true });

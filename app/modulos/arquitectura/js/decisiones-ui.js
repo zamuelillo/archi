@@ -3,6 +3,7 @@
    Solo pinta (todo texto escapado) y llama a las acciones que le pasa app.js.
    ===================================================================== */
 import { listaAsr, listaAdr, candidatos, idAsr, codReq } from './decisiones.js';
+import { presupuestosDeAsr, estadoEscrito, textoLimite } from './presupuestos.js';
 import { urlRef } from '../../../motor/modulos.js';
 import { esc } from './formularios.js';
 
@@ -15,7 +16,7 @@ const historial = d => `<details><summary>Historial (${d.historial.length})</sum
 const lista = (t, xs, vacio) => `<div><h4>${t}</h4>${xs.length ? `<ul class="small">${xs.map(x => `<li>${x}</li>`).join('')}</ul>` : `<p class="small muted">${vacio}</p>`}</div>`;
 const cabecera = (titulo, estado, revisar, botones) => `<div class="row"><h3>${esc(titulo)}</h3><span class="chip-estado" id="de-estado">${esc(estado + (revisar ? ' · por revisar' : ''))}</span></div><div class="row">${botones.filter(Boolean).join('')}</div>`;
 
-function fichaAsr(f, { permisos: p, cuenta }) {
+function fichaAsr(f, { M, requisitos, permisos: p, cuenta }) {
   const r = f.requisito, a = f.asr, propio = a?.propuestoPor === cuenta ? 'No puedes decidir sobre un ASR que propusiste tú' : '', vivo = r && r.estado !== 'Rechazado', prop = a?.estado === 'Propuesto';
   return cabecera(`${codReq(f.ref)}${r ? ' · ' + r.titulo : ''}`, f.estado, f.porRevisar, [
     p.editar && vivo && boton('proponer', f.candidato || a?.estado === 'No es ASR' ? 'Proponer como ASR' : 'Corregir'),
@@ -26,6 +27,7 @@ function fichaAsr(f, { permisos: p, cuenta }) {
     + (r ? `<div><h4>Requisito</h4><p class="small texto">${esc(r.texto)}</p><p class="small muted">${esc([r.version, r.estado, r.tipoReq].filter(Boolean).join(' · '))} · <a href="${esc(urlRef(f.ref))}">Abrir en Requisitos</a></p></div>` : '')
     + (f.candidato ? `<p class="small"><strong>Por qué se propone valorarlo:</strong> ${esc(f.candidato)}.</p>` : '')
     + (a?.driver ? bloque('Driver', a.driver) + bloque('Por qué condiciona la arquitectura', a.motivo) : '')
+    + (a && r ? `<div id="de-presupuestos"><h4>Presupuestos</h4>${r.limite ? `<p class="small">Límite: ${esc(textoLimite(r.limite))}</p>` : ''}${r.swap.map(t => `<p class="small">${esc(t)}: se reparte en Configuración.</p>`).join('')}<ul class="small">${presupuestosDeAsr(M, f.ref, requisitos).map(x => `<li><button type="button" class="enlace" data-presupuesto="${esc(x.id)}">${esc(`${x.id} · ${x.p.nombre}`)}</button> ${esc(estadoEscrito(x, requisitos))}</li>`).join('')}</ul>${r.limite || r.swap.length ? '' : '<p class="small muted">El requisito no tiene ningún límite numérico que repartir.</p>'}</div>` : '')
     + (a ? lista('ADR que lo resuelven', f.adrs.map(id => enlaceDec(id, id)), 'Ninguno aceptado.') + historial(a) : '');
 }
 
@@ -45,7 +47,7 @@ function fichaAdr(M, f, { requisitos, permisos: p, cuenta }) {
 }
 
 /* pintarDecisiones(cont, { M, estado: { pestana: 'asr'|'adr', sel }, requisitos, trazados, permisos: { editar, confirmar, revisar, aprobar }, cuenta, acciones })
-   acciones: pestana(p), elegir(id), ir(idElemento), otro(), nuevo(), revisado(fila, idElemento) y las de la ficha, que reciben su fila. */
+   acciones: pestana(p), elegir(id), ir(idElemento), presupuesto(id), otro(), nuevo(), revisado(fila, idElemento) y las de la ficha, que reciben su fila. */
 export function pintarDecisiones(cont, o) {
   const { M, estado, requisitos, trazados, permisos, acciones } = o, p = estado.pestana, asr = p === 'asr', asrs = listaAsr(M, requisitos), adrs = listaAdr(M, requisitos);
   const cands = asr ? candidatos(M, requisitos, trazados).map(c => { const id = idAsr(c.requisito.ref); return { id, ref: c.requisito.ref, requisito: c.requisito, asr: M.decisiones.get(id) || null, estado: 'Candidato', porRevisar: '', adrs: [], candidato: c.motivo }; }) : [];
@@ -67,6 +69,7 @@ export function pintarDecisiones(cont, o) {
   for (const k of ['asr', 'adr']) q('#de-' + k).onclick = () => acciones.pestana(k);
   cont.querySelectorAll('[data-decision]').forEach(b => b.onclick = () => acciones.elegir(b.dataset.decision));
   cont.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => acciones.ir(b.dataset.ir));
+  cont.querySelectorAll('[data-presupuesto]').forEach(b => b.onclick = () => acciones.presupuesto(b.dataset.presupuesto));
   cont.querySelectorAll('[data-revisado]').forEach(b => b.onclick = () => acciones.revisado(sel.id, b.dataset.revisado));
   for (const k of ['otro', 'nuevo', 'proponer', 'confirmar', 'descartar', 'retirar', 'editar', 'revision', 'visto', 'aceptar', 'rechazar', 'sigue', 'sustituir', 'md']) if (q('#de-' + k)) q('#de-' + k).onclick = () => acciones[k](sel);
   if (abierto) q('#de-detalle details').open = true;

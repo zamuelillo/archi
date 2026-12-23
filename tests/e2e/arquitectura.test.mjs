@@ -38,7 +38,8 @@ async function abrir(ruta = 'modulos/arquitectura/index.html', { demo = false } 
       for (const id of [...M.elementos.keys()]) await A.borrarElemento(id);
       /* Los ASR y ADR no se borran desde la aplicación: se quitan sus ficheros. */
       const dir = window.__arq.dirDecisiones; for (const f of await window.__arq.io.listar(dir).catch(() => [])) await window.__arq.io.borrar(dir + '/' + f.n);
-      await A.pollNow(); M.decisiones.clear();
+      const pt = dir.replace('/decisiones', '/presupuestos'); for (const f of await window.__arq.io.listar(pt).catch(() => [])) await window.__arq.io.borrar(pt + '/' + f.n);
+      await A.pollNow(); M.decisiones.clear(); M.presupuestos?.clear();
       window.__arq.redibujar();
       const { leerEnlaces, retirarEnlace } = await import('../../motor/enlaces.js'), PR = await import('../../motor/proyecto.js');
       const io = await PR.abrirIo(PR.identidadDemo()), P = await PR.carpetaProyecto(io);
@@ -2327,5 +2328,90 @@ test('Decisiones: la demo se lee en escritorio y en móvil, y exporta la ficha y
     assert.ok(await page.evaluate(() => { const c = document.querySelector('.acuerdos').getBoundingClientRect(), e = document.querySelector('#de-estado').getBoundingClientRect(); return e.top >= c.top && e.bottom <= c.bottom + 1; }), 'al elegir una fila se ve su ficha');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'la página no se desborda'); await foto('adr-movil');
     assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+/* ---- Presupuestos técnicos ---- */
+/* Dos recursos en una P2 y PL-L0-001 (latencia ≤ 250 ms) como ASR confirmado. */
+async function modeloPresupuestos(page) {
+  const ids = await modeloDecisiones(page);
+  await page.evaluate(async () => {
+    const DE = await import('./js/decisiones.js'), { leerRequisitos } = await import('./js/trazas.js'), PR = await import('../../motor/proyecto.js');
+    const io = await PR.abrirIo(PR.identidadDemo()), r = (await leerRequisitos(io, await PR.carpetaProyecto(io))).get('req:PL-L0-001'), a = DE.proponer(null, { requisito: r, driver: 'Rendimiento', motivo: 'x' }, 'DEMO\\luis');
+    await window.__arq.almacen.guardarDecision(DE.confirmar(a, { requisito: r, visto: DE.firmaAsr(a, r), cuenta: 'DEMO\\eva' }));
+  });
+  return ids;
+}
+const abrirPto = async (page, id = 'PTO-0001') => { await page.click('#btn-presupuestos'); await page.click(`#tabla-presupuestos [data-presupuesto="${id}"]`); await page.waitForSelector('#pt-detalle'); };
+const estadoPto = (page, re) => esperaTexto(page, '#pt-estado', re);
+/* Rellena la partida n (desde 0) del formulario abierto; la añade si no está. */
+async function partida(page, n, [elemento, cuota, estimacion, madurez = 'Medido']) {
+  if (await page.locator('.modal .partida').count() <= n) await page.click('#f-anadir');
+  const f = page.locator('.modal .partida').nth(n);
+  await f.locator('[name="elemento"]').selectOption(elemento); await f.locator('[name="cuota"]').fill(String(cuota)); await f.locator('[name="estimacion"]').fill(String(estimacion)); await f.locator('[name="madurez"]').selectOption(madurez);
+}
+async function nuevoPto(page, partidas, nombre = 'Latencia <b>x</b>') {
+  await page.click('#btn-presupuestos'); await page.click('#pt-nuevo'); await page.fill('#bus-q, .buscador input, [role="dialog"] input', 'PL-L0-001'); await page.keyboard.press('Enter');
+  await page.waitForSelector('.modal [name="nombre"]'); await page.fill('.modal [name="nombre"]', nombre); for (const [i, x] of partidas.entries()) await partida(page, i, x);
+  await page.click('#f-ok'); await page.waitForSelector('#pt-detalle');
+}
+const aceptarPto = async page => { await page.click('#pt-riesgo'); await page.fill('.modal [name="motivo"]', 'cabe en la v2'); await page.fill('.modal [name="encargado"]', 'Luis'); await page.fill('.modal [name="fecha"]', '2099-01-01'); await page.click('#f-ok'); };
+
+test('presupuesto: se crea desde un ASR, se reparte y el margen se recalcula', async () => {
+  const page = await abrir();
+  try {
+    const { r1, r2 } = await modeloPresupuestos(page); await nuevoPto(page, [[r1, 100, 90], [r2, 100, 100, 'Estimado']]); await estadoPto(page, /^Dentro$/);
+    await esperaTexto(page, '#pt-total', /214,5.*35,5/); await esperaTexto(page, '#pt-partidas', /R-2.*supera su cuota/s); await esperaTexto(page, '#pt-detalle', /Sin repartir.*50/s); assert.equal(await page.locator('#pt-detalle b').count(), 0, 'el texto sale escapado');
+    await page.click('#pt-editar'); await partida(page, 0, [r1, 'x', 90]); await page.click('#f-ok'); await esperaTexto(page, '#f-err', /no es un número/); await partida(page, 0, [r1, 100, 200]); await page.click('#f-ok'); await estadoPto(page, /^Excedido$/);
+    await esperaTexto(page, '#avisos', /no cumple su límite/); await page.click('#pt-detalle summary'); await esperaTexto(page, '#pt-detalle details', /estimación 90 → 200/);
+    await page.click('#pt-retirar'); await page.click('#f-ok'); await page.waitForFunction(() => !document.querySelector('#tabla-presupuestos')); assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('excedido: el responsable acepta el riesgo y, si empeora, vuelve a excedido', async () => {
+  const page = await abrir();
+  try {
+    const { r1 } = await modeloPresupuestos(page); await nuevoPto(page, [[r1, 200, 300]]); await estadoPto(page, /^Excedido$/); await como(page, 'eva'); await abrirPto(page); await aceptarPto(page); await estadoPto(page, /^Riesgo aceptado$/); await esperaTexto(page, '#pt-aceptado', /Luis.*2099/s);
+    await como(page, 'ana'); await abrirPto(page); await page.click('#pt-editar'); await partida(page, 0, [r1, 200, 400]); await page.click('#f-ok'); await estadoPto(page, /^Excedido$/);
+    await como(page, 'eva'); await abrirPto(page); await page.click('#pt-riesgo'); await page.fill('.modal [name="motivo"]', 'x'); await page.fill('.modal [name="encargado"]', 'x'); await page.fill('.modal [name="fecha"]', '2099-01-01');
+    await page.evaluate(async () => { const A = window.__arq.almacen, p = A.modelo().presupuestos.get('PTO-0001'); await A.guardarPresupuesto({ ...p, partidas: p.partidas.map(x => ({ ...x, estimacion: '500' })) }); }); await page.click('#f-ok'); await esperaTexto(page, '#toast', /ha cambiado mientras lo leías/); await estadoPto(page, /^Excedido$/);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('cambia el requisito: por revisar con el límite de antes y el de ahora, y «Repasado»', async () => {
+  const page = await abrir();
+  try {
+    const { r1 } = await modeloPresupuestos(page); await nuevoPto(page, [[r1, 200, 210]]);
+    await page.evaluate(leer => eval(leer)(d => { const r = Object.values(d.requisitos).find(x => x.id === 'PL-L0-001'); r.rev++; if (r.modo === 'ears') r.ears.valor = '200'; else r.criterio.objetivo = '200'; }), LEER_REQS);
+    await page.click('#btn-matriz'); await abrirPto(page); await esperaTexto(page, '#pt-motivo', /≤ 250 ms → ≤ 200 ms/); await estadoPto(page, /^Excedido · por revisar$/); await page.click('#pt-repasado'); await esperaTexto(page, '#toast', /volver a confirmar el ASR/);
+    await confirmarAsr(page, 'ASR.PL-L0-001'); await como(page, 'ana'); await abrirPto(page); await page.click('#pt-repasado'); await estadoPto(page, /^Excedido$/); assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('sin permiso de edición no hay botones; quien editó no puede aceptar el riesgo', async () => {
+  const page = await abrir();
+  try {
+    const { r1 } = await modeloPresupuestos(page); await nuevoPto(page, [[r1, 200, 300]]); await como(page, 'marta'); await abrirPto(page); assert.deepEqual(await page.locator('.acuerdos button[id^="pt-"]').evaluateAll(b => b.map(x => x.id)), ['pt-md']);
+    await como(page, 'eva'); await page.evaluate(async () => { const A = window.__arq.almacen, p = A.modelo().presupuestos.get('PTO-0001'); await A.guardarPresupuesto({ ...p, porUltimo: 'DEMO\\eva' }); }); await abrirPto(page); await page.waitForFunction(() => document.querySelector('#pt-riesgo')?.disabled); assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('fichas de elemento, ASR e ICD llevan al presupuesto, y los textos con < > salen tal cual', async () => {
+  const page = await abrir();
+  try {
+    const { r1 } = await modeloPresupuestos(page); await nuevoPto(page, [[r1, 200, 100]]); await page.click('#btn-matriz'); await page.evaluate(id => window.__arq.seleccionar(id), r1); await esperaTexto(page, '#panel', /Latencia <b>x<\/b>/); await page.click('#panel [data-presupuesto]'); await estadoPto(page, /^Dentro$/);
+    await abrirDec(page, 'ASR.PL-L0-001'); await page.click('#de-detalle [data-presupuesto]'); await estadoPto(page, /^Dentro$/); await page.click('#pt-detalle [data-decision]'); await estadoDec(page, /^Confirmado$/);
+    await abrirIcd(page, 'ICD.' + r1); await page.click('#ic-presupuestos [data-presupuesto]'); await estadoPto(page, /^Dentro$/); await page.click(`#pt-detalle [data-ir="${r1}"]`); await esperaTexto(page, '#p-nombre', /Terminal/); assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('partidas: añadir, quitar y no repetir elemento, con teclado y en 390 px', async () => {
+  const page = await abrir();
+  try {
+    const { r1, r2 } = await modeloPresupuestos(page); await nuevoPto(page, [[r1, 100, 90]]); await page.setViewportSize({ width: 390, height: 800 }); await page.click('#pt-editar'); await page.focus('#f-anadir'); await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => document.activeElement.name), 'elemento', 'el foco pasa a la partida nueva'); await partida(page, 1, [r1, 5, 5]); await page.click('#f-ok'); await esperaTexto(page, '#f-err', /repetido/); await partida(page, 1, [r2, 5, 5]);
+    assert.ok(await page.evaluate(() => { const m = document.querySelector('.modal'); return m.scrollWidth <= m.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth; }), 'el formulario cabe'); if (process.env.CAPTURAS) await page.screenshot({ path: process.env.CAPTURAS + '/pto-formulario.png' });
+    await page.locator('.modal .partida button').first().click(); await page.click('#f-ok'); await page.waitForFunction(() => document.querySelectorAll('#pt-partidas tbody tr').length === 1); await esperaTexto(page, '#pt-partidas', /R-2/); assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });

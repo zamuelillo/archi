@@ -7,6 +7,7 @@ import { cadena, usosDe, relacionPermitida } from './modelo.js';
 import { ATRIBUTOS } from './catalogo.js';
 import { extremosFlujo, extremosConexion, needlineDe, coberturaFlujos } from './flujos.js';
 import { documentosDe } from './acuerdos.js';
+import { listaPartidas } from './presupuestos-ui.js';
 import { adrsDe } from './decisiones.js';
 import { esc } from './formularios.js';
 
@@ -14,9 +15,9 @@ const etiqueta = e => `${e.codigo ? e.codigo + ' · ' : ''}${e.nombre}`;
 const enlace = e => `<button type="button" class="enlace" data-sel="${esc(e.id)}" title="${esc(e.nombre)}">${esc(etiqueta(e))} <span class="muted">(${esc(TIPOS[e.tipo]?.nombre || e.tipo)})</span></button>`;
 const lista = (titulo, els) => `<div><h4>${titulo}</h4>${els.length ? `<ul>${els.map(e => `<li>${enlace(e)}</li>`).join('')}</ul>` : '<p class="muted small">Ninguno.</p>'}</div>`;
 
-/* pintarPanel(cont, { M, id, vista, puede, impacto, acciones }) — `impacto`: elementos alcanzados si está activo, si no null.
-   acciones: { seleccionar(id), acuerdo(id), decision(id), revisado(idAdr, idElemento), editar, relacion, borrarRelacion(id), impacto, quitar, borrar }. */
-export function pintarPanel(cont, { M, id, vista, puede, impacto, acciones }) {
+/* pintarPanel(cont, { M, id, vista, puede, impacto, requisitos, acciones }) — `impacto`: elementos alcanzados si está activo, si no null.
+   acciones: { seleccionar(id), acuerdo(id), decision(id), presupuesto(id), revisado(idAdr, idElemento), editar, relacion, borrarRelacion(id), impacto, quitar, borrar }. */
+export function pintarPanel(cont, { M, id, vista, puede, impacto, requisitos = null, acciones }) {
   const e = id && M.elementos.get(id);
   if (!e) { cont.innerHTML = '<p class="muted">Selecciona un elemento para ver su ficha.</p><div id="vx-trazas"></div>'; return; }
   const def = TIPOS[e.tipo], usos = usosDe(M, e.id), cad = cadena(M, e.id), enVista = !!vista && (vista.elementos || []).includes(e.id);
@@ -30,7 +31,7 @@ export function pintarPanel(cont, { M, id, vista, puede, impacto, acciones }) {
     <dl class="ficha"><dt>Tipo</dt><dd>${esc(def ? `${def.nombre} (${def.nombreNaf})` : e.tipo)}</dd>
       <dt>Estado</dt><dd>${esc(e.estado)}</dd>${e.capaC3 ? `<dt>Capa C3</dt><dd>${esc(e.capaC3)}</dd>` : ''}
       ${e.descripcion ? `<dt>Descripción</dt><dd>${esc(e.descripcion)}</dd>` : ''}${(ATRIBUTOS[e.tipo] || []).map(a => e.atributos?.[a.clave] ? `<dt>${esc(a.nombre)}</dt><dd>${esc(e.atributos[a.clave])}</dd>` : '').join('')}</dl>
-    ${seccionFlujos(M, e, puede)}${seccionAcuerdos(M, e)}${seccionDecisiones(M, e, puede)}
+    ${seccionFlujos(M, e, puede)}${seccionAcuerdos(M, e)}${seccionDecisiones(M, e, puede)}${seccionPresupuestos(M, e, requisitos)}
     <div class="row">${puede ? '<button type="button" class="btn sm" id="p-editar">Editar</button><button type="button" class="btn sm" id="p-relacion">Nueva relación</button>' : ''}
       <button type="button" class="btn sm${impacto ? ' primary' : ''}" id="p-impacto" aria-pressed="${!!impacto}">Impacto</button></div>
     ${impacto ? `<div class="note warn" id="p-impacto-fuera">${fuera.length ? `Fuera de esta vista (${fuera.length}):<ul>${fuera.map(x => `<li>${enlace(x)}</li>`).join('')}</ul>` : 'Todo lo afectado (' + impacto.length + ') está en esta vista.'}</div>` : ''}
@@ -43,6 +44,7 @@ export function pintarPanel(cont, { M, id, vista, puede, impacto, acciones }) {
   cont.querySelectorAll('[data-sel]').forEach(b => b.onclick = () => acciones.seleccionar(b.dataset.sel));
   cont.querySelectorAll('[data-acuerdo]').forEach(b => b.onclick = () => acciones.acuerdo(b.dataset.acuerdo));
   cont.querySelectorAll('[data-decision]').forEach(b => b.onclick = () => acciones.decision(b.dataset.decision));
+  cont.querySelectorAll('[data-presupuesto]').forEach(b => b.onclick = () => acciones.presupuesto(b.dataset.presupuesto));
   cont.querySelectorAll('[data-revisado]').forEach(b => b.onclick = () => acciones.revisado(b.dataset.revisado, e.id));
   cont.querySelectorAll('[data-borrar-rel]').forEach(b => b.onclick = () => acciones.borrarRelacion(b.dataset.borrarRel));
   if (q('#p-asignar')) q('#p-asignar').onclick = () => acciones.asignar(e);
@@ -76,6 +78,8 @@ function seccionDecisiones(M, e, puede) {
   return ds.length ? `<div><h4>Decisiones (ADR)</h4><ul>${ds.map(d => `<li><button type="button" class="enlace" data-decision="${esc(d.id)}">${esc(`${d.id} · ${d.titulo}`)}</button>${d.porRevisar ? ` <strong>por revisar</strong>${puede ? ` <button type="button" class="btn sm" data-revisado="${esc(d.id)}">Marcar como revisado</button>` : ''}` : ''}</li>`).join('')}</ul></div>` : '';
 }
 
+const seccionPresupuestos = (M, e, requisitos) => { const l = listaPartidas(M, [e.id], requisitos); return l && `<div><h4>Presupuestos</h4><ul>${l}</ul></div>`; };
+
 /* pintarAvisos(cont, { avisos, conflictos, copias, puede, acciones }) — rellena el interior de <details>.
    puede(conflicto) → ¿se muestran sus botones? acciones: { seleccionar(id), aplicar(idConflicto), descartar(idConflicto) }. */
 export function pintarAvisos(cont, { M, avisos, conflictos, copias, puede = () => false, acciones }) {
@@ -86,7 +90,7 @@ export function pintarAvisos(cont, { M, avisos, conflictos, copias, puede = () =
   cuerpo.innerHTML = `<h4>Conflictos (${conflictos.length})</h4>${conflictos.length ? `<ul id="lista-conflictos">${conflictos.map(c => `<li>${esc(c.k)} · ${esc(c.por || c.suyaPor || 'otro usuario')} ${esc(c.suyaTs || c.ts || '')}
       ${puede(c) ? `<button type="button" class="btn sm" data-aplicar="${esc(c.id)}">Aplicar mi versión</button> <button type="button" class="btn sm" data-descartar="${esc(c.id)}">Descartar</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted small">Sin conflictos.</p>'}
     ${copias.length ? `<ul id="lista-copias">${copias.map(c => `<li>Copia en conflicto de OneDrive: ${esc(c.k)} <span class="muted">${esc(c.file)}</span></li>`).join('')}</ul>` : ''}
-    <h4>Validación (${avisos.length})</h4>${avisos.length ? `<ul id="lista-avisos">${avisos.map((a, i) => `<li><span class="nivel ${esc(a.nivel)}">${nivel(a)}</span> ${esc(a.texto)}${M.elementos.has(a.elemento) || M.decisiones?.has(a.elemento) ? ` <button type="button" class="enlace" data-ir="${esc(a.elemento)}">Ver</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted small">Sin avisos.</p>'}`;
+    <h4>Validación (${avisos.length})</h4>${avisos.length ? `<ul id="lista-avisos">${avisos.map((a, i) => `<li><span class="nivel ${esc(a.nivel)}">${nivel(a)}</span> ${esc(a.texto)}${M.elementos.has(a.elemento) || M.decisiones?.has(a.elemento) || M.presupuestos?.has(a.elemento) ? ` <button type="button" class="enlace" data-ir="${esc(a.elemento)}">Ver</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted small">Sin avisos.</p>'}`;
   cuerpo.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => acciones.seleccionar(b.dataset.ir));
   cuerpo.querySelectorAll('[data-aplicar]').forEach(b => b.onclick = () => acciones.aplicar(b.dataset.aplicar));
   cuerpo.querySelectorAll('[data-descartar]').forEach(b => b.onclick = () => acciones.descartar(b.dataset.descartar));

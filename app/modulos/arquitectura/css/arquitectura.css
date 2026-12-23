@@ -117,3 +117,5 @@ body.pagina>main#main{max-width:none;padding-bottom:16px}
 .modal .f-lista .f-radio{overflow-wrap:anywhere}
 .modal [hidden]{display:none!important}
 .acuerdos .texto{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.modal .partida{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)) auto;gap:6px;align-items:end;margin-bottom:8px}
+@media (max-width:600px){.modal .partida{grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line);padding-bottom:8px}.modal .partida label:first-child{grid-column:1/-1}.modal .partida button{grid-column:1/-1;justify-self:end}}

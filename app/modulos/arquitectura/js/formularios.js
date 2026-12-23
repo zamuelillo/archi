@@ -5,6 +5,7 @@
 import { TIPOS, RELACIONES, VISTAS, CAPAS_C3, ESTADOS, ATRIBUTOS, HORIZONTE_DEFECTO, CAPAS_FUNCION } from './catalogo.js';
 import { relacionPermitida } from './modelo.js';
 import { DRIVERS, codReq } from './decisiones.js';
+import { REGLAS, MADUREZ, textoLimite } from './presupuestos.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const opciones = (pares, actual) => pares.map(([v, t]) => `<option value="${esc(v)}"${v === actual ? ' selected' : ''}>${esc(t)}</option>`).join('');
@@ -337,6 +338,37 @@ export function formularioAdr(d, listas) {
 /* pedirMotivo(titulo, texto, boton) → Promise<string|null>. */
 export const pedirMotivo = (titulo, texto, boton) => dialogo({ titulo, boton, cuerpo: `<p>${esc(texto)}</p><label class="f"><span>Motivo</span><textarea class="inp" name="motivo" rows="3"></textarea></label>`, 
   leer: f => f.motivo.value.trim() ? { motivo: f.motivo.value.trim() } : 'Escribe el motivo.' }).then(v => v && v.motivo);
+
+/* formularioPresupuesto(p, { elementos: [{ id, texto }], error(datos) → motivo | '' }) → Promise<{ nombre, regla, notas, partidas }|null>. */
+export function formularioPresupuesto(p, { elementos, error }) {
+  const fila = x => `<div class="partida"><label class="f"><span>Elemento</span><select class="inp" name="elemento">${opciones([['', 'Elige uno'], ...elementos.map(e => [e.id, e.texto])], x.elemento)}</select></label>
+    <label class="f"><span>Cuota</span><input class="inp" name="cuota" inputmode="decimal" value="${esc(x.cuota)}"></label><label class="f"><span>Estimación</span><input class="inp" name="estimacion" inputmode="decimal" value="${esc(x.estimacion)}"></label>
+    <label class="f"><span>Madurez</span><select class="inp" name="madurez">${opciones(MADUREZ.map(m => [m, m]), x.madurez)}</select></label><button type="button" class="btn sm" aria-label="Quitar la partida">Quitar</button></div>`;
+  const vacia = { elemento: '', cuota: '', estimacion: '', madurez: MADUREZ[0] };
+  return dialogo({
+    titulo: p.id || 'Nuevo presupuesto', boton: 'Guardar',
+    cuerpo: `<p class="small">${esc(`${codReq(p.requisito)} · límite ${textoLimite(p.base)}`)}</p><label class="f"><span>Nombre</span><input class="inp" name="nombre" value="${esc(p.nombre)}" maxlength="200"></label>
+      <label class="f"><span>Regla de cálculo</span><select class="inp" name="regla">${opciones(REGLAS.map(r => [r, { Suma: 'Suma (latencia de un camino, capacidad)', Producto: 'Producto (disponibilidad en serie)', 'Peor caso': 'Peor caso (el peor de todos)' }[r]]), p.regla)}</select></label>
+      <fieldset class="f"><legend>Partidas</legend><div id="f-partidas">${(p.partidas.length ? p.partidas : [vacia]).map(fila).join('')}</div><button type="button" class="btn sm" id="f-anadir">Añadir partida</button></fieldset>
+      <label class="f"><span>Notas (opcional)</span><textarea class="inp" name="notas" rows="2">${esc(p.notas)}</textarea></label>`,
+    alMontar: f => {
+      const lista = f.querySelector('#f-partidas');
+      lista.onclick = e => { const b = e.target.closest('button'); if (!b) return; b.closest('.partida').remove(); f.querySelector('#f-anadir').focus(); };
+      f.querySelector('#f-anadir').onclick = () => { lista.insertAdjacentHTML('beforeend', fila(vacia)); lista.lastElementChild.querySelector('select').focus(); };
+    },
+    leer: f => {
+      const v = (n, k) => n.querySelector(`[name="${k}"]`).value, partidas = [...f.querySelectorAll('.partida')].map(n => ({ elemento: v(n, 'elemento'), cuota: v(n, 'cuota').trim(), estimacion: v(n, 'estimacion').trim(), madurez: v(n, 'madurez') }));
+      const d = { nombre: v(f, 'nombre').trim(), regla: v(f, 'regla'), notas: v(f, 'notas').trim(), partidas: partidas.filter(x => x.elemento || x.cuota || x.estimacion) };
+      return error(d) || d;
+    },
+  });
+}
+/* formularioRiesgo(texto) → Promise<{ motivo, encargado, fecha }|null>. */
+export const formularioRiesgo = texto => dialogo({
+  titulo: 'Aceptar el riesgo', boton: 'Aceptar el riesgo',
+  cuerpo: `<p>${esc(texto)}</p><label class="f"><span>Motivo</span><textarea class="inp" name="motivo" rows="3"></textarea></label><label class="f"><span>Quién se encarga</span><input class="inp" name="encargado" maxlength="120"></label><label class="f"><span>Cuándo se revisa</span><input class="inp" type="date" name="fecha"></label>`,
+  leer: f => { const d = { motivo: f.motivo.value.trim(), encargado: f.encargado.value.trim(), fecha: f.fecha.value }; return !d.motivo ? 'Escribe el motivo.' : !d.encargado ? 'Escribe quién se encarga.' : !d.fecha ? 'Pon la fecha de revisión.' : d; },
+});
 
 /* formularioAjustes(ajustes) → Promise<ajustes|null>. Solo el administrador; valen para todo el equipo. */
 export function formularioAjustes(a) {
