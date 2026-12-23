@@ -2415,3 +2415,18 @@ test('partidas: añadir, quitar y no repetir elemento, con teclado y en 390 px',
     await page.locator('.modal .partida button').first().click(); await page.click('#f-ok'); await page.waitForFunction(() => document.querySelectorAll('#pt-partidas tbody tr').length === 1); await esperaTexto(page, '#pt-partidas', /R-2/); assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
+
+test('Presupuestos: la demo se lee en escritorio y en móvil, exporta la ficha y el paquete, y la línea base los congela', async () => {
+  const page = await abrir('modulos/arquitectura/index.html', { demo: true }), foto = n => process.env.CAPTURAS && page.screenshot({ path: `${process.env.CAPTURAS}/${n}.png` });
+  try {
+    await abrirPto(page, 'PTO-0004'); await esperaTexto(page, '#pt-motivo', /≤ 300 ms → ≤ 250 ms/); await foto('pto-revisar'); await abrirPto(page, 'PTO-0002'); await estadoPto(page, /^Excedido$/); await foto('pto-demo');
+    const [md] = await Promise.all([page.waitForEvent('download'), page.click('#pt-md')]); assert.equal(md.suggestedFilename(), 'PTO-0002.md');
+    await page.click('#btn-exportar'); await page.click('.modal input[value="paquete"]'); await page.click('.modal button:has-text("Todas")');
+    const [z] = await Promise.all([page.waitForEvent('download'), page.click('#f-ok')]), { ficheros } = await leerZip(z);
+    assert.deepEqual([...ficheros.keys()].filter(f => /^presupuestos\//.test(f)).sort(), [1, 2, 3, 4].map(n => `presupuestos/PTO-000${n}.md`)); assert.ok(ficheros.get('documento.pdf').toString('latin1').includes('Anexo F. Presupuestos'));
+    if (process.env.CAPTURAS) (await import('node:fs')).writeFileSync(process.env.CAPTURAS + '/pto.pdf', ficheros.get('documento.pdf'));
+    await page.setViewportSize({ width: 390, height: 800 }); await page.click('#tabla-presupuestos [data-presupuesto="PTO-0003"]'); await estadoPto(page, /^Riesgo aceptado$/); await foto('pto-movil'); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'la página no se desborda');
+    await page.setViewportSize({ width: 1280, height: 800 }); await como(page, 'eva'); await page.click('#btn-lineas'); await page.click('#btn-nueva-lb'); await page.fill('.modal input', 'Hito'); await page.click('#f-ok'); await page.waitForSelector('#tabla-lb tbody tr[data-lb]'); await page.click('#tabla-lb [data-comparar]'); await esperaTexto(page, '#lb-presupuestos', /PTO-0002.*Excedido/s); await esperaTexto(page, '#lb-cambios', /Sin cambios/); await foto('pto-linea');
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});

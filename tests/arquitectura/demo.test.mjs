@@ -59,6 +59,7 @@ test('demo: los seis casos de ICD y contratos', async () => {
 });
 
 import * as PR from '../../app/motor/proyecto.js';
+import { listaPresupuestos } from '../../app/modulos/arquitectura/js/presupuestos.js';
 import { listaAsr, listaAdr } from '../../app/modulos/arquitectura/js/decisiones.js';
 import { leerRequisitos } from '../../app/modulos/arquitectura/js/trazas.js';
 test('demo: los casos de ASR y ADR, también sin Requisitos', async () => {
@@ -67,6 +68,7 @@ test('demo: los casos de ASR y ADR, también sin Requisitos', async () => {
   assert.deepEqual(asrs.map(a => [a.estado, !!a.porRevisar]).sort(), [['Confirmado', false], ['Confirmado', true], ['Propuesto', false]]);
   assert.deepEqual(adrs.map(a => [a.id, a.estado, a.porRevisar.length, a.elementosPorRevisar.length]), [['ADR-0001', 'Sustituido', 0, 0], ['ADR-0002', 'Aceptado', 0, 1], ['ADR-0003', 'En revisión', 0, 0]]);
   assert.equal(adrs[1].adr.asrs.length, 1); assert.deepEqual(bloqueantes(M).map(b => b.regla), ['flujo-duplicado']);
+  assert.deepEqual(listaPresupuestos(M, Q).map(f => [f.id, f.estado, !!f.porRevisar]), [['PTO-0001', 'Dentro', false], ['PTO-0002', 'Excedido', false], ['PTO-0003', 'Riesgo aceptado', false], ['PTO-0004', 'Dentro', true]]);
   const kv2 = new KvMemoria(); await sembrarDemo(new IoSimulado(kv2), P, usuarios); const M2 = await abrir(new IoSimulado(kv2));
-  assert.equal(listaAsr(M2, null).length, 0); assert.deepEqual(listaAdr(M2, null).map(a => a.estado), ['Sustituido', 'Aceptado', 'En revisión']);
+  assert.equal(listaAsr(M2, null).length, 0); assert.deepEqual(listaAdr(M2, null).map(a => a.estado), ['Sustituido', 'Aceptado', 'En revisión']); assert.equal(M2.presupuestos.size, 0);
 });

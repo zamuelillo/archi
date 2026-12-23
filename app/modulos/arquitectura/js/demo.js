@@ -4,6 +4,7 @@ import { abrirModelo } from './almacen.js';
 import { crearFlujo, asignarConexiones } from './flujos.js';
 import { acuerdoNuevo, editar, aRevision, aprobar, contenido, firma, crearInterfaz, usarInterfaz } from './acuerdos.js';
 import * as DE from './decisiones.js';
+import * as PT from './presupuestos.js';
 import { leerRequisitos } from './trazas.js';
 import { crearTraza } from '../../../motor/enlaces.js';
 import * as MOD from '../../../motor/modulos.js';
@@ -101,6 +102,18 @@ async function sembrarDecisiones(A, { requisitos, p3, cnx, cuenta, responsable }
   await A.guardarDecision(enRevision(DE.adrNuevo({ titulo: 'Segundo terminal SATCOM en el JFHQ', contexto: 'Un solo terminal es un punto único de fallo.', alternativas: 'Terminal de reserva sin instalar: tarda horas en entrar en servicio.', decision: 'Instalar un segundo terminal en espera activa.', consecuencias: 'Más peso, consumo y mantenimiento.', elementos: [p3[0]] }, cuenta)));
 }
 
+/* Presupuestos: uno dentro, uno excedido, uno con el riesgo aceptado y uno por revisar (el requisito cambió). Sin Requisitos no hay ninguno. */
+async function sembrarPresupuestos(A, { requisitos, p3, cnx, cuenta, responsable }) {
+  const M = A.modelo(), [alcance, latencia, retorno] = ['COM-L0-001', 'PL-L0-001', 'GNC-L0-002'].map(c => requisitos?.get('req:' + c)); if (![alcance, latencia, retorno].every(r => r?.limite)) return;
+  const x = (elemento, cuota, estimacion, madurez) => ({ elemento, cuota, estimacion, madurez }), nuevo = (r, datos, Q = requisitos) => PT.editar(M, PT.nuevo(M, r, Q, cuenta), { notas: '', regla: 'Suma', ...datos }, cuenta);
+  await A.guardarPresupuesto(nuevo(alcance, { nombre: 'Alcance del enlace con el LCC', regla: 'Peor caso', partidas: [x(cnx[0], '', '200', 'Calculado'), x(cnx[1], '', '40', 'Estimado')] }));
+  await A.guardarPresupuesto(nuevo(retorno, { nombre: 'Aviso de retorno por SATCOM', partidas: [x(p3[0], '1', '0,8', 'Medido'), x(cnx[0], '1,5', '1,6', 'Calculado'), x(p3[1], '0,5', '0,7', 'Estimado')] }));
+  const hf = nuevo(retorno, { nombre: 'Aviso de retorno por HF', partidas: [x(p3[2], '1', '1,2', 'Calculado'), x(cnx[1], '1,5', '2', 'Estimado')], notas: 'Camino de respaldo.' });
+  await A.guardarPresupuesto(PT.aceptarRiesgo(M, hf, { requisitos, visto: PT.firma(hf, requisitos), motivo: 'Solo se usa si cae el SATCOM', encargado: 'Responsable de enlaces', fecha: '2027-12-31', cuenta: responsable }));
+  const antes = { ...latencia, version: 'rev 0', limite: { ...latencia.limite, obj: 300 } };
+  await A.guardarPresupuesto(nuevo(antes, { nombre: 'Latencia de vídeo hasta el LCC', partidas: [x(p3[0], '60', '45', 'Calculado'), x(cnx[0], '150', '130', 'Estimado'), x(p3[1], '30', '20', 'Medido')] }, new Map([[antes.ref, antes]])));
+}
+
 export async function sembrarDemo(io, P, usuarios) {
   const cuenta = usuarios?.[0]?.cuenta || 'DEMO\\ana';
   const A = await abrirModelo(io, P, { quien: () => cuenta, cliente: 'NAVEGADOR', sondeoMs: 3600000 });
@@ -154,7 +167,8 @@ export async function sembrarDemo(io, P, usuarios) {
     const ifs = await sembrarAcuerdos(A, { p3, cnx, cuenta, responsable: usuarios?.[2]?.cuenta || 'DEMO\\eva' });
     await vista('P3', [...p3, ...cnx, ...ifs], '¿Por qué enlaces físicos viajan los flujos de la L3?',
       'Las órdenes al LCC tienen dos rutas (SATCOM y HF). El enlace naval CNX-3 está previsto pero aún no transporta ningún flujo. El terminal SATCOM declara dos interfaces; la pantalla ICD enseña su documento y los contratos.');
-    await sembrarDecisiones(A, { requisitos: await leerRequisitos(io, P), p3, cnx, cuenta, responsable: usuarios?.[2]?.cuenta || 'DEMO\\eva' });
+    const quien = { requisitos: await leerRequisitos(io, P), p3, cnx, cuenta, responsable: usuarios?.[2]?.cuenta || 'DEMO\\eva' };
+    await sembrarDecisiones(A, quien); await sembrarPresupuestos(A, quien);
   } finally { A.parar(); }
   /* Traza de C1-1.2 al requisito EPS-L1-001, solo si Requisitos ya lo ha sembrado (con su versión actual). */
   try {

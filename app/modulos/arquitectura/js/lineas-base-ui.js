@@ -5,6 +5,7 @@
    ===================================================================== */
 import { TIPOS } from './catalogo.js';
 import { esc } from './formularios.js';
+import { textoLimite, cifra } from './presupuestos.js';
 
 const cod = e => e ? (e.codigo || e.id) : '—';
 const nom = e => e ? `${cod(e)} · ${e.nombre || ''}` : '—';
@@ -24,6 +25,8 @@ export function filasCambios(diff, lb) {
     ...diff.relaciones.anadidas.map(r => ['Relación', r.id, 'añadida: ' + r.tipo]),
     ...diff.relaciones.quitadas.map(r => ['Relación', r.id, 'quitada: ' + rel(r)]),
     ...diff.trazas.flatMap(t => [...t.anadidas.map(x => ['Traza', n(t.id), 'requisito añadido: ' + x]), ...t.quitadas.map(x => ['Traza', n(t.id), 'requisito quitado: ' + x])]),
+    ...diff.presupuestos.anadidos.map(f => ['Presupuesto', `${f.id} · ${f.nombre}`, 'añadido']), ...diff.presupuestos.quitados.map(f => ['Presupuesto', `${f.id} · ${f.nombre}`, 'quitado']),
+    ...diff.presupuestos.cambiados.map(f => ['Presupuesto', `${f.id} · ${f.nombre}`, f.campos.join(', ')]),
   ];
 }
 
@@ -41,7 +44,8 @@ export function pintarLineasBase(cont, { lineas, integridad, sel, diff, puede, a
       ${lb.comentario ? `<p class="small">${esc(lb.comentario)}</p>` : ''}
       <p class="small"><strong>Vistas incluidas</strong></p><ul>${lb.vistas.map(v => `<li>${esc(`${v.codigoNaf || ''} · ${v.nombre || v.id}`)} <span class="muted small">${esc(v.estado)} · rev ${esc(v.rev ?? '')}</span> ${b('data-ver-vista', v.id, 'Ver')}</li>`).join('') || '<li class="muted">Ninguna.</li>'}</ul>
       ${lb.excluidas?.length ? `<p class="small"><strong>Fuera por no estar aprobadas</strong></p><ul>${lb.excluidas.map(v => `<li>${esc(v.nombre || v.id)} <span class="muted small">${esc(v.estado)}</span></li>`).join('')}</ul>` : ''}
-      <div id="lb-cambios"><p class="small"><strong>Cambios desde la línea base</strong></p>${diff && !diff.trazasComparadas ? '<p class="small aviso-lb">No se han podido leer las trazas a requisitos: no se comparan los requisitos.</p>' : ''}${F.length
+      ${lb.presupuestos ? `<p class="small"><strong>Presupuestos</strong></p><ul id="lb-presupuestos">${lb.presupuestos.map(f => `<li>${esc(`${f.id} · ${f.nombre}: previsto ${cifra(f.total)} frente a ${textoLimite(f.limite)}`)} <span class="muted small">${esc(f.estado)}</span></li>`).join('')}</ul>` : ''}
+      <div id="lb-cambios"><p class="small"><strong>Cambios desde la línea base</strong></p>${diff && !diff.trazasComparadas ? '<p class="small aviso-lb">No se han podido leer las trazas a requisitos: no se comparan los requisitos.</p>' : ''}${diff && !diff.presupuestosComparados ? '<p class="small aviso-lb">No se han podido leer los requisitos: no se comparan los presupuestos.</p>' : ''}${F.length
         ? `<table class="tabla"><thead><tr><th>Ámbito</th><th>Elemento</th><th>Cambio</th></tr></thead><tbody>${F.map(f => `<tr>${f.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
         : '<p class="muted small">Sin cambios desde la línea base.</p>'}</div></section>`;
   }
@@ -64,6 +68,7 @@ export function libroLineaBase(XL, lb, diff) {
     Object.entries(e.atributos || {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => `${k}: ${v}`).join('; ')]));
   hoja('Relaciones', ['ID', 'Tipo', 'De', 'A'], lb.relaciones.map(r => [r.id, r.tipo, nom(E.get(r.de)), nom(E.get(r.a))]));
   hoja('Trazas', ['Elemento', 'Requisito'], Object.entries(lb.trazas || {}).flatMap(([id, refs]) => refs.map(x => [nom(E.get(id)), x])));
+  if (lb.presupuestos) hoja('Presupuestos', ['Presupuesto', 'Nombre', 'ASR', 'Límite', 'Regla', 'Previsto', 'Margen', 'Estado'], lb.presupuestos.map(f => [f.id, f.nombre, f.requisito, textoLimite(f.limite), f.regla, f.total ?? '', f.margen ?? '', f.estado]));
   hoja('Cambios', ['Ámbito', 'Elemento', 'Cambio'], filasCambios(diff, lb));
   return wb;
 }

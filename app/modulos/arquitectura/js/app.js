@@ -609,7 +609,7 @@ function pintarPantallaLineas() {
   }
   U.ver = null;
   $('#cab-vista').innerHTML = '<strong>Líneas base</strong> <span class="muted small">vistas aprobadas congeladas y sus cambios</span>'; $('#acc-vista').innerHTML = '';
-  pintarLineasBase(cont, { lineas: U.lineas, integridad: U.integridad, sel: U.sel, diff: lb ? compararLinea(lb, modelo(), X.trazasLeidas ? X.reqs : null) : null,
+  pintarLineasBase(cont, { lineas: U.lineas, integridad: U.integridad, sel: U.sel, diff: lb ? compararLinea(lb, modelo(), X.trazasLeidas ? X.reqs : null, X.requisitos) : null,
     puede: { proponer: tieneRol('resp') || esAdmin(), cerrar: tieneRol('resp') }, acciones: accionesLineas });
 }
 /* Antes de proponer o cerrar se releen las trazas: una línea base sin ellas parecería decir que no había ninguna. */
@@ -623,21 +623,21 @@ const accionesLineas = {
     if (!exige(tieneRol('resp') || esAdmin())) return;
     const l = id && X.lineasUI.lineas.find(x => x.id === id), d = l ? { id, nombre: l.nombre, descripcion: l.descripcion || '' } : await formularioLineaBase();
     if (!d || !exige(tieneRol('resp') || esAdmin()) || !await conTrazas()) return;
-    try { const lb = await proponerLinea(X.io, X.P, modelo(), { ...d, por: X.ident.cuenta, reqs: X.reqs }); toast(`Propuesta «${lb.nombre}» guardada`); await cargarLineas(lb.id); }
+    try { const lb = await proponerLinea(X.io, X.P, modelo(), { ...d, por: X.ident.cuenta, reqs: X.reqs, requisitos: X.requisitos }); toast(`Propuesta «${lb.nombre}» guardada`); await cargarLineas(lb.id); }
     catch (e) { falla(e); }
   },
   regenerar: id => accionesLineas.nueva(id),
   async cerrar(id) {
     const l = X.lineasUI.lineas.find(x => x.id === id); if (!l || !exige(tieneRol('resp'))) return;
     const d = await dialogoCerrarLineaBase(l.nombre); if (!d || !exige(tieneRol('resp')) || !await conTrazas()) return;
-    try { await cerrarLinea(X.io, X.P, modelo(), id, { por: X.ident.cuenta, comentario: d.comentario, reqs: X.reqs }); toast(`Línea base «${l.nombre}» cerrada y sellada`); await cargarLineas(id); }
+    try { await cerrarLinea(X.io, X.P, modelo(), id, { por: X.ident.cuenta, comentario: d.comentario, reqs: X.reqs, requisitos: X.requisitos }); toast(`Línea base «${l.nombre}» cerrada y sellada`); await cargarLineas(id); }
     catch (e) { falla(e); await cargarLineas(id); }
   },
   comparar: id => { X.lineasUI.sel = id; redibujar(); },
   ver: vista => { X.lineasUI.ver = vista; redibujar(); },
   async excel(id) {
     const lb = X.lineasUI.lineas.find(x => x.id === id); if (!lb) return;
-    try { const XL = await cargarXlsx(); descargar(new Blob([XL.write(libroLineaBase(XL, lb, compararLinea(lb, modelo(), X.trazasLeidas ? X.reqs : null)), { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `linea-base-${lb.id}.xlsx`); }
+    try { const XL = await cargarXlsx(); descargar(new Blob([XL.write(libroLineaBase(XL, lb, compararLinea(lb, modelo(), X.trazasLeidas ? X.reqs : null, X.requisitos)), { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `linea-base-${lb.id}.xlsx`); }
     catch (e) { falla(e); }
   },
 };

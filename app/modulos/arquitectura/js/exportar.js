@@ -9,6 +9,7 @@ import { elementosDeVista, relacionesDeVista, cadena } from './modelo.js';
 import { validar } from './validacion.js';
 import { esExterno } from './catalogo.js';
 import { resumen, basesDe, vigente } from './acuerdos.js';
+import { textoLimite, cifra } from './presupuestos.js';
 import { listaAdr, idAsr, codReq, estadoEscrito } from './decisiones.js';
 
 const orden = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
@@ -123,6 +124,18 @@ export function adrMarkdown(M, id, { requisitos = null } = {}) {
   tabla('Elementos que gobierna', ['Código', 'Nombre'], d.elementos.map(el)); tabla('Elementos por revisar', ['Código', 'Nombre'], f.elementosPorRevisar.map(el));
   tabla('Historial', ['Fecha', 'Qué', 'Quién', 'Motivo'], d.historial.map(h => [String(h.ts).slice(0, 10), h.que, h.por, h.motivo]));
   return L.join('\n').replace(/\n+$/, '\n');
+}
+
+/* Ficha de un presupuesto, a partir de su foto (ver fotoPresupuestos). */
+export function presupuestoMarkdown(f) {
+  const n = x => x === null ? '—' : cifra(x), u = f.limite.unidad ? ' ' + f.limite.unidad : '', L = [`# ${texto(f.id)} · ${texto(f.nombre)}`, ''];
+  const dato = (t, x) => { if (x) L.push(`- **${t}:** ${texto(x)}`); };
+  dato('Estado', f.estado); dato('Por revisar', f.porRevisar); dato('Límite', `${textoLimite(f.limite)} (${f.requisito}, ${f.version})`); dato('Regla', f.regla);
+  dato('Previsto', n(f.total) + u); dato('Margen', n(f.margen) + u + (f.pct === null ? '' : ` (${cifra(Math.round(f.pct * 10) / 10)} %)`)); dato('Notas', f.notas);
+  if (f.riesgo) dato('Riesgo aceptado', `por ${f.riesgo.por}: ${f.riesgo.motivo}. Se encarga ${f.riesgo.encargado}; se revisa el ${f.riesgo.fecha}`);
+  if (f.partidas.length) L.push('', '## Partidas', '', '| Código | Nombre | Cuota | Estimación | Madurez | Previsto | |', '|---|---|---|---|---|---|---|',
+    ...f.partidas.map(x => `| ${[x.codigo, x.nombre, x.cuota || '—', x.estimacion || '—', x.estimacion ? x.madurez : '—', n(x.previsto), x.superaCuota ? 'supera su cuota' : ''].map(c => c && celda(c)).join(' | ')} |`));
+  return L.join('\n') + '\n';
 }
 
 /* ---- SVG y PNG (necesitan DOM) ---- */

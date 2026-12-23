@@ -10,6 +10,7 @@ import { filasMatriz, celdasDeFila, COLUMNAS } from './matriz.js';
 import { tablasFlujos } from './flujos-ui.js';
 import { modeloDe } from './lineas-base.js';
 import { acuerdosDeVistas, resumen } from './acuerdos.js';
+import { fotoPresupuestos, textoLimite, cifra } from './presupuestos.js';
 import { adrsDeVistas, listaAdr, listaAsr, codReq, estadoEscrito } from './decisiones.js';
 import { esExterno } from './catalogo.js';
 
@@ -72,7 +73,11 @@ export function contenidoDocumento(actual, { reqs = new Map(), proyecto = '', or
   const acuerdos = lb ? [] : acuerdosDeVistas(M, vistas.map(v => v.id));
   if (acuerdos.length) anexos.push({ titulo: 'Anexo D. ICD y contratos', cabecera: ['Documento', 'Componentes', 'Estado', 'Contenido actual', 'Cambios desde lo aprobado'], filas: acuerdos.map(id => filaAcuerdo(resumen(M, id, requisitosDe))) });
   const decisiones = lb ? [] : filasDecisiones(M, vistas.map(v => v.id), requisitos);
-  if (decisiones.length) anexos.push({ titulo: `Anexo ${'ABCDE'[anexos.length]}. ASR y decisiones`, cabecera: ['Documento', 'Título', 'Estado', 'Contenido', 'Relacionados', 'Elementos'], filas: decisiones });
+  if (decisiones.length) anexos.push({ titulo: `Anexo ${'ABCDEF'[anexos.length]}. ASR y decisiones`, cabecera: ['Documento', 'Título', 'Estado', 'Contenido', 'Relacionados', 'Elementos'], filas: decisiones });
+  /* A diferencia de los anteriores, la línea base sí los congela. */
+  const presupuestos = fotoPresupuestos(M, vistas.map(v => v.id), requisitos), n = x => x === null ? '—' : cifra(x);
+  if (presupuestos.length) anexos.push({ titulo: `Anexo ${'ABCDEF'[anexos.length]}. Presupuestos`, cabecera: ['Presupuesto', 'Límite', 'Partidas (cuota / previsto)', 'Previsto', 'Margen', 'Estado'], filas: presupuestos.map(f => [`${f.id} ${f.nombre}`, `${textoLimite(f.limite)} (${f.requisito}, ${f.version}). ${f.regla}`.replace('≤', '<=').replace('≥', '>='),
+    f.partidas.map(x => `${x.codigo} ${x.nombre}: ${x.cuota || '—'} / ${n(x.previsto)}${x.superaCuota ? ' (supera su cuota)' : ''}`).join('\n') || '—', n(f.total), n(f.margen), f.estado + (f.riesgo ? `: ${f.riesgo.motivo}. Se encarga ${f.riesgo.encargado}; se revisa el ${f.riesgo.fecha}` : '')]) });
   return {
     portada: { titulo: 'Documento de arquitectura', proyecto, fecha, autor,
       origen: lb ? `Línea base ${lb.nombre}, cerrada el ${String(lb.cerrada || '').slice(0, 10)} por ${lb.cerradaPor || '—'} (hash ${String(lb.hash || '').slice(0, 12)})` : elegidas ? 'Estado actual: vistas elegidas' : 'Estado actual: vistas aprobadas' },

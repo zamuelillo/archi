@@ -25,6 +25,7 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4.1 + Taxonomía C3
 | `js/asignacion.js`, `js/asignacion-ui.js` | Asignación lógico → físico: matrices, huecos, operaciones con deshacer, pantalla «Asignación» y su Excel |
 | `js/acuerdos.js`, `js/acuerdos-ui.js` | ICD de cada componente y contratos entre componentes: contenido, diferencias, versiones, aprobación y pantalla «ICD y contratos» |
 | `js/decisiones.js`, `js/decisiones-ui.js` | ASR (requisitos que condicionan la arquitectura) y ADR (decisiones): estados, aprobación, qué hay que revisar y pantalla «Decisiones» |
+| `js/presupuestos.js`, `js/presupuestos-ui.js` | Presupuestos técnicos: reparto del límite de un ASR, margen, riesgo aceptado, qué hay que revisar y pantalla «Presupuestos» |
 | `js/validacion.js` | Avisos de validación del modelo |
 | `js/disposicion.js` | Disposición automática (árbol y capas) de cada vista |
 | `js/dibujo.js` | Dibujo SVG de una vista |
@@ -33,7 +34,7 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4.1 + Taxonomía C3
 | `js/trazas.js` | Objetos trazables y requisitos por elemento |
 | `js/matriz.js` | Matriz de trazabilidad capacidad - actividad - servicio - recurso |
 | `js/exportar.js` | Exportación a SVG, PNG y Markdown |
-| `js/demo.js` | Datos de demostración (C1 de la Fuerza Conjunta Desplegada, L4, L4-P4, S1, P1, L3, P3, ICD, ASR y ADR y una traza a `req:EPS-L1-001`) |
+| `js/demo.js` | Datos de demostración (C1 de la Fuerza Conjunta Desplegada, L4, L4-P4, S1, P1, L3, P3, ICD, ASR, ADR, presupuestos y una traza a `req:EPS-L1-001`) |
 | `js/motor.js` | Ganchos para el motor: información, demo, paquete y objetos trazables |
 | `js/publico.js` | API pública de solo lectura: `resumen`, `leerModelo(io, P)` y `capacidades(io, P)` |
 
@@ -49,6 +50,7 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4.1 + Taxonomía C3
   vistas/<id>.json       VIS-0001…  (elementos de la vista, propósito, supuestos, estado, posiciones)
   acuerdos/<id>.json     ICD.<componente> y CTR.<componente>.<componente>  (datos acordados, estado y versiones aprobadas)
   decisiones/<id>.json   ASR.<requisito> y ADR-0001…  (estado, historial y, en el ADR, la revisión de cada ASR al aceptarlo)
+  presupuestos/<id>.json PTO-0001…  (requisito, regla, partidas, último límite conocido, riesgo aceptado e historial)
   conflictos/            copias de escrituras simultáneas, para revisar
 ```
 
@@ -142,19 +144,29 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 - **Si no se pueden leer los requisitos**, no se confirma ningún ASR ni se acepta un ADR que tenga ASR, y las salidas dicen «sin comprobar».
 - **Salidas.** Ficha `.md` desde la pantalla, carpeta `adr/` y tabla de ASR en el `LEEME.md` del paquete, y el anexo «ASR y decisiones» del PDF: todos los ASR, y los ADR que gobiernan algo de las vistas elegidas o que no gobiernan nada. Los rechazados no salen. Las líneas base no los congelan.
 
+## Presupuestos
+
+- **Qué es.** El reparto del límite de un ASR (latencia, disponibilidad, capacidad…) entre recursos, aplicaciones, plataformas y conexiones. El límite se lee siempre del requisito (su *objetivo*); no se escribe aquí.
+- **SWaP no se reparte aquí.** El límite de masa, volumen, potencia o energía lo fija el requisito y lo reparte Configuración (en Modular, sin activar). La ficha del ASR lo dice y no deja crear un presupuesto con él.
+- **Cálculo.** Previsto = estimación con el crecimiento de su madurez, el mismo que en Requisitos; sin estimación cuenta la cuota. Reglas: Suma, Producto (disponibilidad en serie, sin crecimiento) y Peor caso. Estados: Incompleto, Dentro, Excedido y Riesgo aceptado; se calculan, no se guardan.
+- **Quién.** Lo crea y lo cambia quien edita Arquitectura, sin ciclo de aprobación. El riesgo de uno excedido lo acepta un responsable que no lo editara por último, con motivo, encargado y fecha; deja de valer si el total empeora o cambia el límite o la regla.
+- **Cambios.** Si cambia el requisito o deja de ser un ASR, sale «por revisar» con el límite de antes y el de ahora. Con el ASR al día, un editor pulsa «Repasado».
+- **Avisos** (no bloquean): excedido, incompleto, por revisar, repartido de más, partida que supera su cuota, partida sin elemento y riesgo con la fecha de revisión pasada. Un ASR con presupuesto no sale como «sin ADR».
+- **Salidas.** Ficha `.md`, carpeta `presupuestos/` y tabla en el `LEEME.md` del paquete, y anexo «Presupuestos» del PDF: los que tienen alguna partida en las vistas elegidas. **Las líneas base sí los congelan**, ya calculados; una con presupuestos sale «ALTERADA» en una versión de la aplicación anterior a ellos.
+
 ## Líneas base (fase 5.3)
 
-- **Qué guarda.** Un fichero por línea base en `<carpeta>/arquitectura/lineas-base/<id>.json` (`id` = nombre normalizado + fecha). Lleva las vistas, sus elementos (con atributos), los flujos de información que emiten o reciben sus nodos, las relaciones con los dos extremos dentro y las trazas a requisitos de esos elementos.
-- **Propuesta y cierre.** «Nueva propuesta» (responsable o administrador) recoge todas las vistas no retiradas y se puede regenerar. «Cerrar» (solo responsable) congela las vistas **aprobadas** en ese momento, anota las que quedaron fuera y sella el contenido con SHA-256; después no se modifica. Antes de proponer o cerrar se releen las trazas; si no se pueden leer, no se hace.
+- **Qué guarda.** Un fichero por línea base en `<carpeta>/arquitectura/lineas-base/<id>.json` (`id` = nombre normalizado + fecha). Lleva las vistas, sus elementos (con atributos), los flujos de información que emiten o reciben sus nodos, las relaciones con los dos extremos dentro las trazas a requisitos de esos elementos y los presupuestos que los tocan.
+- **Propuesta y cierre.** «Nueva propuesta» (responsable o administrador) recoge todas las vistas no retiradas y se puede regenerar. «Cerrar» (solo responsable) congela las vistas **aprobadas** en ese momento, anota las que quedaron fuera y sella el contenido con SHA-256; después no se modifica. Antes de proponer o cerrar se releen las trazas y los requisitos; si no se pueden leer, no se hace.
 - **Integridad.** Una línea base cerrada cuyo fichero no cuadra con su hash sale como «ALTERADA».
-- **Comparar** con el estado actual de esas vistas: vistas eliminadas o retiradas, cambios de estado y de contenido (nombre, propósito, supuestos, elementos), vistas aprobadas después, elementos añadidos, quitados o cambiados (con los campos y atributos), relaciones añadidas o quitadas y requisitos añadidos o quitados. Mover cajas no cuenta.
-- **Ver** dibuja la vista tal como quedó, en solo lectura; **Excel** baja `linea-base-<id>.xlsx` con las hojas Vistas, Elementos, Relaciones, Trazas y Cambios.
+- **Comparar** con el estado actual de esas vistas: vistas eliminadas o retiradas, cambios de estado y de contenido (nombre, propósito, supuestos, elementos), vistas aprobadas después, elementos añadidos, quitados o cambiados (con los campos y atributos), relaciones añadidas o quitadas requisitos añadidos o quitados y presupuestos añadidos, quitados o con otro límite, previsto o estado. Mover cajas no cuenta.
+- **Ver** dibuja la vista tal como quedó, en solo lectura; **Excel** baja `linea-base-<id>.xlsx` con las hojas Vistas, Elementos, Relaciones, Trazas, Presupuestos (si hay) y Cambios.
 - No se restaura el modelo desde una línea base ni se comparan dos líneas base entre sí.
 
 ## Documento de arquitectura (fase 5.4)
 
 - «Exportar…» › Proyecto › «Documento PDF» (cualquiera que abra el módulo) pide el origen: **estado actual** (vistas aprobadas) o una **línea base cerrada e íntegra**. Con línea base, texto, diagramas y trazas salen de lo congelado, nada del modelo actual.
-- Contenido: portada (proyecto, origen, fecha, autor), índice, una sección por vista en el orden C, S, L, P (propósito, diagrama, elementos, trazabilidad de servicios y recursos, supuestos y avisos) y anexos: A matriz de trazabilidad, B flujos y su cobertura, C bloqueantes D ICD y contratos de esas vistas y E ASR y decisiones (E pasa a ser D si no hay ICD; con línea base, D son las vistas que quedaron fuera). Pie con proyecto, origen y «Página N de M». Un diagrama muy ancho va en una página apaisada con su título; el índice ocupa las páginas que necesite.
+- Contenido: portada (proyecto, origen, fecha, autor), índice, una sección por vista en el orden C, S, L, P (propósito, diagrama, elementos, trazabilidad de servicios y recursos, supuestos y avisos) y anexos: A matriz de trazabilidad, B flujos y su cobertura, C bloqueantes y, si los hay, ICD y contratos de esas vistas, ASR y decisiones y presupuestos, con las letras que siguen (con línea base, D son las vistas que quedaron fuera y E los presupuestos congelados). Pie con proyecto, origen y «Página N de M». Un diagrama muy ancho va en una página apaisada con su título; el índice ocupa las páginas que necesite.
 - Generado con jsPDF y su plugin de tablas (`app/vendor/`), cargados bajo demanda. Las fuentes estándar del PDF solo tienen WinAnsi: «→» sale como «->» y lo demás que falte como «?». Fichero `arquitectura-<proyecto>[-<línea base>].pdf`. Documento técnico: sin marca de clasificación ni tabla de control.
 
 ## ArchiMate: intercambio y notación

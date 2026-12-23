@@ -115,9 +115,9 @@ test('avisos: cada uno en su caso y ninguno bloquea; un ASR con presupuesto no s
 });
 
 test('por elemento, por ASR y por vistas; retirado no sale en ningún sitio', () => {
-  const M = modelo(), Q = Q0(); asr(M, Q); const p = crear(M, Q); M.vistas.set('V1', { elementos: ['K1'] }); M.vistas.set('V2', { elementos: ['x'] });
-  assert.deepEqual(B.presupuestosDe(M, 'K1', Q).map(x => [x.id, x.partida.previsto, x.partida.superaCuota]), [['PTO-0001', 156, true]]); assert.deepEqual([B.presupuestosDeAsr(M, 'req:A', Q).length, B.presupuestosDeVistas(M, ['V1']), B.presupuestosDeVistas(M, ['V2'])], [1, ['PTO-0001'], []]);
-  poner(M, 'presupuestos', B.retirar(p, 'ana')); assert.deepEqual([B.listaPresupuestos(M, Q), reglas(M, Q), B.presupuestosDeVistas(M, ['V1'])], [[], [], []]); assert.throws(() => B.editar(M, B.retirar(p, 'ana'), p, 'ana'), /retirado/);
+  const M = modelo(), Q = Q0(); asr(M, Q); const p = crear(M, Q); M.vistas.set('V1', { elementos: ['K1'] }); M.vistas.set('V2', { elementos: ['x'] }); const enV = v => B.fotoPresupuestos(M, [v], Q).map(f => f.id);
+  assert.deepEqual(B.presupuestosDe(M, 'K1', Q).map(x => [x.id, x.partida.previsto, x.partida.superaCuota]), [['PTO-0001', 156, true]]); assert.deepEqual([B.presupuestosDeAsr(M, 'req:A', Q).length, enV('V1'), enV('V2')], [1, ['PTO-0001'], []]);
+  poner(M, 'presupuestos', B.retirar(p, 'ana')); assert.deepEqual([B.listaPresupuestos(M, Q), reglas(M, Q), enV('V1')], [[], [], []]); assert.throws(() => B.editar(M, B.retirar(p, 'ana'), p, 'ana'), /retirado/);
 });
 
 test('el historial dice qué valor cambió; sin cambios no se anota nada', () => {
@@ -139,3 +139,44 @@ test('300 presupuestos de 30 partidas y 1000 elementos: lista y avisos en menos 
   for (let i = 0; i < 300; i++) poner(M, 'presupuestos', { ...p, id: 'PTO-' + i, partidas: ids.slice(i, i + 30).map(x => par(x, 5, 6)) });
   const t = performance.now(); B.listaPresupuestos(M, Q); B.avisosPresupuestos(M, Q); assert.ok(performance.now() - t < 200);
 });
+
+/* ---- Líneas base y salidas ---- */
+import * as LB from '../../app/modulos/arquitectura/js/lineas-base.js';
+import { filasCambios } from '../../app/modulos/arquitectura/js/lineas-base-ui.js';
+import { presupuestoMarkdown } from '../../app/modulos/arquitectura/js/exportar.js';
+import { ficherosPaquete } from '../../app/modulos/arquitectura/js/paquete.js';
+import { contenidoDocumento } from '../../app/modulos/arquitectura/js/documento.js';
+const V = (id, elementos) => ({ id, codigoNaf: 'P3', nombre: id, proposito: '', supuestos: '', estado: 'Aprobado', rev: 1, elementos, posiciones: {} });
+async function conLinea() {
+  const M = modelo(), Q = Q0(), io = new IoSimulado(new KvMemoria()); M.vistas.set('V1', V('V1', ['R1', 'K1'])); M.vistas.set('V2', V('V2', ['R2'])); asr(M, Q);
+  crear(M, Q); crear(M, Q, [par('R2', 1, 300)], { id: 'PTO-0002' });
+  const p = await LB.proponer(io, 'Z:/p', M, { nombre: 'H', por: 'eva', requisitos: Q }), lb = await LB.cerrar(io, 'Z:/p', M, p.id, { por: 'eva', requisitos: Q }); return { M, Q, io, lb };
+}
+
+test('línea base: congela el resultado; una anterior sin presupuestos sigue íntegra; tocar uno la altera', async () => {
+  const { M, Q, io, lb } = await conLinea(); assert.deepEqual(lb.presupuestos.map(f => [f.id, f.total, f.margen, f.estado, f.partidas.length]), [['PTO-0001', 226.5, 23.5, 'Dentro', 3], ['PTO-0002', 315, -65, 'Excedido', 1]]); assert.ok(await LB.verificar(lb));
+  const mala = structuredClone(lb); mala.presupuestos[0].total = 1; assert.ok(!await LB.verificar(mala)); const sin = structuredClone(lb); delete sin.presupuestos; assert.ok(!await LB.verificar(sin), 'quitarlos también la altera');
+  await assert.rejects(LB.proponer(io, 'Z:/p', M, { nombre: 'X', por: 'eva', requisitos: null }), /No se han podido leer/);
+  M.presupuestos.clear(); const q = await LB.proponer(io, 'Z:/p', M, { nombre: 'Y', por: 'eva' }), v = await LB.cerrar(io, 'Z:/p', M, q.id, { por: 'eva' }); assert.ok(!('presupuestos' in v)); assert.ok(await LB.verificar(v));
+});
+
+test('comparar: añadidos, quitados y cambios de límite, previsto o estado', async () => {
+  const { M, Q, lb } = await conLinea(), c = Q => LB.comparar(lb, M, new Map(), Q); assert.ok(c(Q).iguales); assert.deepEqual(LB.comparar(lb, M, new Map(), null).presupuestos, { anadidos: [], quitados: [], cambiados: [] });
+  crear(M, Q, [par('R1', 200, 300), TRES[1], TRES[2]]); crear(M, Q, TRES, { id: 'PTO-0003' }); poner(M, 'presupuestos', B.retirar(M.presupuestos.get('PTO-0002'), 'ana'));
+  const d = c(Q); assert.ok(!d.iguales); assert.deepEqual([d.presupuestos.anadidos.map(f => f.id), d.presupuestos.quitados.map(f => f.id), d.presupuestos.cambiados[0].campos], [['PTO-0003'], ['PTO-0002'], ['previsto 226,5 → 492 ms', 'estado Dentro → Excedido']]);
+  assert.equal(filasCambios(d, lb).filter(f => f[0] === 'Presupuesto').length, 3); assert.ok(c(new Map([req('A', 2, '<= 200 ms')])).presupuestos.cambiados.some(x => x.campos.includes('límite ≤ 250 ms → ≤ 200 ms')));
+});
+
+test('ficha md: límite, regla, partidas, margen, riesgo e historial fuera', () => {
+  const M = modelo(), Q = Q0(); asr(M, Q); const p = crear(M, Q, [par('R1', 200, 300), par('K1', '', '')]); M.elementos.get('R1').nombre = 'a|b'; const md = q => presupuestoMarkdown(B.fotoPresupuestos(M, null, q)[0]);
+  assert.match(md(Q), /≤ 250 ms/); assert.match(md(Q), /\*\*Regla:\*\* Suma/); assert.match(md(Q), /a\\\|b/); assert.match(md(Q), /\*\*Margen:\*\* -65/); assert.ok(!/Historial|undefined|NaN/.test(md(Q))); assert.match(md(null), /sin comprobar/);
+  const q = crear(M, Q, [par('R1', 200, 300)]); poner(M, 'presupuestos', aceptar(M, Q, q)); assert.match(md(Q), /Riesgo aceptado[^]*Luis[^]*2027-03-01/);
+});
+
+test('paquete y PDF: solo los que tocan las vistas; en una línea base, los congelados', async () => {
+  const { M, Q, lb } = await conLinea(), fs = (m, vistas) => ficherosPaquete(m, { vistas, requisitos: Q }).ficheros, rutas = f => f.map(x => x.ruta).filter(r => r.startsWith('presupuestos/')); assert.deepEqual(rutas(fs(M, ['V1'])), ['presupuestos/PTO-0001.md']); assert.match(fs(M, ['V1'])[0].texto, /\| PTO-0001 \|/);
+  crear(M, Q, [par('R1', 1, 999)]); const L = fs(LB.modeloDe(lb), ['V1']); assert.deepEqual(rutas(L), ['presupuestos/PTO-0001.md']); assert.match(L.find(f => f.ruta.startsWith('presup')).texto, /226,5/);
+  const anexo = o => contenidoDocumento(M, { requisitos: Q, ...o }).anexos.filter(a => /Presupuestos/.test(a.titulo)); const [a] = anexo({ origen: { tipo: 'linea', lb } }); assert.equal(a.titulo, 'Anexo E. Presupuestos'); assert.ok(JSON.stringify(a.filas).includes('226,5')); assert.equal(anexo({ vistas: ['V2'] })[0].filas.length, 1);
+  M.presupuestos.clear(); assert.deepEqual(anexo({}), []); assert.deepEqual(rutas(fs(M, ['V1'])), []);
+});
+

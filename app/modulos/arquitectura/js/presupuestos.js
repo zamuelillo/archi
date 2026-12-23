@@ -66,9 +66,16 @@ export const estadoEscrito = (f, requisitos) => f.estado + (f.porRevisar ? ' · 
 export const presupuestosDe = (M, elementoId, requisitos) => abiertos(M).some(p => p.partidas.some(x => x.elemento === elementoId))
   ? listaPresupuestos(M, requisitos).flatMap(f => f.calculo.filas.filter(x => x.elemento === elementoId).map(partida => ({ ...f, partida }))) : [];
 export const presupuestosDeAsr = (M, ref, requisitos) => listaPresupuestos(M, requisitos).filter(f => f.p.requisito === ref);
-export function presupuestosDeVistas(M, vistaIds) {
-  const en = new Set(vistaIds.flatMap(id => M.vistas.get(id)?.elementos || []));
-  return abiertos(M).filter(p => p.partidas.some(x => en.has(x.elemento))).map(p => p.id).sort((a, b) => porCodigo({ codigo: a }, { codigo: b }));
+
+/* Resultado ya calculado de los que tocan esas vistas (null = todos): lo que congela una línea base y la única entrada de las salidas.
+   El modelo de una línea base (modeloDe) trae sus fotos en `fotos`. */
+export function fotoPresupuestos(M, vistaIds, requisitos) {
+  const en = vistaIds && new Set(vistaIds.flatMap(id => M.vistas.get(id)?.elementos || [])), toca = f => !en || f.partidas.some(x => en.has(x.elemento)), n = x => Number.isFinite(x) ? x : null;
+  if (M.fotos) return M.fotos.filter(toca);
+  return listaPresupuestos(M, requisitos).map(f => ({ id: f.id, nombre: f.p.nombre, requisito: codReq(f.p.requisito), version: f.requisito?.version || f.p.base.version, limite: { dir: f.limite.dir, obj: f.limite.obj, unidad: f.limite.unidad }, regla: f.p.regla, notas: f.p.notas,
+    partidas: f.calculo.filas.map(x => { const e = M.elementos.get(x.elemento); return { elemento: x.elemento, codigo: e?.codigo || x.elemento, nombre: e?.nombre || '(ya no está en el modelo)', cuota: x.cuota, estimacion: x.estimacion, madurez: x.madurez, previsto: n(x.previsto), superaCuota: x.superaCuota }; }),
+    total: n(f.calculo.total), margen: n(f.calculo.margen), pct: n(f.calculo.pct), estado: estadoEscrito(f, requisitos), porRevisar: f.porRevisar,
+    riesgo: f.estado === 'Riesgo aceptado' ? { por: f.p.riesgo.por, motivo: f.p.riesgo.motivo, encargado: f.p.riesgo.encargado, fecha: f.p.riesgo.fecha } : null })).filter(toca);
 }
 
 /* ---------- Transiciones ---------- */

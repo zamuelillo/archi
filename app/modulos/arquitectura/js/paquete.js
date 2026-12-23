@@ -7,8 +7,9 @@
 import { VISTAS } from './catalogo.js';
 import { porVista } from './archimate.js';
 import { exportarPlantuml } from './plantuml.js';
-import { vistaMarkdown, acuerdoMarkdown, adrMarkdown, nombreFichero } from './exportar.js';
+import { vistaMarkdown, acuerdoMarkdown, adrMarkdown, presupuestoMarkdown, nombreFichero } from './exportar.js';
 import { acuerdosDeVistas, resumen } from './acuerdos.js';
+import { fotoPresupuestos, textoLimite, cifra } from './presupuestos.js';
 import { adrsDeVistas, listaAdr, listaAsr, codReq, estadoEscrito } from './decisiones.js';
 
 const sinTildes = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '');
@@ -41,12 +42,17 @@ export function ficherosPaquete(M, { vistas, notacion = 'naf', proyecto = '', fe
     return `| ${celda(f.id)} | ${celda(f.adr.titulo)} | ${celda(estadoEscrito(f, requisitos))} | [Ficha](${ruta}) |`;
   });
   const asrs = listaAsr(M, requisitos).filter(f => f.estado !== 'No es ASR').map(f => `| ${celda(codReq(f.ref))} | ${celda(f.requisito?.titulo) || '—'} | ${celda(f.asr.driver)} | ${celda(estadoEscrito(f, requisitos))} | ${f.adrs.join(', ') || '—'} |`);
+  const presupuestos = fotoPresupuestos(M, vistas, requisitos).map(f => {
+    const ruta = `presupuestos/${f.id}.md`; ficheros.push({ ruta, texto: presupuestoMarkdown(f) });
+    return `| ${[f.id, f.nombre, f.requisito, textoLimite(f.limite), f.total === null ? '—' : cifra(f.total), f.margen === null ? '—' : cifra(f.margen), f.estado].map(celda).join(' | ')} | [Ficha](${ruta}) |`;
+  });
   const leeme = [`# Paquete de diseño — ${celda(proyecto) || 'proyecto'}`, '',
     `- **Fecha:** ${celda(fecha)}`, `- **Origen:** ${celda(origen)}`, `- **Notación de los PlantUML:** ${notacion === 'archimate' ? 'ArchiMate' : 'NAF'}`,
     '- **Documento con todas las vistas:** [documento.pdf](documento.pdf)', '',
     '| Vista | Nombre | Estado | Ficha | Diagrama |', '|---|---|---|---|---|', ...filas, '',
     ...(acuerdos.length ? ['| ICD o contrato | Componentes | Estado | Ficha |', '|---|---|---|---|', ...acuerdos, ''] : []),
     ...(asrs.length ? ['| ASR | Título | Driver | Estado | ADR |', '|---|---|---|---|---|', ...asrs, ''] : []),
-    ...(adrs.length ? ['| ADR | Título | Estado | Ficha |', '|---|---|---|---|', ...adrs, ''] : [])].join('\n');
+    ...(adrs.length ? ['| ADR | Título | Estado | Ficha |', '|---|---|---|---|', ...adrs, ''] : []),
+    ...(presupuestos.length ? ['| Presupuesto | Nombre | ASR | Límite | Previsto | Margen | Estado | Ficha |', '|---|---|---|---|---|---|---|---|', ...presupuestos, ''] : [])].join('\n');
   return { ficheros: [{ ruta: 'LEEME.md', texto: leeme }, ...ficheros], avisos: [...avisos] };
 }
