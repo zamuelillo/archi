@@ -37,7 +37,7 @@ const RECURSOS = [['recurso', 'Pasarela de mensajería desplegable', 'Core Enter
 
 /* L3 y P3: cuatro nodos con seis flujos (uno sin asignar y uno duplicado, para ver Cobertura y Calidad) y una P3 con
    dos rutas para las órdenes al LCC y un enlace naval aún sin flujos (huérfano). */
-const NODOS = [['L3-1', 'Cuartel General Conjunto (JFHQ)'], ['L3-2', 'Mando Componente Terrestre (LCC)'], ['L3-3', 'Mando Componente Marítimo (MCC)'], ['L3-4', 'Célula de Inteligencia (J2)']];
+const NODOS = [['L3-1', 'Cuartel General Conjunto (JFHQ)'], ['L3-2', 'Mando Componente Terrestre (LCC)'], ['L3-3', 'Mando Componente Marítimo (MCC)', { ambito: 'Externo' }], ['L3-4', 'Célula de Inteligencia (J2)']];
 const ESC = 'Respuesta a crisis';
 /* [código, nombre, origen, destino, atributos, conexiones (índices de CONEXIONES)] */
 const FLUJOS = [
@@ -48,7 +48,9 @@ const FLUJOS = [
   ['IE-05', 'Productos de inteligencia', 3, 1, { contenido: 'Productos de inteligencia (INTSUM)', criticidad: 'Alta', clasificacion: 'SECRETO', periodicidad: 'Diaria', latencia: '< 1 h', volumen: '10-50 MB' }, [1]],
   ['IE-06', 'SITREP del LCC (copia)', 1, 0, { contenido: 'informe de situación (sitrep)', criticidad: 'Alta', clasificacion: 'CONFIDENCIAL', periodicidad: 'Cada 6 h' }, [1]],
 ];
-const RECURSOS_P3 = [['recurso', 'P3-1', 'Terminal SATCOM del JFHQ'], ['recurso', 'P3-2', 'Nodo de red desplegable del LCC'], ['recurso', 'P3-3', 'Radio HF del JFHQ'], ['plataforma', 'P3-4', 'Buque de mando del MCC']];
+const RECURSOS_P3 = [['recurso', 'P3-1', 'Terminal SATCOM del JFHQ'], ['recurso', 'P3-2', 'Nodo de red desplegable del LCC'], ['recurso', 'P3-3', 'Radio HF del JFHQ'], ['plataforma', 'P3-4', 'Buque de mando del MCC', { ambito: 'Externo' }]];
+/* [nodo, recurso]: la Célula de Inteligencia (J2) queda sin recurso a propósito, para ver un hueco. */
+const ASIGNA = [[0, 0], [0, 2], [1, 1], [2, 3]];
 /* [código, nombre, de, a, atributos] — índices de RECURSOS_P3. */
 const CONEXIONES = [['CNX-1', 'SATCOM JFHQ – LCC', 0, 1, { medio: 'SATCOM banda X', capacidad: '2 Mbit/s', horizonte: 'Actual y objetivo' }],
   ['CNX-2', 'HF JFHQ – LCC', 2, 1, { medio: 'HF', capacidad: '9,6 kbit/s', horizonte: 'Actual y objetivo' }],
@@ -73,6 +75,9 @@ export async function sembrarDemo(io, P, usuarios) {
     for (const [tipo, nombre, capaC3, descripcion] of RECURSOS) recs.push((await A.crearElemento({ tipo, codigo: 'P1-' + (recs.length + 1), nombre, descripcion, capaC3 })).id);
     for (const a of acts) await A.crearRelacion({ tipo: 'contribuye', de: a, a: capacidad });
     for (let i = 0; i < 3; i++) { await A.crearRelacion({ tipo: 'soporta', de: srvs[i], a: acts[i] }); await A.crearRelacion({ tipo: 'implementa', de: recs[i], a: srvs[i] }); }
+    /* L4-1, por función de recurso; L4-2, directa; L4-3, solo a través de su servicio. */
+    const fun = (await A.crearElemento({ tipo: 'funcion', codigo: 'P4-1', nombre: 'Encaminar y entregar mensajes', descripcion: 'Función que ejecuta la pasarela.', atributos: { capaFuncion: 'Tecnología' } })).id;
+    await A.crearRelacion({ tipo: 'ejecuta', de: recs[0], a: fun }); await A.crearRelacion({ tipo: 'realiza', de: fun, a: acts[0] }); await A.crearRelacion({ tipo: 'realiza', de: recs[1], a: acts[1] });
     const vista = async (codigoNaf, elementos, proposito, supuestos) => {
       const v = await A.crearVista({ codigoNaf, proposito }); await A.guardarVista({ ...v, elementos, supuestos, porUltimo: cuenta });
     };
@@ -80,13 +85,16 @@ export async function sembrarDemo(io, P, usuarios) {
       'El nivel de mando es un JFHQ de nivel operacional, no táctico. Se usan tres niveles de descomposición; Fuegos, Protección de la Fuerza y CIMIC quedan fuera para acotar el ejemplo. C1-4 es una capacidad habilitadora para poder trazar después los servicios CIS.');
     await vista('L4', [...acts, capacidad], '¿Qué actividades lógicas contribuyen a la capacidad Mando y Control Conjunto (C1-1.2)?',
       'Solo se modelan tres actividades de ejemplo; la lista completa saldría del análisis de procesos del JFHQ.');
+    await vista('L4-P4', [...acts, fun, ...recs], '¿Qué recursos realizan cada actividad, y con qué función?',
+      'L4-2 la realiza la aplicación COP directamente, sin función todavía. L4-3 solo está cubierta a través de su servicio, que se ve en la pantalla Asignación.');
     await vista('S1', srvs, '¿Qué servicios CIS soportan las actividades de Mando y Control Conjunto?',
       'Los servicios se clasifican según la capa C3 indicada en cada uno; cada servicio soporta una de las actividades de la L4.');
     await vista('P1', recs, '¿Qué recursos implementan esos servicios?', 'Los recursos son genéricos: aún no se ha elegido producto ni plataforma concretos.');
     const nodos = [];
-    for (const [codigo, nombre] of NODOS) nodos.push((await A.crearElemento({ tipo: 'nodo', codigo, nombre })).id);
+    for (const [codigo, nombre, atributos = {}] of NODOS) nodos.push((await A.crearElemento({ tipo: 'nodo', codigo, nombre, atributos })).id);
     const p3 = [];
-    for (const [tipo, codigo, nombre] of RECURSOS_P3) p3.push((await A.crearElemento({ tipo, codigo, nombre, capaC3: 'Communications Services' })).id);
+    for (const [tipo, codigo, nombre, atributos = {}] of RECURSOS_P3) p3.push((await A.crearElemento({ tipo, codigo, nombre, capaC3: 'Communications Services', atributos })).id);
+    for (const [n, k] of ASIGNA) await A.crearRelacion({ tipo: 'asigna', de: nodos[n], a: p3[k] });
     const cnx = [];
     for (const [codigo, nombre, de, a, atributos] of CONEXIONES) {
       const k = (await A.crearElemento({ tipo: 'conexion', codigo, nombre, atributos })).id; cnx.push(k);
@@ -97,7 +105,7 @@ export async function sembrarDemo(io, P, usuarios) {
       if (rutas.length) await asignarConexiones(A, flujo.id, rutas.map(i => cnx[i]));
     }
     await vista('L3', nodos, '¿Qué información intercambian el JFHQ y sus componentes durante la respuesta a crisis?',
-      'IE-04 (órdenes al MCC) aún no tiene enlace asignado: el enlace naval es objetivo. IE-06 repite IE-02 a propósito, para ver la pestaña Calidad de Flujos.');
+      'IE-04 (órdenes al MCC) aún no tiene enlace asignado: el enlace naval es objetivo. IE-06 repite IE-02 a propósito, para ver la pestaña Calidad de Flujos. El MCC es externo y la J2 aún no está asignada a ningún recurso.');
     await vista('P3', [...p3, ...cnx], '¿Por qué enlaces físicos viajan los flujos de la L3?',
       'Las órdenes al LCC tienen dos rutas (SATCOM y HF). El enlace naval CNX-3 está previsto pero aún no transporta ningún flujo.');
   } finally { A.parar(); }

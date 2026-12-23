@@ -1,6 +1,6 @@
 # Módulo Arquitectura
 
-Módulo de Vértice que guarda el modelo de arquitectura NAFv4.1 + Taxonomía C3 de un proyecto (capacidades, nodos, actividades, servicios y recursos) y dibuja automáticamente sus vistas en SVG: C1, C3, L2/L3, L4, S1, P1/P2 y P3. Permite trazar los elementos a los requisitos del módulo Requisitos, valida el modelo, ofrece una matriz de trazabilidad y exporta a SVG, PNG, Markdown, PlantUML, ArchiMate, PDF y Excel desde una sola ventana «Exportar…».
+Módulo de Vértice que guarda el modelo de arquitectura NAFv4.1 + Taxonomía C3 de un proyecto (capacidades, nodos, actividades, servicios y recursos) y dibuja automáticamente sus vistas en SVG: C1, C3, L2/L3, L4, L4-P4, S1, P1/P2 y P3. Permite trazar los elementos a los requisitos del módulo Requisitos, valida el modelo, ofrece una matriz de trazabilidad y exporta a SVG, PNG, Markdown, PlantUML, ArchiMate, PDF y Excel desde una sola ventana «Exportar…».
 
 ## Ficheros
 
@@ -22,6 +22,7 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4.1 + Taxonomía C3
 | `js/catalogo.js` | Tipos de elemento, relaciones admitidas, capas C3, vistas NAF y estados (solo datos) |
 | `js/modelo.js` | Operaciones puras sobre el modelo: ids, relaciones permitidas, usos e impacto |
 | `js/almacen.js` | Lectura y escritura del modelo en la carpeta compartida (`abrirColeccion` del motor) |
+| `js/asignacion.js`, `js/asignacion-ui.js` | Asignación lógico → físico: matrices, huecos, operaciones con deshacer, pantalla «Asignación» y su Excel |
 | `js/validacion.js` | Avisos de validación del modelo |
 | `js/disposicion.js` | Disposición automática (árbol y capas) de cada vista |
 | `js/dibujo.js` | Dibujo SVG de una vista |
@@ -30,7 +31,7 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4.1 + Taxonomía C3
 | `js/trazas.js` | Objetos trazables y requisitos por elemento |
 | `js/matriz.js` | Matriz de trazabilidad capacidad - actividad - servicio - recurso |
 | `js/exportar.js` | Exportación a SVG, PNG y Markdown |
-| `js/demo.js` | Datos de demostración (C1 de la Fuerza Conjunta Desplegada, L4, S1, P1 y una traza a `req:EPS-L1-001`) |
+| `js/demo.js` | Datos de demostración (C1 de la Fuerza Conjunta Desplegada, L4, L4-P4, S1, P1, L3, P3 y una traza a `req:EPS-L1-001`) |
 | `js/motor.js` | Ganchos para el motor: información, demo, paquete y objetos trazables |
 | `js/publico.js` | API pública de solo lectura: `resumen`, `leerModelo(io, P)` y `capacidades(io, P)` |
 
@@ -98,13 +99,23 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 
 - **Modelo.** Un flujo es un elemento «Flujo de información» (Information Exchange, código IE-…): su nodo origen lo *emite* y su nodo destino lo *recibe*; su needline es la «intercambia con» entre los dos, que se crea si falta. Una conexión física (Physical Connection, CNX-…) es un elemento de la P3 que *se conecta con* exactamente dos recursos o plataformas (A → CNX → B) y *transporta* flujos; varias conexiones para un flujo son rutas redundantes.
 - **Atributos.** Flujo: información, sentido, criticidad (Baja · Media · Alta · Crítica), periodicidad, latencia, volumen, clasificación (SIN CLASIFICAR … SECRETO), escenario de misión y horizonte (Actual · Objetivo · Actual y objetivo). Conexión: medio, capacidad y horizonte. Se guardan en `atributos` del elemento.
-- **Pantalla «Flujos»** (junto a Matriz): Catálogo L3 (con filtro por escenario y texto; editores: nuevo, editar, asignar, borrar), Cobertura L3 → P3 («SIN ASIGNAR», «1 ruta», «N rutas (redundante)»), Impacto P3 → L3 («HUÉRFANO» y «Si cae»: flujos sin otra ruta, los Críticos y Altos en rojo; también recursos de una P3 sin flujos) y Calidad. «Exportar a Excel» baja `flujos-<proyecto>.xlsx` con las cuatro hojas.
+- **Pantalla «Flujos»** (junto a Matriz): Catálogo L3 (con filtro por escenario y texto; editores: nuevo, editar, asignar, borrar), Cobertura L3 → P3 («SIN ASIGNAR», «1 ruta», «N rutas (redundante)», o «INTERNO» si sus dos nodos están en un mismo recurso), Impacto P3 → L3 («HUÉRFANO» y «Si cae»: flujos sin otra ruta, los Críticos y Altos en rojo; también recursos de una P3 sin flujos) y Calidad. «Exportar a Excel» baja `flujos-<proyecto>.xlsx` con las cuatro hojas.
 - **Bloqueantes** (errores en Avisos): nodo aislado en una L3, flujo sin origen o destino (o con varios), flujo duplicado (mismos nodos, información y escenario, también cruzado si es bidireccional), flujo contradictorio (igual pero distinta clasificación o criticidad), horizonte incoherente (flujo actual cuyas conexiones son todas solo objetivo) y conexión sin dos extremos. Impiden enviar a revisión y aprobar las L3/P3 donde están. «SIN ASIGNAR» y «HUÉRFANO» no bloquean.
 - **En el dibujo.** Cada flecha de la L3 dice cuántos flujos lleva; la P3 dibuja las conexiones como cajas entre sus extremos. Las fichas de nodo, flujo y conexión listan lo relacionado; la del flujo tiene «Asignar conexiones».
 - **Protocolos y normas.** Un «Estándar» tiene Clase (Norma o Protocolo; vacío = Norma) y se puede poner en la P3: la conexión *cumple* su protocolo y su norma.
 - **Enlaces directos antiguos** («se conecta con» entre dos recursos): se siguen dibujando, salen como aviso y «Convertir enlaces directos» (cabecera de una P3, editores) los pasa a conexiones CNX-n en un paso de deshacer. La conexión entra en todas las P3 que tienen sus dos extremos (si ninguna, en la primera que tenga uno).
 - Crear un flujo, asignar conexiones y convertir enlaces son un paso de deshacer cada uno; Ctrl+Z y Ctrl+Y también funcionan dentro de la pantalla Flujos.
-- Flujos y conexiones se trazan a requisitos (categorías `flujo` y `recurso`). No se comprueba qué recurso despliega cada nodo (no hay relación nodo–recurso). «Exportar…» › Proyecto › «Markdown» añade una sección «Flujos de información» con el catálogo, la cobertura y las conexiones.
+- Flujos y conexiones se trazan a requisitos (categorías `flujo` y `recurso`). «Exportar…» › Proyecto › «Markdown» añade una sección «Flujos de información» con el catálogo, la cobertura y las conexiones.
+
+## Asignación lógico → físico (L4-P4)
+
+- **Modelo.** Un recurso (o software, plataforma o rol) *ejecuta* una «Función de recurso» (Resource Function, `FUN-…`) que *realiza* una actividad. El «realiza» directo del recurso a la actividad sigue valiendo, con aviso. Un nodo *se asigna a* uno o varios recursos.
+- **Atributos.** Función: «Capa de la función» (Tecnología · Aplicación · Negocio), que decide su tipo ArchiMate. Nodo, recurso, software, plataforma y rol: «Ámbito» (Propio · Externo); lo externo se dibuja con borde discontinuo.
+- **Vista L4-P4** (Activity to Function Mapping): actividades, funciones y recursos.
+- **Pantalla «Asignación»** (junto a Flujos): Actividad × Recurso (● con función, ○ directa, ◇ a través de un servicio que el recurso implementa), Nodo × Recurso y Huecos. Quien edita pulsa una celda para cambiarla; cada cambio es un paso de deshacer. «Exportar a Excel» baja `asignacion-<proyecto>.xlsx` con las tres hojas.
+- **Quitar una función de una celda** quita su «ejecuta» si solo realiza esa actividad, o su «realiza» si solo la ejecuta ese recurso. Si es compartida por los dos lados no se quita desde la celda, porque cambiaría otras. La función no se borra nunca.
+- **Huecos** (avisos; no bloquean): actividad sin recurso, nodo sin recurso, recurso sin asignación lógica, función incompleta, realización directa y flujo cuyas conexiones no unen los recursos de sus dos nodos. Un elemento descompuesto no se comprueba (cuentan sus hijos), un hijo vale si vale su padre, lo externo no es hueco, y sin recursos en el modelo no se avisa de actividades ni de nodos.
+- La asignación de nodos no tiene diagrama: se ve en la pantalla, en las fichas y en el Excel.
 
 ## Líneas base (fase 5.3)
 
@@ -124,7 +135,7 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 ## ArchiMate: intercambio y notación
 
 - «Exportar…» › Proyecto › «ArchiMate (.xml)»: el proyecto en ArchiMate Model Exchange File Format 3.x (`arquitectura-<proyecto>-archimate.xml`), para abrirlo en Archi, Sparx EA u otras herramientas. Lleva todos los elementos (también los Retirados), las relaciones, las propiedades (NAF código, NAF tipo, Estado, Capa C3, atributos y los requisitos trazados, solo informativos) y cada vista como diagrama con las posiciones de sus cajas.
-- Equivalencias fijas (`js/archimate.js`): Objetivo → Goal, Capacidad → Capability, Fase → Plateau, Servicio → Application Service (Technology Service si su capa C3 es Core Enterprise o Communications), Interfaz → Application Interface, Nodo → Grouping, Actividad → Business Process, Software → Application Component, Recurso → Device, Plataforma → Equipment, Rol → Business Role, Conexión física → Communication Network, Estándar → Contract (Artifact si su Clase es Protocolo). Siguen la guía «NAFv4.1 ArchiMate Implementation» de la OTAN; el nombre de la especialización («# Node», «# Operational Activity», «# Protocol»…) va en la propiedad «NAF especialización», bajo el código de cada caja, en la leyenda y en el PlantUML.
+- Equivalencias fijas (`js/archimate.js`): Objetivo → Goal, Capacidad → Capability, Fase → Plateau, Servicio → Application Service (Technology Service si su capa C3 es Core Enterprise o Communications), Interfaz → Application Interface, Nodo → Grouping, Actividad → Business Process, Software → Application Component, Recurso → Device, Plataforma → Equipment, Rol → Business Role, Función de recurso → Technology, Application o Business Process según su capa, Conexión física → Communication Network, Estándar → Contract (Artifact si su Clase es Protocolo). Siguen la guía «NAFv4.1 ArchiMate Implementation» de la OTAN; el nombre de la especialización («# Node», «# Operational Activity», «# Protocol»…) va en la propiedad «NAF especialización», bajo el código de cada caja, en la leyenda y en el PlantUML.
 - Una relación sale con su tipo ArchiMate (Composition, Aggregation entre nodos, Serving, Realization, Assignment, Flow en las needlines) solo si ese par de tipos está en la tabla de pares válidos; si no, como Association. Siempre lleva la propiedad «NAF relación», que es la que manda al importar. Cada flujo de información sale como relación Flow de su emisor a su receptor, con sus atributos y las conexiones que lo transportan; uno sin emisor o receptor sale como Business Object, con aviso.
 - «Importar ArchiMate…» (quien puede editar): el mismo diálogo y las mismas reglas que el Excel (solo añade, lo nuevo entra como Propuesto, un paso de deshacer en la vista elegida). Los tipos sin equivalente NAF (Requirement, Artifact, Junction…) y las relaciones hacia ellos salen en la lista de errores con su motivo. Sin «NAF código», cada elemento recibe el siguiente código libre de su prefijo. Un Flow entre dos nodos crea el flujo con «emite», «recibe» y la needline si falta. Se siguen leyendo los ficheros con las equivalencias anteriores (Business Actor, Business Function, Node, Constraint; needline como Association). Un Grouping sin «NAF tipo» se descarta: en ArchiMate agrupa cualquier cosa.
 - No se importan los diagramas ni las trazas a requisitos.

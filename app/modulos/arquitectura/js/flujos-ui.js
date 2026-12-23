@@ -54,7 +54,7 @@ export function pintarFlujos(cont, { M, estado, puede, acciones }) {
         <span class="muted small">${filas.length} de ${T.catalogo.length} flujos</span></div>`
       + tabla(filas, CAB.catalogo, (f, c) => td(c), f => puede ? b('data-editar', f.id, 'Editar') + b('data-asignar', f.id, 'Asignar') + b('data-borrar', f.id, 'Borrar') : b('data-ir', f.id, 'Ver'));
   } else if (p === 'cobertura') {
-    cuerpo = tabla(T.cobertura, CAB.cobertura, (f, c, i) => td(c, i === 5 ? (f.estado === 'SIN ASIGNAR' ? 'aviso-fl' : f.estado.includes('redundante') ? 'ok-fl redundante' : 'ok-fl') : ''),
+    cuerpo = tabla(T.cobertura, CAB.cobertura, (f, c, i) => td(c, i === 5 ? (f.estado === 'SIN ASIGNAR' ? 'aviso-fl' : f.estado === 'INTERNO' ? '' : f.estado.includes('redundante') ? 'ok-fl redundante' : 'ok-fl') : ''),
       f => puede ? b('data-asignar', f.id, 'Asignar') : b('data-ir', f.id, 'Ver'));
   } else if (p === 'impacto') {
     cuerpo = tabla(T.impacto, CAB.impacto, (f, c, i) => td(c, i === 4 && f.huerfano ? 'aviso-fl' : i === 5 ? 'si-cae' + (f.grave ? ' critico' : '') : ''), f => b('data-ir', f.id, 'Ver'))

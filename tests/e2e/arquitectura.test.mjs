@@ -30,7 +30,7 @@ async function abrir(ruta = 'modulos/arquitectura/index.html', { demo = false } 
   const page = await pagina(E);
   await page.ir(ruta);
   await page.waitForFunction(() => window.__arq && window.__arq.almacen, null, { timeout: 20000 });
-  /* Las pruebas parten de un modelo vacío; la demo (4 vistas) se quita salvo que se pida. */
+  /* Las pruebas parten de un modelo vacío; la demo se quita salvo que se pida. */
   if (!demo) {
     await page.evaluate(async () => {
       const A = window.__arq.almacen, M = A.modelo();
@@ -399,11 +399,11 @@ test('exportación: SVG, PNG (firma PNG) y Markdown de la vista, y Markdown del 
   } finally { await page.cerrar(); }
 });
 
-test('demo: seis vistas, la C1 con 16 cajas, matriz con filas y traza a EPS-L1-001', async () => {
+test('demo: siete vistas, la C1 con 16 cajas, matriz con filas y traza a EPS-L1-001', async () => {
   const page = await abrir('modulos/arquitectura/index.html', { demo: true });
   try {
     await page.waitForSelector('#vistas-grupos [data-vista]');
-    assert.equal(await page.locator('#vistas-grupos [data-vista]').count(), 6);
+    assert.equal(await page.locator('#vistas-grupos [data-vista]').count(), 7);
     await page.locator('#vistas-grupos [data-vista]', { hasText: 'C1' }).first().click();
     await page.waitForSelector('svg g[data-id]');
     assert.equal(await page.locator('svg g[data-id]').count(), 16);
@@ -1972,6 +1972,100 @@ test('L4-P4: se crea, se dibuja y un recurso externo lleva borde discontinuo', a
     await page.selectOption('#sel-notacion', 'archimate'); await page.waitForSelector('#lienzo path.arista.am-Serving', { state: 'attached' });
     assert.ok(await raya(ids.r2)); assert.match(await page.locator('#lienzo g.leyenda').textContent(), /# Technology Process.*Externo/);
     if (process.env.CAPTURAS) await page.screenshot({ path: process.env.CAPTURAS + '/l4p4-am.png' });
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+/* Pantalla «Asignación». Celda por los ids de su fila y su columna. */
+const celdaAs = (page, fila, rec) => page.locator(`#tabla-asignacion [data-fila="${fila}"][data-rec="${rec}"]`);
+const textoCelda = (page, fila, rec, t) => page.waitForFunction(([f, r, t]) => document.querySelector(`#tabla-asignacion [data-fila="${f}"][data-rec="${r}"]`)?.textContent.trim().replace(/\s+/g, ' ') === t, [fila, rec, t]);
+async function abrirAsignacion(page) { const ids = await modeloAsignacion(page); await page.click('#btn-asignacion'); await page.waitForSelector('#tabla-asignacion'); return ids; }
+
+test('asignación: función nueva desde la celda, deshacer y rehacer', async () => {
+  const page = await abrir();
+  try {
+    const ids = await abrirAsignacion(page);
+    await textoCelda(page, ids.a1, ids.r1, '● F-1'); await textoCelda(page, ids.a2, ids.r2, '○'); await textoCelda(page, ids.a2, ids.r1, '—');
+    assert.match(await celdaAs(page, ids.a1, ids.r1).getAttribute('aria-label'), /Planificar.*Pasarela.*F-1/);
+    await celdaAs(page, ids.a2, ids.r1).click(); await page.fill('.modal input[name="nueva"]', 'Difundir <b>órdenes</b>');
+    if (process.env.CAPTURAS) await page.screenshot({ path: process.env.CAPTURAS + '/asignar.png' });
+    await page.click('#f-ok');
+    await textoCelda(page, ids.a2, ids.r1, '● FUN-0002');
+    assert.equal(await page.evaluate(() => window.__arq.almacen.modelo().elementos.get('FUN-0002').nombre), 'Difundir <b>órdenes</b>');
+    await page.keyboard.press('Control+z'); await textoCelda(page, ids.a2, ids.r1, '—');
+    await page.keyboard.press('Control+y'); await textoCelda(page, ids.a2, ids.r1, '● FUN-0002');
+    /* Desmarcar la función y poner la directa. */
+    await celdaAs(page, ids.a2, ids.r1).click(); await page.uncheck('.modal input[value="FUN-0002"]'); await page.check('.modal input[name="directa"]'); await page.click('#f-ok');
+    await textoCelda(page, ids.a2, ids.r1, '○');
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('asignación: una función compartida por los dos lados sale fija y explica por qué', async () => {
+  const page = await abrir();
+  try {
+    const ids = await abrirAsignacion(page);
+    await page.evaluate(async i => { const A = window.__arq.almacen; await A.crearRelacion({ tipo: 'ejecuta', de: i.r2, a: i.f1 }); await A.crearRelacion({ tipo: 'realiza', de: i.f1, a: i.a2 }); window.__arq.redibujar(); }, ids);
+    await textoCelda(page, ids.a2, ids.r1, '● F-1');
+    await celdaAs(page, ids.a1, ids.r1).click();
+    const c = page.locator(`.modal input[value="${ids.f1}"]`); assert.ok(await c.isChecked()); assert.ok(await c.isDisabled());
+    assert.match(await page.locator('.modal').innerText(), /R-2[\s\S]*A-2|A-2[\s\S]*R-2/); assert.match(await page.locator('.modal').innerText(), /desde su ficha/);
+    await page.click('#f-ok'); await textoCelda(page, ids.a1, ids.r1, '● F-1');
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('asignación: nodo × recurso se alterna y Cobertura dice INTERNO', async () => {
+  const page = await abrir();
+  try {
+    const ids = await abrirAsignacion(page);
+    await page.evaluate(async i => { const { crearFlujo } = await import('./js/flujos.js'); await crearFlujo(window.__arq.almacen, { datos: { codigo: 'IE-1', nombre: 'Voz' }, emisor: i.n1, receptor: i.n2 }); }, ids);
+    await page.click('#as-nodos');
+    for (const n of [ids.n1, ids.n2]) { await celdaAs(page, n, ids.r1).click(); await textoCelda(page, n, ids.r1, '●'); }
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset?.rec), ids.r1, 'el foco sigue en la celda');
+    await page.click('#btn-flujos'); await page.click('#fl-cobertura'); await esperaTexto(page, '#tabla-fl-cobertura', /INTERNO/);
+    assert.equal(await page.locator('#tabla-fl-cobertura td.aviso-fl').count(), 0);
+    await page.click('#btn-asignacion'); await celdaAs(page, ids.n2, ids.r1).click(); await textoCelda(page, ids.n2, ids.r1, '—');
+    await page.keyboard.press('Control+z'); await textoCelda(page, ids.n2, ids.r1, '●');
+    await page.click('#as-huecos'); await esperaTexto(page, '#tabla-huecos', /Realización directa.*A-2/);
+    if (process.env.CAPTURAS) await page.screenshot({ path: process.env.CAPTURAS + '/huecos.png' });
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('asignación: el revisor ve las matrices sin botones', async () => {
+  const page = await abrir();
+  try {
+    const ids = await modeloAsignacion(page); await como(page, 'nferrer');
+    await page.click('#btn-asignacion'); await textoCelda(page, ids.a1, ids.r1, '● F-1');
+    assert.equal(await page.locator('#tabla-asignacion button').count(), 0);
+    await page.click('#as-nodos'); await textoCelda(page, ids.n1, ids.r1, '—'); assert.equal(await page.locator('#tabla-asignacion button').count(), 0);
+  } finally { await page.cerrar(); }
+});
+
+test('asignación: Excel con sus tres hojas', async () => {
+  const page = await abrir();
+  try {
+    await abrirAsignacion(page);
+    const [d] = await Promise.all([page.waitForEvent('download'), page.click('#btn-as-excel')]);
+    assert.match(d.suggestedFilename(), /^asignacion-.+\.xlsx$/);
+    const XL = createRequire(import.meta.url)('../../app/vendor/xlsx.full.min.js'), wb = XL.read((await import('node:fs')).readFileSync(await d.path()));
+    assert.deepEqual(wb.SheetNames, ['Actividades', 'Nodos', 'Huecos']);
+    assert.deepEqual(XL.utils.sheet_to_json(wb.Sheets.Actividades, { header: 1 }), [['Actividad', 'R-1 · Pasarela', 'R-2 · Buque (externo)', 'Estado'], ['A-1 · Planificar', '● F-1', '—', ''], ['A-2 · Conducir', '—', '○', '']]);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('asignación: la demo se lee en escritorio y en móvil, con la primera columna fija', async () => {
+  const page = await abrir('modulos/arquitectura/index.html', { demo: true });
+  try {
+    await page.click('#btn-asignacion'); await page.waitForSelector('#tabla-asignacion');
+    if (process.env.CAPTURAS) await page.screenshot({ path: process.env.CAPTURAS + '/as-demo.png' });
+    await page.setViewportSize({ width: 390, height: 800 }); await page.locator('#tabla-asignacion').scrollIntoViewIfNeeded();
+    const izq = () => page.locator('#tabla-asignacion tbody th').first().evaluate(e => e.getBoundingClientRect().left);
+    const antes = await izq(); await page.locator('.asignacion .matriz-tabla').evaluate(e => { e.scrollLeft = 200; });
+    assert.ok(Math.abs(await izq() - antes) < 2); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'la página no se desborda');
+    if (process.env.CAPTURAS) await page.screenshot({ path: process.env.CAPTURAS + '/as-movil.png' });
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });

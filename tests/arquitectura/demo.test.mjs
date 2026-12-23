@@ -11,7 +11,7 @@ test('sembrarDemo siembra una vez y no duplica', async () => {
   const kv = new KvMemoria();
   assert.equal(await sembrarDemo(new IoSimulado(kv), P, usuarios), true);
   const n = await contar(kv);
-  assert.equal(n.v, 6);
+  assert.equal(n.v, 7);
   assert.equal(await sembrarDemo(new IoSimulado(kv), P, usuarios), false);
   assert.deepEqual(await contar(kv), n);
 });
@@ -23,6 +23,8 @@ test('sembrarDemo no duplica si una siembra anterior se cortó antes de crear la
   assert.deepEqual(await contar(kv), { e: 1, v: 0 });
 });
 
+import { matrizActividades, huecos } from '../../app/modulos/arquitectura/js/asignacion.js';
+import { esExterno } from '../../app/modulos/arquitectura/js/catalogo.js';
 import { coberturaFlujos, impactoConexiones, bloqueantes } from '../../app/modulos/arquitectura/js/flujos.js';
 test('la demo trae una L3 con flujos y una P3 con conexiones que enseñan cada caso', async () => {
   const kv = new KvMemoria();
@@ -37,4 +39,10 @@ test('la demo trae una L3 con flujos y una P3 con conexiones que enseñan cada c
   assert.equal(cob.filter(c => c.estado.includes('redundante')).length, 1);
   assert.equal(impactoConexiones(M).conexiones.filter(c => c.huerfano).length, 1);
   assert.deepEqual(bloqueantes(M).map(b => b.regla), ['flujo-duplicado']);
+  /* L4-P4: una actividad por función, otra directa y otra solo por servicio; J2 sin recurso; el MCC y su buque, externos. */
+  assert.deepEqual(tipos(vista('L4-P4')), ['actividad', 'actividad', 'actividad', 'funcion', 'recurso', 'software', 'software']);
+  const formas = matrizActividades(M).filas.map(f => f.celdas.map(c => (c.funciones.length ? '●' : '') + (c.directa ? '○' : '') + (c.servicios.length ? '◇' : '')).filter(Boolean));
+  assert.deepEqual(formas, [['●◇'], ['○◇'], ['◇']]);
+  assert.deepEqual([...M.elementos.values()].filter(esExterno).map(e => e.codigo).sort(), ['L3-3', 'P3-4']);
+  assert.deepEqual(huecos(M).map(h => [h.regla, M.elementos.get(h.elemento).codigo]), [['nodo-sin-recurso', 'L3-4'], ['realizacion-directa', 'L4-2']]);
 });

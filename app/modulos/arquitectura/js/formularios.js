@@ -2,7 +2,7 @@
    Vértice · Arquitectura — formularios modales (elemento, relación, vista y confirmación).
    Cada función devuelve una promesa: el objeto rellenado, o null si se cancela. Todo texto entra escapado.
    ===================================================================== */
-import { TIPOS, RELACIONES, VISTAS, CAPAS_C3, ESTADOS, ATRIBUTOS, HORIZONTE_DEFECTO } from './catalogo.js';
+import { TIPOS, RELACIONES, VISTAS, CAPAS_C3, ESTADOS, ATRIBUTOS, HORIZONTE_DEFECTO, CAPAS_FUNCION } from './catalogo.js';
 import { relacionPermitida } from './modelo.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -239,6 +239,34 @@ export function elegirRelacion(opciones, M) {
     titulo: 'Elegir la relación', boton: 'Crear',
     cuerpo: `<label class="f"><span>Relación</span><select class="inp" name="opcion">${opciones.map((o, i) => `<option value="${i}">${esc(`${nom(o.de)} · ${o.nombre} · ${nom(o.a)}`)}</option>`).join('')}</select></label>`,
     leer: f => opciones[+f.opcion.value] || 'Elige una relación.',
+  });
+}
+
+/* dialogoAsignarActividad({ actividad, recurso, opciones, capa }) → Promise<{ poner, quitar, nueva, directa }|null>, solo con lo que cambia.
+   opciones: las de opcionesCelda; capa: la propuesta para una función nueva. */
+export function dialogoAsignarActividad({ actividad, recurso, opciones: o, capa }) {
+  const cod = e => e.codigo || e.id, nom = e => `${cod(e)} · ${e.nombre}`, lista = es => es.map(cod).join(', ');
+  const casilla = x => {
+    const notas = [x.otrasActividades.length && `también realiza ${lista(x.otrasActividades)}`, x.otrosRecursos.length && `también la ejecuta ${lista(x.otrosRecursos)}`].filter(Boolean).join('; ');
+    return `<label class="f-radio"><input type="checkbox" name="funcion" value="${esc(x.funcion.id)}"${x.marcada ? ' checked' : ''}${x.fija ? ' disabled' : ''}>
+      <span>${esc(nom(x.funcion))}${notas ? ` <span class="muted small">(${esc(notas)})</span>` : ''}${x.fija ? '<br><span class="muted small">Quitarla aquí cambiaría otras celdas: hazlo desde su ficha.</span>' : ''}</span></label>`;
+  };
+  return dialogo({
+    titulo: 'Asignar', boton: 'Guardar',
+    cuerpo: `<p>¿Cómo realiza <strong>${esc(nom(recurso))}</strong> la actividad <strong>${esc(nom(actividad))}</strong>?</p>
+      ${o.funciones.length ? `<fieldset class="f"><legend>Funciones de recurso</legend><div class="f-lista">${o.funciones.map(casilla).join('')}</div></fieldset>` : ''}
+      <label class="f"><span>Nueva función (opcional)</span><input class="inp" name="nueva" maxlength="200" placeholder="p. ej. Enrutar mensajes"></label>
+      <label class="f"><span>Capa de la función nueva</span><select class="inp" name="capa">${opciones(CAPAS_FUNCION.map(c => [c, c]), capa)}</select></label>
+      <label class="f-radio"><input type="checkbox" name="directa"${o.directa ? ' checked' : ''}> <span>Directa, sin función</span></label>`,
+    leer: f => {
+      const marcadas = new Set([...f.querySelectorAll('input[name="funcion"]:checked')].map(c => c.value)), nombre = f.nueva.value.trim();
+      return {
+        poner: o.funciones.filter(x => !x.marcada && marcadas.has(x.funcion.id)).map(x => x.funcion.id),
+        quitar: o.funciones.filter(x => x.marcada && !marcadas.has(x.funcion.id)).map(x => x.funcion.id),
+        nueva: nombre ? { nombre, capaFuncion: f.capa.value } : null,
+        directa: f.directa.checked === o.directa ? undefined : f.directa.checked,
+      };
+    },
   });
 }
 
