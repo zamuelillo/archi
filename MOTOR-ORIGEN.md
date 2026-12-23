@@ -4,7 +4,11 @@
 - Commit: `07aaee0b2a6aedf86063f591f6ff1f725b2caa9e`
 - Versión: 2.0.54
 
-Todo lo copiado es idéntico al origen y no se modifica aquí. Lo que haga falta cambiar se apunta en «Cambios pendientes para Modular».
+Lo copiado es idéntico al origen salvo lo que figura en «Cambios hechos aquí». `herramientas/origen.json` guarda la huella original de cada fichero y una prueba (`tests/arquitectura/origen.test.mjs`) falla si algo cambia sin anotarlo:
+
+- Anotar un cambio: `node herramientas/origen.mjs anotar <fichero> "<motivo>"` (con `--no-llevar` si es propio de este repositorio).
+- Llevarlos a Modular: `node herramientas/origen.mjs parche > modular.patch` y, en Modular, `git apply modular.patch`.
+- Las mejoras que aún no se han hecho en ningún sitio van en «Cambios pendientes para Modular».
 
 ## Copiado sin cambios
 
@@ -55,6 +59,9 @@ Movidas sin editar a `tests/motor/excluidas/`. Todas fallan porque en este repos
 - `version.test.mjs`
 
 Las pruebas de `tests/requisitos/` pasan todas. Estado de `npm run pruebas`: 134 pruebas, 134 correctas.
+
+## Cambios hechos aquí
+- `escritorio/src-tauri/tauri.conf.json` (propio de este repositorio): Nombre e identificador propios de la app.
 
 ## Cambios pendientes para Modular
 
