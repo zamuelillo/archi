@@ -1,5 +1,7 @@
 # Origen del motor y de Requisitos
 
+> El módulo Arquitectura está traído a Modular, sin activar, en su carpeta `arquitectura/`, y se sigue desarrollando allí. Lo pendiente para Modular se lleva en `arquitectura/README.md` de ese repositorio.
+
 - Repositorio: https://github.com/zamuelillo/Modular (Vértice)
 - Commit: `07aaee0b2a6aedf86063f591f6ff1f725b2caa9e`
 - Versión: 2.0.54
