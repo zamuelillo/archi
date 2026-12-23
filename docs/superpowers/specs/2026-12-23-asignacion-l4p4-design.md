@@ -1,6 +1,6 @@
 # Arquitectura · Asignación lógico → físico, vista L4-P4 y marca «externo» — diseño
 
-Fecha: 2026-12-23 · Estado: pendiente de aprobación
+Fecha: 2026-12-23 · Estado: aprobado
 
 ## Intención
 

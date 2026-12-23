@@ -1948,3 +1948,30 @@ test('paquete de una línea base: sus vistas y su modelo congelado, aunque el ac
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
+
+/* Dos actividades, dos recursos (uno externo), una función y una L4-P4; devuelve los ids. */
+const modeloAsignacion = page => page.evaluate(async () => {
+  const A = window.__arq.almacen, ids = {};
+  for (const [k, tipo, codigo, nombre, atributos] of [['a1', 'actividad', 'A-1', 'Planificar'], ['a2', 'actividad', 'A-2', 'Conducir'], ['r1', 'recurso', 'R-1', 'Pasarela'], ['r2', 'plataforma', 'R-2', 'Buque', { ambito: 'Externo' }], ['f1', 'funcion', 'F-1', 'Enrutar mensajes'], ['n1', 'nodo', 'N-1', 'Mando'], ['n2', 'nodo', 'N-2', 'Unidad']])
+    ids[k] = (await A.crearElemento({ tipo, codigo, nombre, atributos: atributos || {} })).id;
+  await A.crearRelacion({ tipo: 'ejecuta', de: ids.r1, a: ids.f1 }); await A.crearRelacion({ tipo: 'realiza', de: ids.f1, a: ids.a1 }); await A.crearRelacion({ tipo: 'realiza', de: ids.r2, a: ids.a2 });
+  const v = await A.crearVista({ codigoNaf: 'L4-P4', nombre: 'Quién hace qué' }); await A.guardarVista({ ...v, elementos: [ids.a1, ids.a2, ids.r1, ids.r2, ids.f1] });
+  window.__arq.redibujar(v.id); return { ...ids, vista: v.id };
+});
+
+test('L4-P4: se crea, se dibuja y un recurso externo lleva borde discontinuo', async () => {
+  const page = await abrir();
+  try {
+    const ids = await modeloAsignacion(page); await page.waitForSelector('#lienzo g.caja');
+    assert.equal(await page.locator('#lienzo g.caja').count(), 5);
+    assert.equal(await page.locator('#lienzo path.arista.ejecuta').count(), 1); assert.equal(await page.locator('#lienzo path.arista.realiza').count(), 2);
+    const raya = id => page.locator(`#lienzo g.caja[data-id="${id}"] rect.fondo`).getAttribute('stroke-dasharray');
+    assert.ok(await raya(ids.r2)); assert.equal(await raya(ids.r1), null);
+    assert.match(await page.locator('#lienzo g.leyenda').textContent(), /Función de recurso \(Resource Function\).*Externo/);
+    if (process.env.CAPTURAS) await page.screenshot({ path: process.env.CAPTURAS + '/l4p4.png' });
+    await page.selectOption('#sel-notacion', 'archimate'); await page.waitForSelector('#lienzo path.arista.am-Serving', { state: 'attached' });
+    assert.ok(await raya(ids.r2)); assert.match(await page.locator('#lienzo g.leyenda').textContent(), /# Technology Process.*Externo/);
+    if (process.env.CAPTURAS) await page.screenshot({ path: process.env.CAPTURAS + '/l4p4-am.png' });
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});

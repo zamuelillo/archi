@@ -49,7 +49,7 @@ export function plantilla(XL) {
     ['Capas C3 (columna Capa C3)'],
     ...CAPAS_C3.map(c => [c]),
     [],
-    ['Atributos (columnas opcionales; solo flujos de información y conexiones físicas)', 'Se aplica a', 'Valores admitidos'],
+    ['Atributos (columnas opcionales; cada uno, solo en los tipos indicados)', 'Se aplica a', 'Valores admitidos'],
     ...DEF_ATRIBUTOS.map(a => [a.nombre, Object.keys(ATRIBUTOS).filter(t => ATRIBUTOS[t].some(x => x.clave === a.clave)).map(t => TIPOS[t].nombre).join(', '), (a.valores || ['texto libre']).join(' · ')]),
   ];
   XL.utils.book_append_sheet(wb, XL.utils.aoa_to_sheet(valores), 'Valores');

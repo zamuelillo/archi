@@ -2,7 +2,7 @@
    Vértice · Arquitectura — dibujo SVG de una vista (genera el elemento, sin estado propio).
    Todo texto del modelo entra con textContent: nunca se interpreta como HTML.
    ===================================================================== */
-import { TIPOS, VISTAS, CAPAS_C3 } from './catalogo.js';
+import { TIPOS, VISTAS, CAPAS_C3, esExterno } from './catalogo.js';
 import { colocarVista } from './disposicion.js';
 import { elementosDeVista, relacionesDeVista } from './modelo.js';
 import { flujosPorNeedline } from './flujos.js';
@@ -30,7 +30,7 @@ const ICONOS_AM = {
   ApplicationInterface: [c(11, 8, 3.5), p('M1 8h6.5')],
   Grouping: [r(1, 5, 14, 9), p('M1 5V2h8v3')],
   BusinessRole: [p('M4 4h8M4 12h8M4 4a2 4 0 0 0 0 8'), ['ellipse', { cx: 12, cy: 8, rx: 2, ry: 4 }]],
-  BusinessProcess: [p('M1 6h8V3l6 5-6 5v-3H1z')],
+  BusinessProcess: [p('M1 6h8V3l6 5-6 5v-3H1z')], ApplicationProcess: [p('M1 6h8V3l6 5-6 5v-3H1z')], TechnologyProcess: [p('M1 6h8V3l6 5-6 5v-3H1z')],
   BusinessObject: [r(1, 3, 14, 10), p('M1 6h14')], Contract: [r(1, 3, 14, 10), p('M1 6h14M1 10h14')],
   ApplicationComponent: [r(4, 2, 11, 12), r(1.5, 4.5, 5, 2.5), r(1.5, 9, 5, 2.5)],
   Device: [r(2, 2, 12, 9, 1.5), p('M4 11l-3 3h14l-3-3')], Artifact: [p('M3 1h7l3 3v11H3zM10 1v3h3')],
@@ -111,7 +111,7 @@ function dibujarCaja(e, caja, estilo, marca, prefijo) {
   g.append(clip);
   const am = !!estilo.am, tinta = am ? { style: `fill:${TINTA_AM}` } : {};
   /* En ArchiMate el relleno va en style (gana a la hoja de estilos; la selección lo pisa con !important). */
-  g.append(el('rect', { class: 'fondo' + (am ? ' am' : ''), width: caja.w, height: caja.h, rx: 6, stroke: estilo.color, ...(am ? { style: `fill:${estilo.relleno}` } : {}) }));
+  g.append(el('rect', { class: 'fondo' + (am ? ' am' : ''), width: caja.w, height: caja.h, rx: 6, stroke: estilo.color, ...(esExterno(e) ? { 'stroke-dasharray': '7 4' } : {}), ...(am ? { style: `fill:${estilo.relleno}` } : {}) }));
   if (!am) {
     g.append(el('rect', { class: 'banda', width: 5, height: caja.h, rx: 2, fill: estilo.color }));
     g.append(el('circle', { cx: 22, cy: 16, r: 10, fill: estilo.color }));
@@ -159,12 +159,13 @@ function leyenda(elementos, colorPor, ancho, notacion) {
     const vistos = new Set(elementos.map(e => e.tipo));
     for (const t of Object.keys(TIPOS)) if (vistos.has(t)) items.push({ color: COLOR_FILA[TIPOS[t].fila], sigla: TIPOS[t].letra, texto: `${TIPOS[t].nombre} (${TIPOS[t].nombreNaf})` });
   }
+  if (elementos.some(esExterno)) items.push({ color: 'none', sigla: '', texto: 'Externo (borde discontinuo)', borde: true, raya: true });
   let x = 0, y = 0;
   for (const it of items) {
     const w = 40 + it.texto.length * 6.4;
     if (x > 0 && x + w > ancho) { x = 0; y += 24; }
     const f = el('g', { transform: `translate(${x},${y})` });
-    f.append(el('circle', { cx: 9, cy: 9, r: 9, fill: it.color, ...(it.borde ? { stroke: '#5b6876' } : {}) }), el('text', { class: 'letra', x: 9, y: 13, 'text-anchor': 'middle' }, it.sigla), el('text', { class: 'leyenda-txt', x: 24, y: 13 }, it.texto));
+    f.append(el('circle', { cx: 9, cy: 9, r: 9, fill: it.color, ...(it.borde ? { stroke: '#5b6876' } : {}), ...(it.raya ? { 'stroke-dasharray': '4 3' } : {}) }), el('text', { class: 'letra', x: 9, y: 13, 'text-anchor': 'middle' }, it.sigla), el('text', { class: 'leyenda-txt', x: 24, y: 13 }, it.texto));
     g.append(f); x += w;
   }
   return { g, alto: items.length ? y + 24 : 0 };

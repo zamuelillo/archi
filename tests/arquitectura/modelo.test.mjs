@@ -193,3 +193,12 @@ test('vistas: nombres de NAFv4.1; P3 admite protocolos y normas', () => {
   assert.ok(VISTAS.P3.tipos.includes('estandar')); assert.ok(VISTAS.P3.relaciones.includes('cumple'));
   assert.deepEqual(ATRIBUTOS.estandar, [{ clave: 'clase', nombre: 'Clase', valores: ['Norma', 'Protocolo'] }]);
 });
+
+test('la cadena sube del recurso a la capacidad por la función', () => {
+  const M = modelo([el('REC-1', 'recurso'), el('FUN-1', 'funcion'), el('ACT-1', 'actividad'), el('CAP-1', 'capacidad'), el('NOD-1', 'nodo')],
+    [rel('1', 'ejecuta', 'REC-1', 'FUN-1'), rel('2', 'realiza', 'FUN-1', 'ACT-1'), rel('3', 'contribuye', 'ACT-1', 'CAP-1'), rel('4', 'asigna', 'NOD-1', 'REC-1')]);
+  assert.deepEqual(cadena(M, 'REC-1').arriba.map(e => e.id), ['FUN-1', 'ACT-1', 'CAP-1']);
+  assert.deepEqual(cadena(M, 'NOD-1').arriba, [], 'asignar un nodo no lo mete en la cadena');
+  for (const r of M.relaciones.values()) assert.ok(relacionPermitida(r.tipo, M.elementos.get(r.de).tipo, M.elementos.get(r.a).tipo), r.tipo);
+  assert.equal(relacionPermitida('ejecuta', 'conexion', 'funcion'), false); assert.equal(relacionPermitida('asigna', 'recurso', 'nodo'), false);
+});

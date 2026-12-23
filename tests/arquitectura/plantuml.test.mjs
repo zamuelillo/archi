@@ -92,3 +92,13 @@ test('vista vacía y proyecto completo', () => {
   for (const b of bloques) assert.match(b[2], /^title /);
   assert.ok(texto.includes("' EJ · Ejemplo · 2026-12-21"));
 });
+
+test('L4-P4 en las dos notaciones y «(externo)» en la etiqueta', () => {
+  const e = (id, tipo, atributos = {}) => [id, { id, tipo, codigo: id, nombre: 'n', estado: 'Propuesto', atributos }];
+  const M = { elementos: new Map([e('R1', 'recurso', { ambito: 'Externo' }), e('F1', 'funcion'), e('F2', 'funcion', { capaFuncion: 'Aplicación' }), e('A1', 'actividad')]),
+    relaciones: new Map([['1', { id: '1', tipo: 'ejecuta', de: 'R1', a: 'F1' }], ['2', { id: '2', tipo: 'realiza', de: 'F1', a: 'A1' }]]),
+    vistas: new Map([['V', { id: 'V', codigoNaf: 'L4-P4', nombre: 'F', estado: 'Propuesto', elementos: ['R1', 'F1', 'F2', 'A1'] }]]) };
+  const am = exportarPlantuml(M, { notacion: 'archimate' }).texto, naf = exportarPlantuml(M).texto;
+  for (const x of ['Technology_Device(e_R1, "«# Device»\\nR1\\nn\\n(externo)")', 'Technology_Process(e_F1,', 'Application_Process(e_F2,', 'Rel_Assignment(e_R1, e_F1, "ejecuta")', 'Rel_Serving(e_F1, e_A1, "realiza")']) assert.ok(am.includes(x), x + '\n' + am);
+  assert.ok(naf.includes('rectangle "R1\\nn\\n(externo)" <<recurso>> as e_R1')); assert.ok(naf.includes('rectangle "A1\\nn" <<actividad>>'));
+});

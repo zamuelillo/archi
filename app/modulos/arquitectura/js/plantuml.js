@@ -4,7 +4,7 @@
    Un bloque @startuml…@enduml por vista. Las cajas las coloca PlantUML (no se conservan las posiciones).
    Toda etiqueta va en una sola línea y entre comillas: un nombre no puede formar una orden (!include…).
    ===================================================================== */
-import { VISTAS, TIPOS } from './catalogo.js';
+import { VISTAS, TIPOS, esExterno } from './catalogo.js';
 import { elementosDeVista, relacionesDeVista } from './modelo.js';
 import { tipoArchimate, relacionArchimate, especialidad, porVista, porCodigo } from './archimate.js';
 import { COLOR_FILA } from './dibujo.js';
@@ -16,13 +16,14 @@ const MACRO = {
   BusinessRole: 'Business_Role', BusinessProcess: 'Business_Process', BusinessObject: 'Business_Object', Contract: 'Business_Contract',
   ApplicationComponent: 'Application_Component', ApplicationService: 'Application_Service', ApplicationInterface: 'Application_Interface',
   Device: 'Technology_Device', Artifact: 'Technology_Artifact', TechnologyService: 'Technology_Service', CommunicationNetwork: 'Technology_CommunicationNetwork',
+  ApplicationProcess: 'Application_Process', TechnologyProcess: 'Technology_Process',
   Equipment: 'Physical_Equipment', Plateau: 'Implementation_Plateau',
 };
 
 const linea = s => String(s ?? '').replace(/[\r\n\t]+/g, ' ').replace(/[\u0000-\u001f\u007f]/g, '').trim();
 const etiqueta = s => linea(s).replace(/"/g, "'");
 const nombreBloque = id => String(id).replace(/[^A-Za-z0-9_]/g, '_');
-const textoEl = e => [e.codigo, e.nombre].filter(Boolean).map(etiqueta).join('\\n');
+const textoEl = e => [e.codigo, e.nombre, esExterno(e) ? '(externo)' : ''].filter(Boolean).map(etiqueta).join('\\n');
 
 function bloque(M, v, { am, proyecto, fecha, requisitosDe, flujos }) {
   const ids = new Map(), usados = new Set();

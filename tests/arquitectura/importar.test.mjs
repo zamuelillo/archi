@@ -197,3 +197,11 @@ test('analizar: respeta el motivo y la hoja que trae la fila', async () => {
   assert.equal(a.elementos[1].accion, 'nuevo'); assert.equal(a.elementos[1].hoja, 'H1');
   assert.equal(a.relaciones[0].accion, 'error'); assert.equal(a.relaciones[0].motivo, 'tampoco'); assert.equal(a.relaciones[0].hoja, 'H2');
 });
+
+test('importar Excel: función con «Capa de la función», ámbito y relación «se asigna a»', () => {
+  const a = analiza(modelo(), { Elementos: [['Tipo', 'Código', 'Nombre', 'Capa de la función', 'Ámbito'], ['Función de recurso', 'F1', 'Enrutar', 'aplicacion', ''], ['nodo', 'N1', 'Mando', '', 'externo'], ['recurso', 'R1', 'Radio', '', '']],
+    Relaciones: [CAB_R, ['se asigna a', 'N1', 'R1'], ['ejecuta', 'R1', 'F1']] });
+  assert.deepEqual(a.elementos.map(e => [e.accion, e.motivo]), [['nuevo', undefined], ['nuevo', undefined], ['nuevo', undefined]]);
+  assert.equal(a.elementos[0].datos.atributos.capaFuncion, 'Aplicación'); assert.equal(a.elementos[1].datos.atributos.ambito, 'Externo');
+  assert.deepEqual(a.relaciones.map(r => [r.accion, r.tipo ?? r.datos?.tipo]), [["nuevo", "asigna"], ['nuevo', 'ejecuta']]);
+});

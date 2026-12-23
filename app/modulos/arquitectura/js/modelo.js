@@ -49,7 +49,7 @@ export function usosDe(M, elId) {
   };
 }
 
-const TIPOS_CADENA = new Set(['contribuye', 'soporta', 'implementa', 'realiza']);
+const TIPOS_CADENA = new Set(['contribuye', 'soporta', 'implementa', 'ejecuta', 'realiza']);
 
 // Recorrido en anchura sobre las aristas de la cadena; `haciaA` sigue de→a (arriba), si no a→de (abajo).
 function recorrer(M, elId, haciaA) {

@@ -223,3 +223,43 @@ test('importar sin propiedades NAF: tipos y relaciones de antes, y Contract; Gro
   assert.deepEqual(l.elementos.map(e => e.motivo ? 'no' : e.tipo), ['nodo', 'actividad', 'actividad', 'recurso', 'recurso', 'estandar', 'estandar', 'servicio', 'software', 'no', 'no', 'rol', 'capacidad']);
   assert.deepEqual(l.relaciones.map(r => r.motivo || r.tipo), ['cumple', 'cumple', 'implementa', 'realiza', 'contribuye', 'soporta']);
 });
+
+/* Una función por capa, con su ejecutor, y un nodo asignado a un recurso externo. */
+function modeloL4P4() {
+  const elementos = new Map(), relaciones = new Map();
+  const el = (tipo, id, atributos = {}) => elementos.set(id, { id, tipo, codigo: id, nombre: 'N ' + id, descripcion: '', capaC3: '', estado: 'Propuesto', atributos, rev: 1 });
+  el('actividad', 'ACT-1'); el('funcion', 'FUN-1'); el('funcion', 'FUN-2', { capaFuncion: 'Aplicación' }); el('funcion', 'FUN-3', { capaFuncion: 'Negocio' });
+  el('recurso', 'REC-1', { ambito: 'Externo' }); el('software', 'SW-1'); el('rol', 'ROL-1'); el('plataforma', 'PLT-1'); el('nodo', 'NOD-1');
+  const rel = (id, tipo, de, a) => relaciones.set(id, { id, tipo, de, a });
+  rel('e1', 'ejecuta', 'REC-1', 'FUN-1'); rel('e2', 'ejecuta', 'SW-1', 'FUN-2'); rel('e3', 'ejecuta', 'ROL-1', 'FUN-3'); rel('e4', 'ejecuta', 'PLT-1', 'FUN-1'); rel('e5', 'ejecuta', 'REC-1', 'FUN-2');
+  for (const n of [1, 2, 3]) rel('r' + n, 'realiza', 'FUN-' + n, 'ACT-1');
+  rel('a1', 'asigna', 'NOD-1', 'REC-1');
+  return { elementos, relaciones, vistas: new Map([['V', { id: 'V', codigoNaf: 'L4-P4', nombre: 'Funciones', estado: 'Propuesto', elementos: [...elementos.keys()].filter(i => i !== 'NOD-1'), posiciones: {} }]]) };
+}
+
+test('función: su capa decide el Process y su especialización', () => {
+  const f = capaFuncion => ({ tipo: 'funcion', atributos: capaFuncion ? { capaFuncion } : {} });
+  assert.deepEqual([undefined, 'Tecnología', 'Aplicación', 'Negocio'].map(c => tipoArchimate(f(c))), ['TechnologyProcess', 'TechnologyProcess', 'ApplicationProcess', 'BusinessProcess']);
+  assert.deepEqual([undefined, 'Aplicación', 'Negocio'].map(c => especialidad(f(c))), ['# Technology Process', '# Application Process', '# Business Process']);
+});
+
+test('ejecuta es Assignment si casan las capas y Association si no; función → actividad es Serving; nodo → recurso, Association', () => {
+  const M = modeloL4P4(), r = id => relacionArchimate(M.relaciones.get(id), M);
+  assert.deepEqual(['e1', 'e2', 'e3', 'e4', 'e5'].map(r), ['Assignment', 'Assignment', 'Assignment', 'Assignment', 'Association']);
+  assert.deepEqual(['r1', 'r2', 'r3', 'a1'].map(r), ['Serving', 'Serving', 'Serving', 'Association']);
+});
+
+test('ida y vuelta: función con su capa, ejecuta, asigna y ámbito', () => {
+  const M = modeloL4P4(), l = libroDeArchimate(xmlAArbol(exportarArchimate(M).xml), vacio());
+  assert.ok([...l.elementos, ...l.relaciones].every(x => !x.motivo));
+  assert.deepEqual(l.elementos.filter(e => e.tipo === 'funcion').map(e => e['at:capaFuncion']), [undefined, 'Aplicación', 'Negocio']);
+  assert.equal(l.elementos.find(e => e.codigo === 'REC-1')['at:ambito'], 'Externo');
+  assert.deepEqual(l.relaciones.map(x => [x.tipo, x.origen, x.destino]).sort(), [...M.relaciones.values()].map(x => [x.tipo, x.de, x.a]).sort());
+});
+
+test('sin «NAF tipo»: Application/Technology Process → función con su capa; Business Process → actividad', () => {
+  const l = libroDeArchimate(minimo([['ap', 'ApplicationProcess'], ['tp', 'TechnologyProcess'], ['bp', 'BusinessProcess'], ['w', 'ApplicationComponent'], ['d', 'Device']],
+    [['Assignment', 'w', 'ap'], ['Assignment', 'd', 'tp'], ['Serving', 'ap', 'bp'], ['Serving', 'tp', 'bp']].map(([t, a, b], i) => `<relationship identifier="r${i}" source="${a}" target="${b}" xsi:type="${t}"/>`).join('')), vacio());
+  assert.deepEqual(l.elementos.map(e => [e.tipo, e['at:capaFuncion']]), [['funcion', 'Aplicación'], ['funcion', 'Tecnología'], ['actividad', undefined], ['software', undefined], ['recurso', undefined]]);
+  assert.deepEqual(l.relaciones.map(r => r.motivo || r.tipo), ['ejecuta', 'ejecuta', 'realiza', 'realiza']);
+});

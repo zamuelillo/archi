@@ -27,6 +27,11 @@ test('PlantUML dibuja la demo en las dos notaciones', async t => {
   const kv = new KvMemoria(), P = 'Z:/proyecto';
   await sembrarDemo(new IoSimulado(kv), P, [{ cuenta: 'DEMO\\ana', nombre: 'Ana' }]);
   const A = await abrirModelo(new IoSimulado(kv), P, { sondeoMs: 3600000 }), M = A.modelo(); A.parar();
+  /* Además de la demo, una L4-P4 con las tres capas de función y un externo. */
+  const e = (id, tipo, atributos = {}) => M.elementos.set(id, { id, tipo, codigo: id, nombre: 'n ' + id, estado: 'Propuesto', atributos });
+  e('zR', 'recurso', { ambito: 'Externo' }); e('zW', 'software'); e('zL', 'rol'); e('zF1', 'funcion'); e('zF2', 'funcion', { capaFuncion: 'Aplicación' }); e('zF3', 'funcion', { capaFuncion: 'Negocio' }); e('zA', 'actividad');
+  [['ejecuta', 'zR', 'zF1'], ['ejecuta', 'zW', 'zF2'], ['ejecuta', 'zL', 'zF3'], ['realiza', 'zF1', 'zA'], ['realiza', 'zR', 'zA']].forEach(([tipo, de, a], i) => M.relaciones.set('z' + i, { id: 'z' + i, tipo, de, a }));
+  M.vistas.set('zV', { id: 'zV', codigoNaf: 'L4-P4', nombre: 'Tres capas', estado: 'Propuesto', elementos: ['zR', 'zW', 'zL', 'zF1', 'zF2', 'zF3', 'zA'] });
   for (const notacion of ['naf', 'archimate']) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puml-')), f = path.join(dir, 'demo.puml');
     fs.writeFileSync(f, exportarPlantuml(M, { notacion, proyecto: 'Demo', fecha: '2026-12-21', requisitosDe: () => ['REQ-1'] }).texto);
