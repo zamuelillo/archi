@@ -1,6 +1,6 @@
 # ICD por componente y contratos entre componentes: diseño
 
-**Estado:** propuesto (sustituye a la primera versión, que hacía un ICD por pareja)
+**Estado:** aprobado (sustituye a la primera versión, que hacía un ICD por pareja)
 
 ## Por qué
 
@@ -35,7 +35,7 @@
 ## 1. Modelo
 
 - **Tipo nuevo «Interfaz de recurso»** (Resource Interface, `IFR-…`), fila P. NAFv4.1 solo define la interfaz de *servicio*; esta es una extensión nuestra y así consta en el README. No sustituye al tipo «Interfaz de servicio», que sigue igual.
-- **Atributos:** Naturaleza (Información · Señal · Energía · Mecánica), Capa de la interfaz (Tecnología · Aplicación), Medio o conector, Capacidad, Formato de datos y Especificación (dónde está el detalle).
+- **Atributos:** Naturaleza (Información · Señal · Energía · Mecánica), Capa de la interfaz (Tecnología · Aplicación), Medio (o conector), Capacidad, Formato de datos y Especificación (dónde está el detalle).
 - **Relaciones:**
   - Recurso, software o plataforma *ofrece* → interfaz. Cada interfaz es de un solo componente.
   - Conexión *usa* → interfaz, como mucho una por extremo.

@@ -100,7 +100,8 @@ body.pagina>main#main{max-width:none;padding-bottom:16px}
 .asignacion .sin-recurso{color:#8a6100;font-weight:600}
 #lienzo text.etiqueta-arista{font-size:11px;fill:#2f5f9e;paint-order:stroke;stroke:#fff;stroke-width:3px}
 /* ICD y contratos: la lista se desplaza con la ficha, sin barra propia */
-.acuerdos{height:100%;overflow:auto;padding:8px;box-sizing:border-box;align-content:start;cursor:auto}.acuerdos .matriz-tabla{max-height:none}.acuerdos tr.on td{background:var(--sel,rgba(47,127,216,.12))}
+.acuerdos{height:100%;overflow:auto;padding:8px;box-sizing:border-box;display:block;cursor:auto}.acuerdos>*+*{margin-top:8px}.acuerdos .matriz-tabla{max-height:none}.acuerdos table{border-collapse:collapse;font-size:12.5px;width:100%}.acuerdos th,.acuerdos td{padding:6px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.acuerdos th{background:var(--accent2)}.acuerdos tr:last-child td{border-bottom:0}.acuerdos td .enlace{text-align:left}
+.acuerdos tr.on td{background:var(--sel,rgba(47,127,216,.12))}
 .acuerdos #ic-detalle{display:grid;gap:8px;margin-top:8px}.acuerdos #ic-detalle>*{min-width:0;margin:0}.acuerdos h4{margin:6px 0 2px}.acuerdos .aviso-lb{background:#fff4d6;padding:4px 8px;border-radius:6px}.acuerdos .aviso-lb ul{margin:4px 0}
 /* Líneas base */
 .lineas-base tr.on td { background: var(--sel, rgba(47,127,216,.12)); }

@@ -15,7 +15,7 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4.1 + Taxonomía C3
 | `js/lineas-base.js`, `js/lineas-base-ui.js` | Líneas base: foto de vistas, propuesta, cierre sellado con hash, comparación con el estado actual, pantalla «Líneas base», visor congelado y Excel |
 | `js/flujos.js`, `js/flujos-ui.js` | Flujos de información (L3) y conexiones físicas (P3): catálogo, cobertura, impacto, bloqueantes, operaciones con deshacer, pantalla «Flujos» y su Excel |
 | `js/plantuml.js` | PlantUML: texto `.puml` de las vistas pedidas, en notación NAF o ArchiMate |
-| `js/paquete.js` | Paquete de diseño: ficheros de texto del `.zip` (índice, `.puml` y `.md` por vista) |
+| `js/paquete.js` | Paquete de diseño: ficheros de texto del `.zip` (índice, `.puml` y `.md` por vista, y los ICD y contratos que las tocan) |
 | `js/archimate.js` | ArchiMate: equivalencias NAF ↔ ArchiMate, exportación a Open Exchange (.xml) e importación al libro del Excel |
 | `js/importar.js` | Importar desde Excel: plantilla, lectura, análisis (qué es nuevo, qué existe, qué filas fallan) y ejecución en un paso de deshacer |
 | `js/modelado.js`, `js/paleta.js`, `js/altas.js` | Modelado desde el lienzo: relaciones dibujadas, paleta de elementos y deshacer de las altas |
@@ -23,6 +23,7 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4.1 + Taxonomía C3
 | `js/modelo.js` | Operaciones puras sobre el modelo: ids, relaciones permitidas, usos e impacto |
 | `js/almacen.js` | Lectura y escritura del modelo en la carpeta compartida (`abrirColeccion` del motor) |
 | `js/asignacion.js`, `js/asignacion-ui.js` | Asignación lógico → físico: matrices, huecos, operaciones con deshacer, pantalla «Asignación» y su Excel |
+| `js/acuerdos.js`, `js/acuerdos-ui.js` | ICD de cada componente y contratos entre componentes: contenido, diferencias, versiones, aprobación y pantalla «ICD y contratos» |
 | `js/validacion.js` | Avisos de validación del modelo |
 | `js/disposicion.js` | Disposición automática (árbol y capas) de cada vista |
 | `js/dibujo.js` | Dibujo SVG de una vista |
@@ -45,6 +46,7 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4.1 + Taxonomía C3
   elementos/<id>.json    CAP-0001, SRV-0001, NOD-0001…  (un fichero por elemento)
   relaciones/<id>.json   REL-0001…
   vistas/<id>.json       VIS-0001…  (elementos de la vista, propósito, supuestos, estado, posiciones)
+  acuerdos/<id>.json     ICD.<componente> y CTR.<componente>.<componente>  (datos acordados, estado y versiones aprobadas)
   conflictos/            copias de escrituras simultáneas, para revisar
 ```
 
@@ -117,6 +119,17 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 - **Huecos** (avisos; no bloquean): actividad sin recurso, nodo sin recurso, recurso sin asignación lógica, función incompleta, realización directa y flujo cuyas conexiones no unen los recursos de sus dos nodos. Un elemento descompuesto no se comprueba (cuentan sus hijos), un hijo vale si vale su padre, lo externo no es hueco, y sin recursos en el modelo no se avisa de actividades ni de nodos.
 - La asignación de nodos no tiene diagrama: se ve en la pantalla, en las fichas y en el Excel.
 
+## ICD y contratos
+
+- **ICD y contrato.** El ICD describe las interfaces de **un** componente (recurso, software o plataforma). El contrato es lo que acuerdan **dos** componentes conectados; una pareja tiene uno solo, con todas sus conexiones.
+- **Modelo.** Un componente *ofrece* «Interfaces de recurso» (Resource Interface, `IFR-…`) y una conexión *usa* como mucho una por extremo. Declararlas es opcional. **Es una extensión nuestra**: NAFv4.1 solo define la interfaz de servicio. La conexión y la interfaz llevan «Naturaleza» (Información · Señal · Energía · Mecánica); las que no son de Información no salen como «HUÉRFANO».
+- **Pantalla «ICD»** (junto a Asignación): componentes y fronteras con su estado y, debajo, la ficha del elegido. El contenido se calcula siempre del modelo; solo se guardan referencia, responsables, notas o condiciones, aceptación y referencia del proveedor.
+- **Aprobación.** Como en las vistas: un editor lo envía, un revisor puede dar el visto bueno y un responsable lo aprueba si no lo editó por último. Cada aprobación guarda una versión con su contenido. No se aprueba si el modelo cambió mientras se leía ni si no se pudieron leer los requisitos. Editarlo lo devuelve a borrador.
+- **Cambios.** Si el modelo deja de coincidir con la versión aprobada, sale «con cambios» y la lista de diferencias. Cambiar una interfaz afecta a su ICD y solo a los contratos que la usan.
+- **Externos.** Su ICD no se aprueba aquí: se anotan la referencia y la versión del proveedor. Entre dos externos no hay contrato.
+- **Avisos** (no bloquean): frontera sin definir, frontera externa o crítica sin contrato, componente con interfaces y sin ICD, externo sin referencia, conexión sin interfaz, interfaz sin componente o con varios, documento con cambios y documento suelto.
+- **Salidas.** Ficha `.md` desde la pantalla, carpetas `icd/` y `contratos/` del paquete y «Anexo D» del PDF. Las líneas base no los congelan: cada versión aprobada ya guarda su contenido.
+
 ## Líneas base (fase 5.3)
 
 - **Qué guarda.** Un fichero por línea base en `<carpeta>/arquitectura/lineas-base/<id>.json` (`id` = nombre normalizado + fecha). Lleva las vistas, sus elementos (con atributos), los flujos de información que emiten o reciben sus nodos, las relaciones con los dos extremos dentro y las trazas a requisitos de esos elementos.
@@ -129,13 +142,13 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 ## Documento de arquitectura (fase 5.4)
 
 - «Exportar…» › Proyecto › «Documento PDF» (cualquiera que abra el módulo) pide el origen: **estado actual** (vistas aprobadas) o una **línea base cerrada e íntegra**. Con línea base, texto, diagramas y trazas salen de lo congelado, nada del modelo actual.
-- Contenido: portada (proyecto, origen, fecha, autor), índice, una sección por vista en el orden C, S, L, P (propósito, diagrama, elementos, trazabilidad de servicios y recursos, supuestos y avisos) y anexos: A matriz de trazabilidad, B flujos y su cobertura, C bloqueantes y, con línea base, D vistas que quedaron fuera. Pie con proyecto, origen y «Página N de M». Un diagrama muy ancho va en una página apaisada con su título; el índice ocupa las páginas que necesite.
+- Contenido: portada (proyecto, origen, fecha, autor), índice, una sección por vista en el orden C, S, L, P (propósito, diagrama, elementos, trazabilidad de servicios y recursos, supuestos y avisos) y anexos: A matriz de trazabilidad, B flujos y su cobertura, C bloqueantes y D ICD y contratos de esas vistas (con línea base, D son las vistas que quedaron fuera). Pie con proyecto, origen y «Página N de M». Un diagrama muy ancho va en una página apaisada con su título; el índice ocupa las páginas que necesite.
 - Generado con jsPDF y su plugin de tablas (`app/vendor/`), cargados bajo demanda. Las fuentes estándar del PDF solo tienen WinAnsi: «→» sale como «->» y lo demás que falte como «?». Fichero `arquitectura-<proyecto>[-<línea base>].pdf`. Documento técnico: sin marca de clasificación ni tabla de control.
 
 ## ArchiMate: intercambio y notación
 
 - «Exportar…» › Proyecto › «ArchiMate (.xml)»: el proyecto en ArchiMate Model Exchange File Format 3.x (`arquitectura-<proyecto>-archimate.xml`), para abrirlo en Archi, Sparx EA u otras herramientas. Lleva todos los elementos (también los Retirados), las relaciones, las propiedades (NAF código, NAF tipo, Estado, Capa C3, atributos y los requisitos trazados, solo informativos) y cada vista como diagrama con las posiciones de sus cajas.
-- Equivalencias fijas (`js/archimate.js`): Objetivo → Goal, Capacidad → Capability, Fase → Plateau, Servicio → Application Service (Technology Service si su capa C3 es Core Enterprise o Communications), Interfaz → Application Interface, Nodo → Grouping, Actividad → Business Process, Software → Application Component, Recurso → Device, Plataforma → Equipment, Rol → Business Role, Función de recurso → Technology, Application o Business Process según su capa, Conexión física → Communication Network, Estándar → Contract (Artifact si su Clase es Protocolo). Siguen la guía «NAFv4.1 ArchiMate Implementation» de la OTAN; el nombre de la especialización («# Node», «# Operational Activity», «# Protocol»…) va en la propiedad «NAF especialización», bajo el código de cada caja, en la leyenda y en el PlantUML.
+- Equivalencias fijas (`js/archimate.js`): Objetivo → Goal, Capacidad → Capability, Fase → Plateau, Servicio → Application Service (Technology Service si su capa C3 es Core Enterprise o Communications), Interfaz → Application Interface, Nodo → Grouping, Actividad → Business Process, Software → Application Component, Recurso → Device, Plataforma → Equipment, Rol → Business Role, Función de recurso → Technology, Application o Business Process según su capa, Interfaz de recurso → Technology o Application Interface según su capa, Conexión física → Communication Network (Distribution Network si es de Energía o Mecánica), Estándar → Contract (Artifact si su Clase es Protocolo). Siguen la guía «NAFv4.1 ArchiMate Implementation» de la OTAN; el nombre de la especialización («# Node», «# Operational Activity», «# Protocol»…) va en la propiedad «NAF especialización», bajo el código de cada caja, en la leyenda y en el PlantUML.
 - Una relación sale con su tipo ArchiMate (Composition, Aggregation entre nodos, Serving, Realization, Assignment, Flow en las needlines) solo si ese par de tipos está en la tabla de pares válidos; si no, como Association. Siempre lleva la propiedad «NAF relación», que es la que manda al importar. Cada flujo de información sale como relación Flow de su emisor a su receptor, con sus atributos y las conexiones que lo transportan; uno sin emisor o receptor sale como Business Object, con aviso.
 - «Importar ArchiMate…» (quien puede editar): el mismo diálogo y las mismas reglas que el Excel (solo añade, lo nuevo entra como Propuesto, un paso de deshacer en la vista elegida). Los tipos sin equivalente NAF (Requirement, Artifact, Junction…) y las relaciones hacia ellos salen en la lista de errores con su motivo. Sin «NAF código», cada elemento recibe el siguiente código libre de su prefijo. Un Flow entre dos nodos crea el flujo con «emite», «recibe» y la needline si falta. Se siguen leyendo los ficheros con las equivalencias anteriores (Business Actor, Business Function, Node, Constraint; needline como Association). Un Grouping sin «NAF tipo» se descarta: en ArchiMate agrupa cualquier cosa.
 - No se importan los diagramas ni las trazas a requisitos.
@@ -147,7 +160,7 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
   - Vista actual: imagen SVG, imagen PNG, Markdown, PlantUML.
   - Proyecto completo: Markdown (vistas aprobadas), ArchiMate (.xml), Documento PDF (con su origen), Paquete de diseño (.zip) y la matriz de trazabilidad en Excel. «Exportar a Excel» de la pantalla Matriz sigue ahí.
 - Paquete de diseño (`arquitectura-<proyecto>[-<línea base>]-<fecha>.zip`, `js/paquete.js`): se eligen las vistas con casillas, del estado actual (marcadas las aprobadas) o de una línea base cerrada (todas marcadas).
-  - `LEEME.md`: índice con el estado de cada vista; `documento.pdf`: las vistas elegidas, con su estado, y los anexos del proyecto entero; y una carpeta por vista (`C1-Capacidades/`) con su `.puml` y su ficha `.md`.
+  - `LEEME.md`: índice con el estado de cada vista; `documento.pdf`: las vistas elegidas, con su estado, y los anexos del proyecto entero; y una carpeta por vista (`C1-Capacidades/`) con su `.puml` y su ficha `.md`. Además, `icd/` y `contratos/` con los que tocan esas vistas (solo del estado actual).
   - Con una línea base, todo sale de su modelo congelado y de sus trazas.
 - PlantUML (`vista-<NAF>-<id>.puml` y los del paquete): un bloque `@startuml … @enduml` por fichero, con título y estado. PlantUML coloca las cajas a su manera: las posiciones del lienzo no se conservan.
   - NAF: `rectangle` con el tipo como estereotipo y el color de su fila; `descompone` como composición (`*--`).

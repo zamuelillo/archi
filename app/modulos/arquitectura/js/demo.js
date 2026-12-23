@@ -2,6 +2,7 @@
    una L4, una S1 y una P1 que se trazan a ella. Los textos son los del ejemplo, en español. */
 import { abrirModelo } from './almacen.js';
 import { crearFlujo, asignarConexiones } from './flujos.js';
+import { acuerdoNuevo, editar, aRevision, aprobar, contenido, firma, crearInterfaz, usarInterfaz } from './acuerdos.js';
 import { crearTraza } from '../../../motor/enlaces.js';
 import * as MOD from '../../../motor/modulos.js';
 
@@ -56,6 +57,28 @@ const CONEXIONES = [['CNX-1', 'SATCOM JFHQ – LCC', 0, 1, { medio: 'SATCOM band
   ['CNX-2', 'HF JFHQ – LCC', 2, 1, { medio: 'HF', capacidad: '9,6 kbit/s', horizonte: 'Actual y objetivo' }],
   ['CNX-3', 'SATCOM naval JFHQ – MCC', 0, 3, { medio: 'SATCOM banda Ka', capacidad: '8 Mbit/s', horizonte: 'Objetivo' }]];
 
+/* Interfaces del terminal SATCOM (P3-1): la primera la usa el enlace naval y cambia después de aprobarse. */
+const INTERFACES = [['IFR-1', 'Puerto Ethernet', { naturaleza: 'Información', capaInterfaz: 'Tecnología', medio: 'RJ45, 1000BASE-T', capacidad: '8 Mbit/s', formato: 'IPv6' }],
+  ['IFR-2', 'Alimentación 28 V', { naturaleza: 'Energía', capaInterfaz: 'Tecnología', medio: 'Conector militar de 2 contactos', capacidad: '28 V CC, 10 A' }]];
+
+/* ICD y contratos: el del terminal y su contrato con el buque, aprobados y con un cambio posterior; el del buque, del
+   proveedor; y un contrato en borrador con el nodo del LCC. La radio HF queda sin ICD y IE-04, sin definir. */
+async function sembrarAcuerdos(A, { p3, cnx, cuenta, responsable }) {
+  const M = A.modelo(), sin = () => [], ifs = [];
+  for (const [codigo, nombre, atributos] of INTERFACES) ifs.push((await crearInterfaz(A, { componente: p3[0], datos: { codigo, nombre, atributos } })).interfaz.id);
+  await usarInterfaz(A, { conexion: cnx[2], componente: p3[0], interfaz: ifs[0] });
+  /* Lo aprobado es lo de antes del cambio; cada documento se escribe una sola vez. */
+  const t = M.elementos.get(ifs[0]), antes = { ...M, elementos: new Map(M.elementos).set(t.id, { ...t, atributos: { ...t.atributos, capacidad: '4 Mbit/s' } }) };
+  const nuevo = (extremos, datos) => editar(acuerdoNuevo(M, extremos, cuenta), datos, cuenta), guardar = (extremos, datos) => A.guardarAcuerdo(nuevo(extremos, datos));
+  const aprobado = (extremos, datos) => A.guardarAcuerdo(aprobar(antes, aRevision(antes, nuevo(extremos, datos), { cuenta, requisitosDe: sin }),
+    { cuenta: responsable, visto: firma(contenido(antes, extremos, sin)), requisitosDe: sin }));
+  await guardar([p3[3]], { proveedor: { referencia: 'ICD-NAV-07', version: '3' }, notas: 'Lo publica la Marina; aquí solo se anota su referencia.' });
+  await aprobado([p3[0]], { responsables: ['Oficina CIS del JFHQ'] });
+  await aprobado([p3[0], p3[3]], { condiciones: 'Disponibilidad mensual del 99 %. Los cortes programados se avisan con 48 h.' });
+  await guardar([p3[0], p3[1]], { condiciones: 'Pendiente de acordar la prioridad entre SATCOM y HF.' });
+  return ifs;
+}
+
 export async function sembrarDemo(io, P, usuarios) {
   const cuenta = usuarios?.[0]?.cuenta || 'DEMO\\ana';
   const A = await abrirModelo(io, P, { quien: () => cuenta, cliente: 'NAVEGADOR', sondeoMs: 3600000 });
@@ -106,8 +129,9 @@ export async function sembrarDemo(io, P, usuarios) {
     }
     await vista('L3', nodos, '¿Qué información intercambian el JFHQ y sus componentes durante la respuesta a crisis?',
       'IE-04 (órdenes al MCC) aún no tiene enlace asignado: el enlace naval es objetivo. IE-06 repite IE-02 a propósito, para ver la pestaña Calidad de Flujos. El MCC es externo y la J2 aún no está asignada a ningún recurso.');
-    await vista('P3', [...p3, ...cnx], '¿Por qué enlaces físicos viajan los flujos de la L3?',
-      'Las órdenes al LCC tienen dos rutas (SATCOM y HF). El enlace naval CNX-3 está previsto pero aún no transporta ningún flujo.');
+    const ifs = await sembrarAcuerdos(A, { p3, cnx, cuenta, responsable: usuarios?.[2]?.cuenta || 'DEMO\\eva' });
+    await vista('P3', [...p3, ...cnx, ...ifs], '¿Por qué enlaces físicos viajan los flujos de la L3?',
+      'Las órdenes al LCC tienen dos rutas (SATCOM y HF). El enlace naval CNX-3 está previsto pero aún no transporta ningún flujo. El terminal SATCOM declara dos interfaces; la pantalla ICD enseña su documento y los contratos.');
   } finally { A.parar(); }
   /* Traza de C1-1.2 al requisito EPS-L1-001, solo si Requisitos ya lo ha sembrado (con su versión actual). */
   try {

@@ -90,7 +90,7 @@ export function leerLibro(XL, datos) {
   return { elementos: he ? filasDe(XL, wb.Sheets[he], CLAVE_E) : [], relaciones: hr ? filasDe(XL, wb.Sheets[hr], CLAVE_R) : [] };
 }
 
-const tipoDe = s => { const n = norm(s); return Object.keys(TIPOS).find(k => k === n || norm(TIPOS[k].nombre) === n || norm(TIPOS[k].nombreNaf) === n) || null; };
+const tipoDe = s => { const n = norm(s); return Object.keys(TIPOS).find(k => norm(k) === n || norm(TIPOS[k].nombre) === n || norm(TIPOS[k].nombreNaf) === n) || null; };
 const relDe = s => { const n = norm(s); return Object.keys(RELACIONES).find(k => k === n || norm(RELACIONES[k].nombre) === n) || null; };
 const capaDe = s => CAPAS_C3.find(c => norm(c) === norm(s)) ?? null;
 const nombreTipo = t => TIPOS[t]?.nombre || t;

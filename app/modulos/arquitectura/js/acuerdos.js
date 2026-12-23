@@ -59,7 +59,7 @@ function ficha(Q, e, antes = {}) {
 const NADIE = id => ({ id, codigo: id, nombre: '(ya no está en el modelo)', tipo: '', atributos: {} });
 
 function calcular(Q, extremos) {
-  const comps = orden(extremos).map(id => Q.el(id) || NADIE(id)), lista = es => es.map(cod).join(', ');
+  const comps = extremos.map(id => Q.el(id) || NADIE(id)).sort(porCodigo), lista = es => es.map(cod).join(', ');
   let grupos, els;
   if (comps.length === 1) {
     const ts = Q.interfaces(comps[0].id); els = [comps[0], ...ts];
@@ -134,8 +134,9 @@ function componentesQ(Q) {
 function fronterasQ(Q) {
   const out = [], hechas = new Set();
   for (const [id, conexiones] of Q.parejas) {
-    const extremos = Q.pareja(conexiones[0].id).map(Q.el); if (extremos.every(esExterno)) continue;
-    const acuerdo = acuerdosDe(Q.M).get(id) || null; hechas.add(id);
+    const acuerdo = acuerdosDe(Q.M).get(id) || null, par = Q.pareja(conexiones[0].id).map(Q.el); if (par.every(esExterno)) continue;
+    /* En el orden del documento, que es el de sus responsables. */
+    const extremos = acuerdo ? acuerdo.extremos.map(Q.el) : par.sort(porCodigo); hechas.add(id);
     out.push({ id, extremos, lados: extremos.map(e => [e]), externa: extremos.some(esExterno), conexiones, flujos: Q.flujos(conexiones), acuerdo, estado: acuerdo ? estado(Q, acuerdo) : 'SIN CONTRATO' });
   }
   /* Flujos que no tienen por dónde ir: si un nodo está en varios recursos, el modelo no sabe cuál y se nombran todos. */
@@ -164,12 +165,28 @@ export function documentosDe(M, id) {
   const comps = COMPONENTES.includes(t) ? [e] : t === 'interfazRecurso' ? Q.duenos(id) : [];
   const ks = COMPONENTES.includes(t) ? Q.conexionesDe(id) : t === 'interfazRecurso' ? Q.usos(id) : t === 'conexion' ? [e] : [];
   const pares = ks.map(k => Q.pareja(k.id)).filter(p => p && !p.map(Q.el).every(esExterno));
-  return [...new Map([...comps.map(c => [c.id]), ...pares].map(x => [idAcuerdo(x), { id: idAcuerdo(x), texto: acuerdosDe(M).get(idAcuerdo(x))?.referencia || (x.length === 1 ? 'ICD ' : 'CTR ') + x.map(i => cod(Q.el(i))).join(' / ') }])).values()];
+  return [...new Map([...comps.map(c => [c.id]), ...pares].map(x => [idAcuerdo(x), { id: idAcuerdo(x), texto: acuerdosDe(M).get(idAcuerdo(x))?.referencia || (x.length === 1 ? 'ICD ' : 'CTR ') + x.map(Q.el).sort(porCodigo).map(cod).join(' / ') }])).values()];
+}
+
+/* Los abiertos (sin retirar) que tocan unas vistas: su componente, o alguna conexión del contrato, está en ellas. */
+export function acuerdosDeVistas(M, vistaIds) {
+  const Q = contexto(M, () => []), en = new Set(vistaIds.flatMap(id => M.vistas.get(id)?.elementos || []));
+  const toca = ac => esIcd(ac) ? Q.I.vivo(ac.extremos[0]) && en.has(ac.extremos[0]) : Q.conexiones(ac.extremos).some(k => en.has(k.id));
+  return [...acuerdosDe(M).values()].filter(ac => ac.estado !== 'Retirado' && toca(ac))
+    .sort((a, b) => esIcd(b) - esIcd(a) || porCodigo({ codigo: a.referencia }, { codigo: b.referencia })).map(ac => ac.id);
+}
+/* Un documento abierto con todo lo que se enseña de él, o null: fila de la lista, contenido actual y diferencias. */
+export function resumen(M, id, requisitosDe) {
+  const ac = acuerdosDe(M).get(id); if (!ac) return null;
+  const Q = contexto(M, requisitosDe), icd = esIcd(ac), fronts = fronterasQ(Q), fila = (icd ? componentesQ(Q) : fronts).find(f => f.id === id);
+  const externo = icd ? fila.externo : fila.externa;
+  return { ac, icd, fila, externo, contratos: new Map(fronts.map(f => [f.id, f.estado])), contenido: calcular(Q, ac.extremos), cambios: cambiosQ(Q, ac),
+    componentes: icd ? [fila.componente] : fila.extremos, pendiente: !icd && externo && !ac.aceptacion?.por };
 }
 
 /* ---------- Transiciones ---------- */
 export function acuerdoNuevo(M, extremos, cuenta) {
-  const ids = orden(extremos), codigos = ids.map(id => cod(M.elementos.get(id) || NADIE(id)));
+  const es = extremos.map(id => M.elementos.get(id) || NADIE(id)).sort(porCodigo), ids = es.map(e => e.id), codigos = es.map(cod);
   const comun = { id: idAcuerdo(ids), extremos: ids, responsables: ids.map(() => ''), estado: 'Borrador', vistoBueno: null, porUltimo: cuenta, versiones: [], rev: 0 };
   return ids.length === 1 ? { ...comun, referencia: 'ICD ' + codigos[0], notas: '', proveedor: { referencia: '', version: '' } }
     : { ...comun, referencia: 'CTR ' + codigos.join(' / '), condiciones: '', aceptacion: { por: '', fecha: '' } };
@@ -239,20 +256,21 @@ export async function usarInterfaz(almacen, { conexion, componente, interfaz }) 
 /* ---------- Avisos ---------- */
 export function avisosAcuerdos(M, requisitosDe) {
   const Q = contexto(M, requisitosDe), out = [], poner = (regla, elemento, texto) => out.push({ regla, elemento, texto, nivel: 'aviso' });
-  const comps = componentesQ(Q), abierto = ac => ac && ac.estado !== 'Retirado';
+  /* Una línea base no congela los acuerdos: ahí no se sabe si faltan. */
+  const sabidos = !!M.acuerdos, comps = componentesQ(Q), abierto = ac => ac && ac.estado !== 'Retirado';
   const conContrato = new Set([...acuerdosDe(M).values()].filter(a => !esIcd(a) && abierto(a)).flatMap(a => a.extremos));
   for (const f of fronterasQ(Q)) {
     const entre = f.lados.map(l => l.map(cod).join(', ')).join(' y ');
     if (f.estado === 'SIN DEFINIR') for (const x of f.flujos) poner('frontera-sin-definir', x.id, `El flujo ${etiqueta(x)} va entre ${entre}, pero no tiene conexión: la frontera está sin definir.`);
     else if (f.estado === 'SIN FRONTERA') poner('acuerdo-suelto', f.extremos[0].id, `El contrato «${f.acuerdo.referencia}» ya no tiene ninguna conexión entre sus componentes.`);
-    else if (!abierto(f.acuerdo) && f.conexiones.length && (f.externa || f.flujos.some(x => ['Alta', 'Crítica'].includes(x.atributos?.criticidad)))) poner('frontera-sin-contrato', f.conexiones[0].id, `La frontera entre ${entre} es ${f.externa ? 'externa' : 'crítica'} y no tiene contrato.`);
+    else if (sabidos && !abierto(f.acuerdo) && f.conexiones.length && (f.externa || f.flujos.some(x => ['Alta', 'Crítica'].includes(x.atributos?.criticidad)))) poner('frontera-sin-contrato', f.conexiones[0].id, `La frontera entre ${entre} es ${f.externa ? 'externa' : 'crítica'} y no tiene contrato.`);
     else if (f.estado.endsWith('con cambios')) poner('acuerdo-con-cambios', f.conexiones[0].id, `El contrato «${f.acuerdo.referencia}» ya no coincide con su versión aprobada.`);
   }
   for (const c of comps) {
     const e = c.componente;
     if (c.estado === 'SIN COMPONENTE') poner('acuerdo-suelto', e.id, `El ICD «${c.acuerdo.referencia}» es de un componente que ya no está en el modelo.`);
     else if (c.externo) { if (c.estado === 'SIN REFERENCIA' && conContrato.has(e.id)) poner('externo-sin-referencia', e.id, `${etiqueta(e)} es externo y no se ha anotado la referencia del ICD de su proveedor.`); }
-    else if (c.interfaces.length && !abierto(c.acuerdo)) poner('componente-sin-icd', e.id, `${etiqueta(e)} declara interfaces y no tiene ICD.`);
+    else if (sabidos && c.interfaces.length && !abierto(c.acuerdo)) poner('componente-sin-icd', e.id, `${etiqueta(e)} declara interfaces y no tiene ICD.`);
     else if (c.estado.endsWith('con cambios')) poner('acuerdo-con-cambios', e.id, `El ICD «${c.acuerdo.referencia}» ya no coincide con su versión aprobada.`);
   }
   const declaran = new Set(comps.filter(c => c.interfaces.length).map(c => c.componente.id));

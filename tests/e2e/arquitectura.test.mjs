@@ -2107,7 +2107,7 @@ async function nuevaInterfaz(page, codigo, nombre) {
   await esperaTexto(page, '#tabla-interfaces', new RegExp(codigo));
 }
 async function abrirYEnviar(page) { await page.click('#ic-editar'); await page.click('#f-ok'); await estadoIcd(page, /^Borrador/); await page.click('#ic-revision'); await estadoIcd(page, /^En revisión/); }
-const aprobarIcd = async (page, id) => { await como(page, 'eva'); await abrirIcd(page, id); await page.click('#ic-aprobar'); await page.click('#f-ok'); await estadoIcd(page, /^Aprobado v1$/); };
+const aprobarIcd = async (page, id) => { await como(page, 'eva'); await abrirIcd(page, id); await page.click('#ic-aprobar'); await page.click('#f-ok'); await estadoIcd(page, /^Aprobado v1(?!,)/); };
 const cambiarAtributos = (page, id, atributos) => page.evaluate(async ([id, at]) => { const A = window.__arq.almacen, e = A.modelo().elementos.get(id); await A.guardarElemento({ ...e, atributos: { ...e.atributos, ...at } }); }, [id, atributos]);
 
 test('ICD: nueva interfaz, deshacer, revisar y aprobar entre dos personas; un cambio sale como diferencia', async () => {
@@ -2190,6 +2190,26 @@ test('desde la ficha de la conexión se llega a su contrato y desde la del compo
     const ids = await modeloIcd(page); await page.evaluate(id => window.__arq.seleccionar(id), ids.k1);
     await page.click(`#panel [data-acuerdo="${ids.ctr}"]`); await esperaTexto(page, '#ic-detalle', /CTR R-1 \/ R-2/);
     await page.evaluate(id => window.__arq.seleccionar(id), ids.r3); await page.click(`#panel [data-acuerdo="${ids.icd3}"]`); await esperaTexto(page, '#ic-detalle', /ICD R-3/);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('ICD y contratos: la demo se lee en escritorio y en móvil, y exporta la ficha y el paquete', async () => {
+  const page = await abrir('modulos/arquitectura/index.html', { demo: true }), foto = n => process.env.CAPTURAS && page.screenshot({ path: `${process.env.CAPTURAS}/${n}.png` });
+  try {
+    await page.click('#btn-icd'); await page.click('#tabla-acuerdos button >> text=P3-1'); await esperaTexto(page, '#ic-cambios', /IFR-1 · Capacidad: 4 Mbit\/s → 8 Mbit\/s/); await foto('icd-demo');
+    const [md] = await Promise.all([page.waitForEvent('download'), page.click('#ic-md')]); assert.equal(md.suggestedFilename(), 'ICD_P3-1.md');
+    await page.click('#ic-contratos'); await page.click('#tabla-acuerdos tbody tr:has-text("CTR P3-1 / P3-4") button'); await esperaTexto(page, '#ic-detalle', /Pendiente de aceptación/); await foto('ctr-demo');
+    await page.click('#tabla-acuerdos tbody tr:has-text("SIN DEFINIR") button'); await esperaTexto(page, '#ic-detalle', /IE-04/);
+    await page.click('#btn-exportar'); await page.click('.modal input[value="paquete"]'); await page.click('.modal button:has-text("Todas")');
+    const [z] = await Promise.all([page.waitForEvent('download'), page.click('#f-ok')]), { ficheros } = await leerZip(z);
+    assert.deepEqual([...ficheros.keys()].filter(f => /^(icd|contratos)\//.test(f)).sort(), ['contratos/CTR_P3-1_P3-2.md', 'contratos/CTR_P3-1_P3-4.md', 'icd/ICD_P3-1.md', 'icd/ICD_P3-4.md']);
+    assert.ok(ficheros.get('documento.pdf').toString('latin1').includes('Anexo D. ICD y contratos'));
+    if (process.env.CAPTURAS) (await import('node:fs')).writeFileSync(process.env.CAPTURAS + '/icd.pdf', ficheros.get('documento.pdf'));
+    await page.setViewportSize({ width: 390, height: 800 }); await page.click('#ic-icd'); await page.click('#tabla-acuerdos button >> text=P3-1'); await page.locator('.acuerdos').scrollIntoViewIfNeeded();
+    assert.ok(await page.evaluate(() => { const c = document.querySelector('.acuerdos').getBoundingClientRect(), e = document.querySelector('#ic-estado').getBoundingClientRect(); return e.top >= c.top && e.bottom <= c.bottom + 1; }), 'al elegir una fila se ve su ficha');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'la página no se desborda'); await foto('icd-movil');
+    assert.ok(await page.locator('.acuerdos').evaluate(e => { e.scrollTop = 1e6; return e.scrollTop > 0 && e.scrollTop + e.clientHeight >= e.scrollHeight - 2; }), 'se llega al final de la ficha'); await foto('icd-movil-fin');
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });

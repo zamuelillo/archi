@@ -71,7 +71,7 @@ function irAElemento(id) {
 const falla = e => toast((e && e.message) || String(e), true);
 async function intentar(f, ok) { try { const r = await f(); if (ok) toast(ok); return r; } catch (e) { falla(e); } }
 
-const { pintarMatriz, exportarVista, exportarProyecto, exportarArchimate, exportarPlantuml, exportarExcel, cargarXlsx, cargarPdf, cargarZip, descargar, codigoProyecto } = crearSalidas({ $, modelo, vistaActual, reqs: () => X.reqs, colorPor: () => X.colorPor, notacion: () => X.notacion, io: () => X.io, P: () => X.P, falla });
+const { pintarMatriz, exportarVista, exportarAcuerdo, exportarProyecto, exportarArchimate, exportarPlantuml, exportarExcel, cargarXlsx, cargarPdf, cargarZip, descargar, codigoProyecto } = crearSalidas({ $, modelo, vistaActual, reqs: () => X.reqs, requisitosDe: () => requisitosParaValidar(), colorPor: () => X.colorPor, notacion: () => X.notacion, io: () => X.io, P: () => X.P, falla });
 
 let tutorial = null;
 const ITINERARIOS = [{ id: 'basico', titulo: 'Primeros pasos', desc: 'Vistas, lienzo, panel, trazas a requisitos, avisos y exportar.', pasos: [
@@ -379,8 +379,9 @@ X.icdUI = { pestana: 'icd', sel: null };
 function abrirAcuerdos(sel) {
   X.matriz = true; X.pantalla = 'icd'; X.seleccion = null; X.ficha = false; X.impacto = null;
   if (sel) X.icdUI = { pestana: sel.startsWith('ICD.') ? 'icd' : 'contratos', sel };
-  redibujar(); if (sel) document.querySelector('#ic-detalle')?.scrollIntoView({ block: 'nearest' });
+  redibujar(); if (sel) verFichaAcuerdo();
 }
+const verFichaAcuerdo = () => document.querySelector('#ic-estado')?.scrollIntoView({ block: 'nearest' });
 function pintarPantallaAcuerdos() {
   $('#cab-vista').innerHTML = '<strong>ICD y contratos</strong> <span class="muted small">interfaces de cada componente y acuerdos entre los que se conectan</span>'; $('#acc-vista').innerHTML = '';
   pintarAcuerdos($('#lienzo'), { M: modelo(), estado: X.icdUI, cuenta: X.ident.cuenta, requisitosDe: requisitosParaValidar(), acciones: accionesAcuerdos,
@@ -391,7 +392,7 @@ const extremosDe = f => f.id.startsWith('ICD.') ? [f.componente.id] : f.extremos
 async function cambiarAcuerdo(id, f, ok) { await intentar(async () => X.almacen.guardarAcuerdo(await f(modelo().acuerdos.get(id))), ok); redibujar(); }
 const accionesAcuerdos = {
   pestana: p => { X.icdUI = { pestana: p, sel: null }; pintarPantallaAcuerdos(); $('#ic-' + p)?.focus(); },
-  elegir: id => { X.icdUI.sel = id; pintarPantallaAcuerdos(); },
+  elegir: id => { X.icdUI.sel = id; pintarPantallaAcuerdos(); verFichaAcuerdo(); },
   ir: id => accionesPanel.seleccionar(id),
   async editar(f) {
     if (!exige(puedeEditar())) return;
@@ -422,6 +423,7 @@ const accionesAcuerdos = {
   },
   revision: f => exige(puedeEditar()) && cambiarAcuerdo(f.id, ac => AC.aRevision(modelo(), ac, { cuenta: X.ident.cuenta, requisitosDe: requisitosParaValidar() }), 'Enviado a revisión'),
   visto: f => exige(tieneRol('rev')) && cambiarAcuerdo(f.id, ac => AC.vistoBueno(ac, X.ident.cuenta), 'Visto bueno anotado'),
+  md: f => exportarAcuerdo(f.id),
   retirar: f => exige(puedeEditar()) && cambiarAcuerdo(f.id, ac => AC.retirar(ac, X.ident.cuenta), 'Retirado'),
   async aprobar(f) {
     if (!exige(tieneRol('resp'))) return;
@@ -514,7 +516,7 @@ const hoy = () => new Date().toISOString().slice(0, 10);
    (ids; null = las aprobadas). Con línea base, texto y diagramas salen de su modelo congelado. Sin vistas, avisa y devuelve null. */
 async function crearPdf(lb, vistas = null) {
   if (!lb) await recargarMarcas(true, false);
-  const c = contenidoDocumento(modelo(), { reqs: X.reqs, origen: lb ? { tipo: 'linea', lb } : { tipo: 'actual' }, autor: PR.nombreDe(X.R, X.ident.cuenta, X.ident.usuario) || X.ident.cuenta,
+  const c = contenidoDocumento(modelo(), { reqs: X.trazasLeidas ? X.reqs : null, origen: lb ? { tipo: 'linea', lb } : { tipo: 'actual' }, autor: PR.nombreDe(X.R, X.ident.cuenta, X.ident.usuario) || X.ident.cuenta,
     proyecto: await tituloProyecto(), fecha: hoy(), vistas });
   if (!c.vistas.length) { toast(vistas ? 'Las vistas elegidas ya no existen' : 'No hay vistas aprobadas que poner en el documento', true); return null; }
   toast('Generando el documento…');
@@ -537,7 +539,7 @@ async function exportarPaquete(lb, vistas) {
   try {
     const pdf = await crearPdf(lb, vistas); if (!pdf) return [];
     const { ficheros, avisos } = ficherosPaquete(lb ? modeloDe(lb) : modelo(), { vistas, notacion: X.notacion, proyecto: await tituloProyecto(), fecha: hoy(),
-      origen: lb ? `Línea base ${lb.nombre}, cerrada el ${String(lb.cerrada || '').slice(0, 10)}` : 'Estado actual', requisitosDe: id => (lb ? lb.trazas?.[id] : X.reqs.get(id)?.refs) || [] });
+      origen: lb ? `Línea base ${lb.nombre}, cerrada el ${String(lb.cerrada || '').slice(0, 10)}` : 'Estado actual', requisitosDe: lb ? id => lb.trazas?.[id] || [] : requisitosParaValidar() });
     const zip = new (await cargarZip())();
     for (const f of ficheros) zip.file(f.ruta, f.texto);
     zip.file('documento.pdf', pdf);

@@ -295,3 +295,13 @@ test('ajenas: DistributionNetwork entra como conexión de Energía y las interfa
   const l = libroDeArchimate(minimo([['n', 'DistributionNetwork'], ['i', 'ApplicationInterface'], ['j', 'TechnologyInterface']], ''), vacio());
   assert.deepEqual(l.elementos.map(e => [e.tipo, e['at:naturaleza']]), [['conexion', 'Energía'], ['interfaz', undefined], ['interfaz', undefined]]);
 });
+
+import { sembrarDemo } from '../../app/modulos/arquitectura/js/demo.js';
+import { abrirModelo } from '../../app/modulos/arquitectura/js/almacen.js';
+import { IoSimulado, KvMemoria } from '../../app/motor/almacen/io.js';
+test('importar: la demo entera, con sus interfaces de recurso, vuelve sin errores y con sus atributos', async () => {
+  const io = new IoSimulado(new KvMemoria()); await sembrarDemo(io, 'Z:/p'); const A = await abrirModelo(io, 'Z:/p', { sondeoMs: 3600000 }), M = A.modelo(); A.parar();
+  const a = analizar(vacio(), libroDeArchimate(xmlAArbol(exportarArchimate(M, { proyecto: 'P' }).xml), vacio()));
+  assert.deepEqual([...a.elementos, ...a.relaciones].filter(x => x.accion === 'error').map(x => x.motivo), []);
+  const de = (l, c) => l.find(e => (e.datos || e).codigo === c), ifr = [...M.elementos.values()].find(e => e.codigo === 'IFR-1'); assert.deepEqual(de(a.elementos, 'IFR-1').datos.atributos, ifr.atributos);
+});

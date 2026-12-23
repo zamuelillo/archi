@@ -7,6 +7,8 @@ import { tablasFlujos, CAB } from './flujos-ui.js';
 import { TIPOS, RELACIONES, VISTAS } from './catalogo.js';
 import { elementosDeVista, relacionesDeVista, cadena } from './modelo.js';
 import { validar } from './validacion.js';
+import { esExterno } from './catalogo.js';
+import { resumen, basesDe, vigente } from './acuerdos.js';
 
 const orden = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 const html = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -48,7 +50,7 @@ export function vistaMarkdown(M, vistaId, { requisitosDe = () => [] } = {}) {
     for (const e of sp) {
       const arriba = cadena(M, e.id).arriba.filter(x => x.estado !== 'Retirado');
       const lista = tipo => arriba.filter(x => x.tipo === tipo).map(cod).join(', ');
-      const reqs = (requisitosDe(e.id) || []).map(r => String(r).replace(/^req:/, '')).join(', ');
+      const reqs = (requisitosDe(e.id) || []).filter(Boolean).map(r => String(r).replace(/^req:/, '')).join(', ');
       L.push(`| ${celda(cod(e) + ' ' + (e.nombre || ''))} | ${celda(e.capaC3)} | ${celda(lista('actividad'))} | ${celda(lista('capacidad'))} | ${celda(reqs)} |`);
     }
     L.push('');
@@ -76,6 +78,29 @@ function flujosMarkdown(M) {
   const tabla = (titulo, cab, filas) => [`### ${titulo}`, '', `| ${cab.join(' | ')} |`, `|${cab.map(() => '---').join('|')}|`, ...filas.map(f => `| ${f.celdas.map(celda).join(' | ')} |`), ''];
   return ['## Flujos de información', '', ...tabla('Catálogo L3', CAB.catalogo, T.catalogo), ...tabla('Cobertura L3 → P3', CAB.cobertura, T.cobertura),
     ...(T.impacto.length ? tabla('Conexiones físicas (impacto P3 → L3)', CAB.impacto, T.impacto) : [])].join('\n');
+}
+
+/* Ficha de un ICD o de un contrato: su contenido actual y, si no coincide con el aprobado, qué ha cambiado. */
+export function acuerdoMarkdown(M, id, { requisitosDe = () => [] } = {}) {
+  const R = resumen(M, id, requisitosDe); if (!R) return '';
+  const { ac, icd, fila, contenido: c } = R, v = vigente(ac), nom = e => `${cod(e)} ${e.nombre}${esExterno(e) ? ' (externo)' : ''}`, L = [];
+  const tabla = (titulo, cab, filas) => { if (filas.length) L.push(`## ${titulo}`, '', `| ${cab.join(' | ')} |`, `|${cab.map(() => '---').join('|')}|`, ...filas.map(f => `| ${f.join(' | ')} |`), ''); };
+  const dato = (t, x) => { if (x) L.push(`- **${t}:** ${texto(x)}`); };
+  L.push(`# ${texto(ac.referencia)}`, '');
+  dato(icd ? 'Componente' : 'Entre', R.componentes.map(nom).join(' y ')); dato('Estado', fila.estado);
+  R.componentes.forEach((e, i) => dato(icd ? 'Responsable' : 'Responsable de ' + texto(cod(e)), ac.responsables[i]));
+  dato('Notas', ac.notas); dato('Condiciones acordadas', ac.condiciones); dato('Aceptado por el otro lado', ac.aceptacion?.por && [ac.aceptacion.por, ac.aceptacion.fecha].filter(Boolean).join(' · '));
+  if (R.pendiente) L.push('- **Pendiente de aceptación** por el otro lado');
+  if (v?.base) { const hoy = basesDe(M, ac); R.componentes.forEach(e => L.push(`- ${texto(`Se basa en ICD ${cod(e)}: ${v.base[e.id] || 'sin aprobar'}${hoy[e.id] !== v.base[e.id] ? `; vigente: ${hoy[e.id] || 'ninguno'}` : ''}`)}`)); }
+  L.push('');
+  if (R.cambios.length) L.push(`## Cambios desde v${v.n}`, '', 'Esta ficha recoge el contenido actual, que ya no coincide con el aprobado:', '', ...R.cambios.map(x => `- ${texto(x)}`), '');
+  for (const g of c.grupos) tabla(g.titulo, ['Código', 'Nombre', 'Datos'], g.filas.map(f => [celda(f.cod), celda(f.nombre), Object.entries(f.campos).map(([k, x]) => celda(`${k}: ${x}`)).join('<br>') || '—']));
+  if (icd) tabla('Quién usa cada interfaz', ['Interfaz', 'Conexión', 'Con', 'Contrato'], fila.interfaces.flatMap(({ interfaz: t, usos }) => usos.flatMap(u => u.con.map(e =>
+    [celda(`${cod(t)} ${t.nombre}`), celda(cod(u.conexion)), celda(nom(e)), celda(R.contratos.get('CTR.' + [fila.componente.id, e.id].sort().join('.')))]))));
+  if (!c.requisitos) L.push('## Requisitos', '', 'No se han podido leer los requisitos.', '');
+  else tabla('Requisitos', ['Elemento', 'Requisitos'], c.requisitos.map(r => [celda(r.cod), celda(r.refs.join(', '))]));
+  tabla('Versiones aprobadas', ['Versión', 'Fecha', 'Aprobada por', 'Visto bueno'], [...ac.versiones].reverse().map(x => [`v${x.n}`, celda(String(x.ts).slice(0, 10)), celda(x.por), celda(x.vistoBueno?.por)]));
+  return L.join('\n').replace(/\n+$/, '\n');
 }
 
 /* ---- SVG y PNG (necesitan DOM) ---- */

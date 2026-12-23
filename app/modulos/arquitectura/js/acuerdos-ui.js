@@ -29,7 +29,6 @@ function datosHtml(d, nombres) {
     + parrafo('Notas', d.notas) + parrafo('Condiciones acordadas', d.condiciones)
     + (d.aceptacion?.por ? parrafo('Aceptado por el otro lado', [d.aceptacion.por, d.aceptacion.fecha].filter(Boolean).join(' · ')) : '');
 }
-export const pendienteAceptacion = (ac, externa) => externa && !ac.aceptacion?.por;
 
 function cabecera(f, permisos, cuenta) {
   const ac = f.acuerdo, icd = f.id.startsWith('ICD.'), suelto = /^SIN (COMPONENTE|FRONTERA)$/.test(f.estado), externo = icd && f.externo;
@@ -43,7 +42,7 @@ function cabecera(f, permisos, cuenta) {
       vivo && permisos.editar && ac && !externo && !['En revisión', 'Retirado'].includes(ac.estado) && !/^Aprobado v\d+$/.test(f.estado) && b('ic-revision', 'Enviar a revisión'),
       vivo && permisos.revisar && ac?.estado === 'En revisión' && b('ic-visto', 'Visto bueno'),
       vivo && permisos.aprobar && ac && !externo && ['Borrador', 'En revisión'].includes(ac.estado) && b('ic-aprobar', 'Aprobar', motivo ? ` disabled title="${motivo}"` : ''),
-      suelto && permisos.editar && b('ic-retirar', 'Retirar')].filter(Boolean).join('')}</div>`;
+      suelto && permisos.editar && b('ic-retirar', 'Retirar'), ac && b('ic-md', 'Markdown', ' title="Descargar la ficha en Markdown"')].filter(Boolean).join('')}</div>`;
 }
 
 const FALTA = { 'SIN DEFINIR': 'Estos flujos van entre los dos, pero ninguna conexión los lleva. Crea la conexión en una vista P3 y asígnales los flujos en «Flujos».', 'SIN FRONTERA': 'Ya no hay ninguna conexión entre los dos componentes. El contrato se conserva hasta que lo retires.',
@@ -55,7 +54,7 @@ function ficha(M, f, { filas, permisos, requisitosDe, cuenta }) {
   const partes = [cabecera(f, permisos, cuenta), FALTA[f.estado] ? `<p class="small aviso-lb">${FALTA[f.estado]}</p>` : ''];
   if (ac) partes.push(datosHtml(ac, nombres));
   if (icd && f.externo) partes.push('<p class="small muted">Es un componente externo: su ICD lo publica su proveedor. Aquí se anotan su referencia y las interfaces que nos afectan.</p>');
-  if (ac && !icd && pendienteAceptacion(ac, f.externa)) partes.push('<p class="small aviso-lb">Pendiente de aceptación por el otro lado.</p>');
+  if (ac && !icd && f.externa && !ac.aceptacion?.por) partes.push('<p class="small aviso-lb">Pendiente de aceptación por el otro lado.</p>');
   if (difs.length) partes.push(`<div id="ic-cambios" class="aviso-lb"><strong class="small">Cambios desde v${v.n}</strong><ul class="small">${difs.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>`);
   if (v?.base) { const hoy = basesDe(M, ac); partes.push(`<ul class="small" id="ic-bases">${f.extremos.map(e => `<li>${esc(`Se basa en ICD ${cod(e)}: ${v.base[e.id] || 'sin aprobar'}`)}${hoy[e.id] !== v.base[e.id] ? esc(`; vigente: ${hoy[e.id] || 'ninguno'}`) + (difs.length ? '' : ', sin cambios en lo que usa') : ''}</li>`).join('')}</ul>`); }
   if (f.estado === 'SIN DEFINIR') partes.push(`<ul>${f.flujos.map(x => `<li>${ir(x)}</li>`).join('')}</ul>`);
@@ -95,7 +94,7 @@ export function pintarAcuerdos(cont, { M, estado, permisos, cuenta, requisitosDe
   for (const [k] of PESTANAS) q('#ic-' + k).onclick = () => acciones.pestana(k);
   cont.querySelectorAll('[data-acuerdo]').forEach(b => b.onclick = () => acciones.elegir(b.dataset.acuerdo));
   cont.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => acciones.ir(b.dataset.ir));
-  for (const k of ['editar', 'interfaz', 'interfaces', 'revision', 'visto', 'aprobar', 'retirar']) if (q('#ic-' + k)) q('#ic-' + k).onclick = () => acciones[k](sel);
+  for (const k of ['editar', 'interfaz', 'interfaces', 'revision', 'visto', 'aprobar', 'retirar', 'md']) if (q('#ic-' + k)) q('#ic-' + k).onclick = () => acciones[k](sel);
   cont.querySelectorAll('details').forEach(d => { d.open = abiertos.has(d.dataset.abierto); });
   q('.acuerdos').scrollTop = scroll; if (foco) q(foco)?.focus({ preventScroll: true });
 }

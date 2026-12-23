@@ -9,6 +9,8 @@ import { validar } from './validacion.js';
 import { filasMatriz, celdasDeFila, COLUMNAS } from './matriz.js';
 import { tablasFlujos } from './flujos-ui.js';
 import { modeloDe } from './lineas-base.js';
+import { acuerdosDeVistas, resumen } from './acuerdos.js';
+import { esExterno } from './catalogo.js';
 
 /* Las fuentes estándar del PDF solo tienen WinAnsi: «→» pasa a «->» y lo demás que falte a «?». */
 const CP1252 = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
@@ -29,18 +31,24 @@ function seccion(M, v, requisitosDe, avisos) {
     elementos: els.map(e => [cod(e), e.nombre || '', TIPOS[e.tipo]?.nombreNaf || e.tipo, e.capaC3 || '', e.descripcion || '']),
     trazabilidad: els.filter(e => ['S', 'P'].includes(TIPOS[e.tipo]?.fila)).map(e => {
       const arriba = cadena(M, e.id).arriba.filter(x => x.estado !== 'Retirado'), lista = t => arriba.filter(x => x.tipo === t).map(cod).join(', ');
-      return [`${cod(e)} ${e.nombre || ''}`, e.capaC3 || '', lista('actividad'), lista('capacidad'), requisitosDe(e.id).map(r => String(r).replace(/^req:/, '')).join(', ')];
+      return [`${cod(e)} ${e.nombre || ''}`, e.capaC3 || '', lista('actividad'), lista('capacidad'), requisitosDe(e.id).filter(Boolean).map(r => String(r).replace(/^req:/, '')).join(', ')];
     }),
     avisos: avisos.filter(a => ids.has(a.elemento)).map(a => a.texto),
   };
 }
 
-/* vistas: ids elegidos (en cualquier estado); null = las aprobadas, o todas las de la línea base. */
+function filaAcuerdo({ ac, fila, componentes, contenido, cambios, pendiente }) {
+  const linea = f => `${f.cod} ${f.nombre}${Object.keys(f.campos).length ? ' (' + Object.entries(f.campos).map(([k, v]) => `${k}: ${v}`).join('; ') + ')' : ''}`;
+  return [ac.referencia, componentes.map(e => `${cod(e)} ${e.nombre}${esExterno(e) ? ' (externo)' : ''}`).join(' - '), fila.estado + (pendiente ? '. Pendiente de aceptación' : ''),
+    contenido.grupos.filter(g => !['Componente', 'Extremos'].includes(g.titulo) && g.filas.length).map(g => `${g.titulo}: ${g.filas.map(linea).join('. ')}`).join('\n') || '—', cambios.join('\n') || '—'];
+}
+
+/* reqs: Map de trazas, o null si no se han podido leer. vistas: ids elegidos (en cualquier estado); null = las aprobadas, o todas las de la línea base. */
 export function contenidoDocumento(actual, { reqs = new Map(), proyecto = '', origen = { tipo: 'actual' }, autor = '', fecha = '', vistas: elegidas = null } = {}) {
   const lb = origen.tipo === 'linea' ? origen.lb : null;
   const M = lb ? modeloDe(lb) : actual;
-  const R = lb ? new Map(Object.entries(lb.trazas || {}).map(([id, refs]) => [id, { refs }])) : reqs;
-  const requisitosDe = id => R.get(id)?.refs || [];
+  const R = lb ? new Map(Object.entries(lb.trazas || {}).map(([id, refs]) => [id, { refs }])) : reqs || new Map();
+  const requisitosDe = id => !lb && !reqs ? [null] : R.get(id)?.refs || [];
   const vistas = [...M.vistas.values()].filter(v => elegidas ? elegidas.includes(v.id) : lb || v.estado === 'Aprobado')
     .sort((a, b) => fila(a) - fila(b) || orden.compare(a.codigoNaf || '', b.codigoNaf || '') || orden.compare(a.id, b.id));
   const avisos = validar(M, { requisitosDe });
@@ -51,6 +59,9 @@ export function contenidoDocumento(actual, { reqs = new Map(), proyecto = '', or
     { titulo: 'Anexo C. Bloqueantes', cabecera: ['Regla', 'Elemento', 'Motivo'], filas: T.calidad.map(f => f.celdas) },
   ];
   if (lb) anexos.push({ titulo: 'Anexo D. Vistas fuera de la línea base', cabecera: ['Vista', 'Estado al cerrar'], filas: (lb.excluidas || []).map(x => [x.nombre || x.id, x.estado]) });
+  /* ICD y contratos de esas vistas; una línea base no los congela. */
+  const acuerdos = lb ? [] : acuerdosDeVistas(M, vistas.map(v => v.id));
+  if (acuerdos.length) anexos.push({ titulo: 'Anexo D. ICD y contratos', cabecera: ['Documento', 'Componentes', 'Estado', 'Contenido actual', 'Cambios desde lo aprobado'], filas: acuerdos.map(id => filaAcuerdo(resumen(M, id, requisitosDe))) });
   return {
     portada: { titulo: 'Documento de arquitectura', proyecto, fecha, autor,
       origen: lb ? `Línea base ${lb.nombre}, cerrada el ${String(lb.cerrada || '').slice(0, 10)} por ${lb.cerradaPor || '—'} (hash ${String(lb.hash || '').slice(0, 12)})` : elegidas ? 'Estado actual: vistas elegidas' : 'Estado actual: vistas aprobadas' },

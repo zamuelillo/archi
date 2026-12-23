@@ -6,12 +6,12 @@ import * as PR from '../../../motor/proyecto.js';
 import { esc } from './formularios.js';
 import { dibujarVista } from './dibujo.js';
 import { filasMatriz, celdasDeFila, COLUMNAS } from './matriz.js';
-import { vistaMarkdown, proyectoMarkdown, svgABlob, svgAPng, nombreFichero } from './exportar.js';
+import { vistaMarkdown, proyectoMarkdown, acuerdoMarkdown, svgABlob, svgAPng, nombreFichero } from './exportar.js';
 import { exportarArchimate as xmlArchimate } from './archimate.js';
 import { exportarPlantuml as textoPlantuml } from './plantuml.js';
 
-/* crearSalidas({ $, modelo(), vistaActual(), reqs() → Map, colorPor() → string, notacion() → string, io(), P(), falla(e) }) */
-export function crearSalidas({ $, modelo, vistaActual, reqs, colorPor, notacion = () => 'naf', io, P, falla }) {
+/* crearSalidas({ $, modelo(), vistaActual(), reqs() → Map, requisitosDe() → función(id) que da [null] si no se han leído, colorPor() → string, notacion() → string, io(), P(), falla(e) }) */
+export function crearSalidas({ $, modelo, vistaActual, reqs, requisitosDe, colorPor, notacion = () => 'naf', io, P, falla }) {
   /* Matriz de trazabilidad: sustituye al lienzo; las celdas vacías van en ámbar y con «—». */
   function pintarMatriz() {
     const cont = $('#lienzo'), filas = filasMatriz(modelo(), reqs());
@@ -48,7 +48,7 @@ export function crearSalidas({ $, modelo, vistaActual, reqs, colorPor, notacion 
     await window.__TAURI__.core.invoke('write_b64', { path: ruta, data: btoa(bin) });
   }
   const codigoProyecto = async () => { const ficha = await PR.leerFicha(io(), P()).catch(() => null); return nombreFichero(ficha?.codigo || P().split(/[\\/]/).filter(Boolean).pop()); };
-  const opcionesMd = () => ({ requisitosDe: id => reqs().get(id)?.refs || [] });
+  const opcionesMd = () => ({ requisitosDe: requisitosDe() });
   async function exportarExcel() {
     try {
       const XL = await cargarXlsx(), filas = filasMatriz(modelo(), reqs()), wb = XL.utils.book_new();
@@ -65,6 +65,11 @@ export function crearSalidas({ $, modelo, vistaActual, reqs, colorPor, notacion 
       const svg = dibujarVista(modelo(), v.id, { colorPor: colorPor(), notacion: notacion() });
       descargar(formato === 'svg' ? svgABlob(svg) : await svgAPng(svg, 2), nombre);
     } catch (e) { falla(e); }
+  }
+  /* Ficha .md de un ICD o de un contrato. */
+  function exportarAcuerdo(id) {
+    try { descargar(new Blob([acuerdoMarkdown(modelo(), id, opcionesMd())], { type: 'text/markdown;charset=utf-8' }), nombreFichero(modelo().acuerdos.get(id).referencia, 'icd') + '.md'); }
+    catch (e) { falla(e); }
   }
   async function exportarProyecto() {
     try {
@@ -98,5 +103,5 @@ export function crearSalidas({ $, modelo, vistaActual, reqs, colorPor, notacion 
     } catch (e) { falla(e); return []; }
   }
 
-  return { pintarMatriz, exportarExcel, exportarVista, exportarProyecto, exportarArchimate, exportarPlantuml, cargarXlsx, cargarPdf, cargarZip, descargar, codigoProyecto };
+  return { pintarMatriz, exportarExcel, exportarVista, exportarAcuerdo, exportarProyecto, exportarArchimate, exportarPlantuml, cargarXlsx, cargarPdf, cargarZip, descargar, codigoProyecto };
 }

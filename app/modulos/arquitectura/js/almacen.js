@@ -137,7 +137,8 @@ export async function abrirModelo(io, P, { quien = () => '', cliente = '', alCam
   async function intentarAlta(nombre, tipoOPrefijo, construir, probados, renovar) {
     for (let i = 0; i < MAX_INTENTOS; i++) {
       if (i) await renovar();
-      const id = siguienteId(tipoOPrefijo, [...M[nombre].keys(), ...probados]), p = ruta(nombre, id);
+      /* El id de un borrado con ICD o contrato no se reutiliza: el nuevo heredaría su documento. */
+      const id = siguienteId(tipoOPrefijo, [...M[nombre].keys(), ...[...M.acuerdos.values()].flatMap(a => a.extremos), ...probados]), p = ruta(nombre, id);
       probados.push(id);
       /* Ocupado si hay cualquier fichero con ese id, aunque esté dañado o a medio sincronizar: no se pisa. */
       if ((await col.doc(p).get()).exists || await io.leer(col.base + '/' + nombre + '/' + nombreFichero(id))) continue;

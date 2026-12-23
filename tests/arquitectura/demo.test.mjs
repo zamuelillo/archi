@@ -32,7 +32,7 @@ test('la demo trae una L3 con flujos y una P3 con conexiones que enseñan cada c
   const A = await abrirModelo(new IoSimulado(kv), P, { sondeoMs: 3600000 }), M = A.modelo(); A.parar();
   const vista = c => [...M.vistas.values()].find(v => v.codigoNaf === c), tipos = v => v.elementos.map(id => M.elementos.get(id).tipo).sort();
   assert.deepEqual(tipos(vista('L3')), ['nodo', 'nodo', 'nodo', 'nodo']);
-  assert.deepEqual(tipos(vista('P3')), ['conexion', 'conexion', 'conexion', 'plataforma', 'recurso', 'recurso', 'recurso']);
+  assert.deepEqual(tipos(vista('P3')), ['conexion', 'conexion', 'conexion', 'interfazRecurso', 'interfazRecurso', 'plataforma', 'recurso', 'recurso', 'recurso']);
   assert.equal([...M.elementos.values()].filter(e => e.tipo === 'informacion').length, 6);
   const cob = coberturaFlujos(M);
   assert.equal(cob.filter(c => c.estado === 'SIN ASIGNAR').length, 1);
@@ -45,4 +45,15 @@ test('la demo trae una L3 con flujos y una P3 con conexiones que enseñan cada c
   assert.deepEqual(formas, [['●◇'], ['○◇'], ['◇']]);
   assert.deepEqual([...M.elementos.values()].filter(esExterno).map(e => e.codigo).sort(), ['L3-3', 'P3-4']);
   assert.deepEqual(huecos(M).map(h => [h.regla, M.elementos.get(h.elemento).codigo]), [['nodo-sin-recurso', 'L3-4'], ['realizacion-directa', 'L4-2']]);
+});
+
+import { componentes, fronteras, cambios } from '../../app/modulos/arquitectura/js/acuerdos.js';
+test('demo: los seis casos de ICD y contratos', async () => {
+  const kv = new KvMemoria(); await sembrarDemo(new IoSimulado(kv), P, usuarios);
+  const A = await abrirModelo(new IoSimulado(kv), P, { sondeoMs: 3600000 }), M = A.modelo(), sin = () => []; A.parar();
+  const icd = new Map(componentes(M, sin).map(c => [c.componente.codigo, c])), ctr = fronteras(M, sin).map(f => [f.lados.map(l => l.map(e => e.codigo).join('+')).join(' '), f.estado]);
+  assert.equal(icd.get('P3-1').estado, 'Aprobado v1, con cambios'); assert.equal(icd.get('P3-1').interfaces.length, 2); assert.equal(icd.get('P3-3').estado, 'SIN ICD');
+  assert.match(icd.get('P3-4').estado, /^DEL PROVEEDOR · ICD-NAV-07 ed\. 3$/);
+  assert.deepEqual(ctr, [['P3-1 P3-4', 'Aprobado v1, con cambios'], ['P3-1+P3-3 P3-4', 'SIN DEFINIR'], ['P3-1 P3-2', 'Borrador'], ['P3-2 P3-3', 'SIN CONTRATO']]);
+  assert.deepEqual(cambios(M, icd.get('P3-1').acuerdo, sin), ['IFR-1 · Capacidad: 4 Mbit/s → 8 Mbit/s']);
 });

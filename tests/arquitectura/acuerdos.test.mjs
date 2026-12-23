@@ -1,7 +1,10 @@
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { idAcuerdo, componentes, fronteras, contenido, firma, cambios, acuerdoNuevo, editar, aRevision, vistoBueno, aprobar, retirar, crearInterfaz, usarInterfaz, avisosAcuerdos, documentosDe }
+import { idAcuerdo, componentes, fronteras, contenido, firma, cambios, acuerdoNuevo, editar, aRevision, vistoBueno, aprobar, retirar, crearInterfaz, usarInterfaz, avisosAcuerdos, documentosDe, acuerdosDeVistas }
   from '../../app/modulos/arquitectura/js/acuerdos.js';
+import { acuerdoMarkdown } from '../../app/modulos/arquitectura/js/exportar.js';
+import { ficherosPaquete } from '../../app/modulos/arquitectura/js/paquete.js';
+import { contenidoDocumento } from '../../app/modulos/arquitectura/js/documento.js';
 import { validar } from '../../app/modulos/arquitectura/js/validacion.js';
 import { abrirModelo } from '../../app/modulos/arquitectura/js/almacen.js';
 import { crearDisposicion } from '../../app/modulos/arquitectura/js/barra.js';
@@ -86,6 +89,11 @@ test('estados: sin abrir, borrador, en revisión, v1, con cambios, v2, retirado 
   aprobado(M, p); ve('Aprobado v2'); assert.deepEqual(M.acuerdos.get(id).versiones.map(v => [v.n, v.por]), [[1, 'luis'], [2, 'luis']]);
   M.elementos.get('K1').estado = 'Retirado'; ve('SIN FRONTERA'); assert.deepEqual(reglas(M), ['acuerdo-suelto:R1']);
   poner(M, retirar(M.acuerdos.get(id), 'ana')); ve('Retirado'); assert.deepEqual(reglas(M), []);
+});
+
+test('los extremos van por código, y el orden del documento no cambia aunque cambien los códigos', () => {
+  const M = modelo('R1 R2 K1', cnx('K1', 'R1', 'R2')), p = ['R1', 'R2']; M.elementos.get('R1').codigo = 'Z'; const ac = aprobado(M, p); assert.deepEqual([ac.referencia, ac.extremos], ['CTR R2 / Z', ['R2', 'R1']]);
+  M.elementos.get('R1').codigo = 'A'; assert.deepEqual(fronteras(M, SIN)[0].extremos.map(e => e.id), ['R2', 'R1']); assert.deepEqual(cambios(M, ac, SIN), ['A · Código: Z → A']);
 });
 
 test('un aprobado sin cambios no vuelve a revisión, y editarlo lo devuelve a borrador con sus versiones', () => {
@@ -199,4 +207,52 @@ test('300 conexiones, 300 interfaces y 600 flujos, con 300 contratos aprobados: 
   const M = modelo(ids.join(' '), rels);
   for (let i = 1; i <= 300; i++) { const extremos = ['R0', 'R' + i], ac = acuerdoNuevo(M, extremos, 'a'); poner(M, { ...ac, estado: 'Aprobado', versiones: [{ n: 1, por: 'b', ts: '', datos: {}, base: {}, contenido: contenido(M, extremos, SIN) }] }); }
   const t = performance.now(); componentes(M, SIN); fronteras(M, SIN); avisosAcuerdos(M, SIN); const ms = performance.now() - t; assert.ok(ms < 200, ms + ' ms');
+});
+
+/* ---- Salidas ---- */
+function conAcuerdos() {
+  const M = modelo('N1 N2 R1 R2* R3 K1 K2 T1 I1', cnx('K1', 'R1', 'R2'), cnx('K2', 'R1', 'R3'), 'ofrece R1 T1', 'usa K1 T1', flujo('I1', 'N1', 'N2', 'K1')); at(M, 'T1', { capacidad: '4 Mbit/s' });
+  aprobado(M, ['R1']); aprobado(M, ['R1', 'R2']); at(M, 'T1', { capacidad: '8 | 9' });
+  M.vistas.set('V1', { id: 'V1', codigoNaf: 'P3', nombre: 'Uno', estado: 'Aprobado', elementos: ['R1', 'K1'] }); M.vistas.set('V2', { id: 'V2', codigoNaf: 'P3', nombre: 'Dos', estado: 'Aprobado', elementos: ['R3', 'K2'] });
+  return M;
+}
+
+test('acuerdosDeVistas: los abiertos cuyo componente o conexión está en las vistas', () => {
+  const M = conAcuerdos(); assert.deepEqual(acuerdosDeVistas(M, ['V1']), ['ICD.R1', 'CTR.R1.R2']); assert.deepEqual(acuerdosDeVistas(M, ['V2']), []);
+  poner(M, retirar(M.acuerdos.get('ICD.R1'), 'ana')); assert.deepEqual(acuerdosDeVistas(M, ['V1']), ['CTR.R1.R2']); assert.deepEqual(acuerdosDeVistas({ ...M, acuerdos: undefined }, ['V1']), []);
+});
+
+test('ficha md de un ICD: interfaces, quién las usa, versiones y cambios', () => {
+  const t = acuerdoMarkdown(conAcuerdos(), 'ICD.R1', { requisitosDe: id => id === 'T1' ? ['req:A-1'] : [] });
+  for (const s of ['# ICD R1', '**Estado:** Aprobado v1, con cambios', '- T1 · Capacidad: 4 Mbit/s → 8 | 9', 'Capacidad: 8 \\| 9', '| T1 nT1 | K1 | R2 nR2 (externo) | Aprobado v1, con cambios |', '| v1 | ', '| T1 | A-1 |']) assert.ok(t.includes(s), s + '\n' + t);
+});
+
+test('ficha md de un contrato: conexiones, interfaces, flujos, versiones base y «Pendiente de aceptación»', () => {
+  const M = conAcuerdos(), t = acuerdoMarkdown(M, 'CTR.R1.R2', { requisitosDe: SIN });
+  for (const s of ['# CTR R1 / R2', '## Conexiones', '## Interfaces', '## Flujos', 'Origen: N1 nN1', 'Se basa en ICD R1: v1', 'Pendiente de aceptación']) assert.ok(t.includes(s), s + '\n' + t);
+  M.elementos.get('R1').nombre = '<img src=x>'; assert.ok(!acuerdoMarkdown(M, 'CTR.R1.R2', { requisitosDe: SIN }).includes('<img'));
+  assert.ok(acuerdoMarkdown(M, 'CTR.R1.R2', { requisitosDe: NO_LEIDOS }).includes('No se han podido leer los requisitos'));
+});
+
+test('paquete: icd/ y contratos/ solo con los de las vistas elegidas, enlazados en LEEME', () => {
+  const M = conAcuerdos(), o = { proyecto: 'x', fecha: 'y', origen: 'z', requisitosDe: SIN }, rutas = vs => ficherosPaquete(M, { ...o, vistas: vs }).ficheros;
+  const fs = rutas(['V1']), leeme = fs[0].texto; assert.deepEqual(fs.slice(-2).map(f => f.ruta), ['icd/ICD_R1.md', 'contratos/CTR_R1_R2.md']);
+  for (const r of ['icd/ICD_R1.md', 'contratos/CTR_R1_R2.md']) assert.ok(leeme.includes(`](${r})`), leeme);
+  assert.ok(!rutas(['V2']).some(f => /^(icd|contratos)/.test(f.ruta))); assert.ok(!rutas(['V2'])[0].texto.includes('ICD'));
+  M.acuerdos.get('ICD.R1').referencia = '../../a'; assert.ok(rutas(['V1']).every(f => !f.ruta.includes('..')));
+});
+
+test('PDF: Anexo D con ICD y contratos; en una línea base sigue siendo «Vistas fuera de la línea base»', () => {
+  const M = conAcuerdos(), c = contenidoDocumento(M, { vistas: ['V1'] }), d = c.anexos.at(-1); assert.equal(d.titulo, 'Anexo D. ICD y contratos');
+  assert.deepEqual(d.filas.map(f => f.slice(0, 3)), [['ICD R1', 'R1 nR1', 'Aprobado v1, con cambios'], ['CTR R1 / R2', 'R1 nR1 - R2 nR2 (externo)', 'Aprobado v1, con cambios. Pendiente de aceptación']]);
+  assert.match(d.filas[0][3], /T1 nT1.*Capacidad: 8/); assert.match(d.filas[0][4], /4 Mbit/);
+  assert.match(contenidoDocumento(M, { vistas: ['V2'] }).anexos.at(-1).titulo, /Anexo C/);
+  const lb = { id: 'H', nombre: 'H', cerrada: '', hash: '', vistas: [M.vistas.get('V1')], elementos: [...M.elementos.values()], relaciones: [...M.relaciones.values()], trazas: {}, excluidas: [] }, cl = contenidoDocumento(M, { origen: { tipo: 'linea', lb } });
+  assert.match(cl.anexos.at(-1).titulo, /Vistas fuera/); assert.ok(!JSON.stringify(cl.vistas).includes('no tiene ICD') && !JSON.stringify(cl.vistas).includes('no tiene contrato'), 'los acuerdos no se congelan: no se dice que falten');
+  assert.ok(!JSON.stringify(contenidoDocumento(M, { vistas: ['V1'], reqs: null })).includes('null'));
+});
+
+test('un componente nuevo no hereda el ICD de uno borrado', async () => {
+  const { A, el } = await almacen(), r1 = await el('recurso'); await A.guardarAcuerdo(acuerdoNuevo(A.modelo(), [r1], 'A'));
+  await A.borrarElemento(r1); const r2 = await el('recurso'); assert.notEqual(r2, r1); assert.deepEqual(componentes(A.modelo(), SIN).map(c => [c.componente.id, c.estado]), [[r2, 'SIN ICD'], [r1, 'SIN COMPONENTE']]);
 });
