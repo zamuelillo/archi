@@ -21,10 +21,10 @@
 
 ## Review Focus
 
-1. Vistas llamadas `../../x`, `Año/1`, vacía, o dos iguales salvo mayúsculas: carpetas seguras y distintas (Task 3).
-2. Línea base cuyo modelo difiere del actual: fichas, `.puml` y PDF salen del congelado (Tasks 3 y 4).
+1. Vistas llamadas `../../x`, `Año/1`, vacía, o dos iguales salvo mayúsculas: carpetas seguras y distintas (Task 4).
+2. Línea base cuyo modelo difiere del actual: fichas, `.puml` y PDF salen del congelado (Tasks 4 y 5).
 3. ArchiMate ajeno con Association entre nodos sin propiedades: sigue dando needline aunque la exportación ya use Flow (Task 2).
-4. Cambiar de origen con vistas marcadas: no se exportan ids del origen anterior (Task 4).
+4. Cambiar de origen con vistas marcadas: no se exportan ids del origen anterior (Task 5).
 5. Fichero copiado que se cambia otra vez después de anotarlo: la prueba falla (Task 1).
 
 ---
@@ -76,7 +76,7 @@ test('el repositorio cuadra con su origen', () => assert.deepEqual(comprobar(RAI
 assert.deepEqual(['C3', 'L2', 'L3', 'P1', 'P3'].map(c => VISTAS[c].nombreNaf),
   ['C3 Capability Dependencies', 'L2 Logical Structure', 'L3 Logical Interactions', 'P1 Resource Taxonomy', 'P3 Resource Interactions']);
 assert.deepEqual(['L2', 'L3', 'P3'].map(c => VISTAS[c].nombre), ['Estructura Lógica', 'Interacciones Lógicas', 'Interacciones de Recursos']);
-// archimate.test.mjs: REL-8 (intercambia) pasa de 'Association' a 'Flow'
+// archimate.test.mjs: REL-8 (intercambia) pasa de 'Association' a 'Flow' (Tasks 2 y 3: el par cambia a Grouping|Grouping en la 3)
 // plantuml.test.mjs: needline sin flujos, en ArchiMate → Rel_Flow(…, "intercambia")
 ```
 
@@ -87,7 +87,22 @@ assert.deepEqual(['L2', 'L3', 'P3'].map(c => VISTAS[c].nombre), ['Estructura Ló
 - [ ] **Step 5: Documentos.** README (la needline sale como Flow) y ejemplo de C1. En la skill, los nombres de la rejilla, copiados del índice de la guía, y las líneas 11, 16, 17 y 40 de `SKILL.md`. No tocar su `description`.
 - [ ] **Step 6: Commit** «Arquitectura: nombres NAFv4.1 y needline como Flow».
 
-### Task 3: Contenido del paquete y PDF de vistas elegidas
+### Task 3: Tipos, «#» y protocolos de la guía ArchiMate NAFv4.1
+
+**Files:**
+- Modify: `js/catalogo.js`, `js/archimate.js`, `js/plantuml.js`, `js/dibujo.js`, `README.md` (en `app/modulos/arquitectura/`)
+- Test: `tests/arquitectura/archimate.test.mjs`, `plantuml.test.mjs`, `modelo.test.mjs`, `plantuml-real.test.mjs`, `tests/e2e/arquitectura.test.mjs`
+
+**Interfaces:**
+- Produces: `especialidad(e) → string` en `archimate.js` (`'# Node'`…); `ATRIBUTOS.estandar = [clase: Norma | Protocolo]`; P3 con `estandar` y `cumple`.
+
+- [ ] **Step 1: Pruebas que fallan:** la tabla de §2.1 completa (tipo y especialización); `descompone` entre nodos → Aggregation; `cumple` → Association; XML con «NAF especialización»; ida y vuelta de un protocolo; importar sin propiedades: BusinessActor, BusinessFunction, Node, Constraint, Contract, Realization hacia Constraint → `cumple`, y Grouping descartado; PlantUML con `«# Node»`; P3 con una conexión y su protocolo.
+- [ ] **Step 2:** `node --test tests/arquitectura/*.test.mjs` → FAIL por lo nuevo.
+- [ ] **Step 3: Implementar.** Iconos de Grouping, BusinessProcess, Device, Contract y Artifact; marcador de rombo hueco para Aggregation.
+- [ ] **Step 4:** el mismo comando → PASS, incluido PlantUML real. e2e del lienzo: la caja y la leyenda dicen «# Node» en ArchiMate y no en la notación propia. Captura de L3 y P3 para mirarlas.
+- [ ] **Step 5: Commit** «Arquitectura: tipos, especializaciones y protocolos de la guía ArchiMate NAFv4.1».
+
+### Task 4: Contenido del paquete y PDF de vistas elegidas
 
 **Files:**
 - Create: `app/modulos/arquitectura/js/paquete.js`
@@ -119,7 +134,7 @@ test('vistas elegidas de una línea base: solo esas y del modelo congelado', …
 - [ ] **Step 4:** el mismo comando → PASS.
 - [ ] **Step 5: Commit** «Arquitectura: contenido del paquete de diseño y PDF de vistas elegidas».
 
-### Task 4: El paquete en la ventana «Exportar»
+### Task 5: El paquete en la ventana «Exportar»
 
 **Files:**
 - Modify: `js/formularios.js`, `js/app.js`, `js/salidas.js`, `css/arquitectura.css`, `README.md` (todo en `app/modulos/arquitectura/`)

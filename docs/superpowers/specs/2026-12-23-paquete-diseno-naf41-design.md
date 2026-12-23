@@ -1,6 +1,6 @@
 # Arquitectura · Paquete de diseño, nombres NAFv4.1 y trazabilidad con Modular — diseño
 
-Fecha: 2026-12-23 · Estado: propuesto
+Fecha: 2026-12-23 · Estado: aprobado (con las diferencias adicionales de §2.1)
 
 ## Intención
 
@@ -18,7 +18,8 @@ Fecha: 2026-12-23 · Estado: propuesto
 ## No objetivos
 
 - La notación UML, los subtipos de nodo, la relación «especializa», las vistas S2, C1-S1 y L4-P4, y el proceso ASR.
-- El resto de diferencias con la guía ArchiMate de NAFv4.1: nodo como Grouping, actividad como Business Process, prefijo «#», protocolos y normas en P3.
+- Orden entre actividades en L4, estructura de nodos dentro de L2 y grupos de capacidades: son datos nuevos del modelo, no notación.
+- Importar un Grouping ajeno: en ArchiMate agrupa cualquier cosa; solo se importa como nodo si trae «NAF tipo».
 - Imágenes SVG dentro del paquete.
 - Cambiar los nombres de vistas ya creadas: su nombre es un dato del usuario.
 
@@ -87,6 +88,27 @@ El módulo y su README dicen «NAFv4.1». La skill `arquitecto-nafv4-c3` y el ej
 **Needline (`intercambia`) entre nodos:** pasa de Association a **Flow** en el XML ArchiMate, en PlantUML y en el lienzo con notación ArchiMate. El XML conserva la propiedad «NAF relación = intercambia».
 
 **Flujos de información: se quedan como Flow.** La propuesta inicial era convertirlos en objetos asociados a la needline. Se descarta: §26.3 admite las interacciones lógicas como relaciones Flow entre los ejecutantes, que es lo que ya hacemos, y así se conservan el sentido y la compatibilidad al importar.
+
+### 2.1 Diferencias adicionales con la guía ArchiMate (pedidas por el usuario)
+
+| Tipo del modelo | Antes | Ahora | Especialización |
+|---|---|---|---|
+| nodo | BusinessActor | **Grouping** | # Node |
+| actividad | BusinessFunction | **BusinessProcess** | # Operational Activity |
+| recurso | Node | **Device** | # Device |
+| estándar (norma) | Constraint | **Contract** | # Standard |
+| estándar (protocolo) | Constraint | **Artifact** | # Protocol |
+| objetivo, capacidad, fase | — | sin cambio | # Goal, # Capability, # Enterprise Phase |
+| servicio | — | sin cambio | # Application Service o # Technology Service |
+| interfaz | — | sin cambio | # Application Service Interface |
+| software, plataforma, rol, conexión | — | sin cambio | # Application, # Equipment, # Post, # Communication Network |
+| flujo sin emisor o receptor | — | BusinessObject | # Information Object |
+
+- El recurso pasa a Device porque en NAFv4.1 el Node de ArchiMate es «# Logical Technology», del nivel lógico.
+- **Prefijo «#»:** en notación ArchiMate, bajo el código de cada caja del lienzo y en la leyenda; en PlantUML, como `«# Node»` en la etiqueta; en el XML, en la propiedad «NAF especialización». En la notación propia no sale.
+- **Un nodo que descompone a otro** es Aggregation (§24.3), no Composition.
+- **Protocolos y normas en P3 (§35.3):** el estándar tiene un atributo **Clase** (Norma o Protocolo; vacío = Norma). La vista P3 admite estándares y la relación «cumple»: una conexión física cumple su protocolo y su norma. En ArchiMate «cumple» pasa a Association.
+- **Importar ficheros anteriores:** la propiedad «NAF tipo» manda, así que no cambia nada. Sin ella siguen valiendo los tipos antiguos (BusinessActor, BusinessFunction, Node, Constraint) y se añade Contract como estándar. Un Artifact ajeno se sigue descartando con aviso.
 
 **Importación:**
 
