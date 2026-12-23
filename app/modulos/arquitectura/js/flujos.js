@@ -7,13 +7,13 @@
    ===================================================================== */
 import { CRITICIDADES, HORIZONTE_DEFECTO, esEnlaceDirecto } from './catalogo.js';
 
-const porCodigo = (a, b) => String(a.codigo || a.id).localeCompare(String(b.codigo || b.id), 'es', { numeric: true });
+export const porCodigo = (a, b) => String(a.codigo || a.id).localeCompare(String(b.codigo || b.id), 'es', { numeric: true });
 const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
-const etiqueta = e => `${e.codigo || e.id} «${e.nombre}»`;
+export const etiqueta = e => `${e.codigo || e.id} «${e.nombre}»`;
 const RECURSOS = ['recurso', 'plataforma'];
 
 /* Índice de relaciones vivas (los dos extremos existen y no están retirados), por tipo y extremo. */
-function indice(M) {
+export function indice(M) {
   const vivo = id => { const e = M.elementos.get(id); return e && e.estado !== 'Retirado' ? e : null; };
   const sale = new Map(), entra = new Map();
   const poner = (m, k, r) => { const l = m.get(k); if (l) l.push(r); else m.set(k, [r]); };
@@ -55,7 +55,10 @@ export function catalogoFlujos(M) {
 const estadoRutas = n => n === 0 ? 'SIN ASIGNAR' : n === 1 ? '1 ruta' : `${n} rutas (redundante)`;
 export function coberturaFlujos(M) {
   const I = indice(M);
-  return I.flujos().map(f => { const enlaces = I.enlaces(f.id); return { flujo: f, enlaces, estado: estadoRutas(enlaces.length) }; });
+  /* Interno: sus dos nodos están en un mismo recurso; no necesita conexión. */
+  const donde = ids => ids.flatMap(n => I.de('asigna', n).map(r => r.a));
+  const interno = f => { const a = new Set(donde(I.receptores(f))); return donde(I.emisores(f)).some(r => a.has(r)); };
+  return I.flujos().map(f => { const enlaces = I.enlaces(f.id); return { flujo: f, enlaces, estado: !enlaces.length && interno(f.id) ? 'INTERNO' : estadoRutas(enlaces.length) }; });
 }
 
 const rango = f => CRITICIDADES.indexOf(atributo(f, 'criticidad'));
@@ -127,8 +130,8 @@ export function enlacesDirectos(M) {
 }
 
 /* ---------- Operaciones (escriben en el almacén; devuelven los cambios para un único paso de deshacer) ---------- */
-const alta = (doc, obj, extra = {}) => ({ clave: (doc === 'relacion' ? 'rel:' : 'elem:') + obj.id, doc, antes: undefined, despues: obj, ...extra });
-const baja = r => ({ clave: 'rel:' + r.id, doc: 'relacion', antes: { ...r }, despues: undefined });
+export const alta = (doc, obj, extra = {}) => ({ clave: (doc === 'relacion' ? 'rel:' : 'elem:') + obj.id, doc, antes: undefined, despues: obj, ...extra });
+export const baja = r => ({ clave: 'rel:' + r.id, doc: 'relacion', antes: { ...r }, despues: undefined });
 
 /* Flujo nuevo de `emisor` a `receptor` (nodos); si entre ellos no hay needline («intercambia con»), la crea. */
 export async function crearFlujo(almacen, { datos, emisor, receptor }) {

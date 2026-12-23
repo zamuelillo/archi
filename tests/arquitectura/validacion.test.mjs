@@ -26,7 +26,7 @@ test('recurso sin servicio', () => {
   }
   const m = modelo([el('S-1', 'servicio'), el('A-1', 'actividad'), el('C-1', 'capacidad'), el('R-1', 'recurso'), el('R-2', 'rol')],
     [rel('1', 'soporta', 'S-1', 'A-1'), rel('2', 'contribuye', 'A-1', 'C-1'), rel('3', 'implementa', 'R-1', 'S-1'), rel('4', 'realiza', 'R-2', 'A-1')]);
-  assert.deepEqual(validar(m, { requisitosDe: () => ['REQ-1'] }), []);
+  assert.deepEqual(reglas(validar(m, { requisitosDe: () => ['REQ-1'] })), ['realizacion-directa']);
 });
 
 test('actividad sin capacidad', () => {

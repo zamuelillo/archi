@@ -2,6 +2,7 @@
 import { relacionPermitida } from './modelo.js';
 import { esEnlaceDirecto } from './catalogo.js';
 import { bloqueantes } from './flujos.js';
+import { huecos } from './asignacion.js';
 
 const porCodigo = (a, b) => String(a.codigo).localeCompare(String(b.codigo), 'es', { numeric: true });
 const etiqueta = e => `${e.codigo} «${e.nombre}»`;
@@ -19,9 +20,6 @@ export function validar(M, { requisitosDe = () => [], exigirRequisitoEnServicios
 
   reglaEl('servicio-sin-actividad', ['servicio'], 'aviso', e => !sale(e.id, 'soporta'),
     e => `El servicio ${etiqueta(e)} no soporta ninguna actividad.`);
-  reglaEl('recurso-sin-servicio', ['recurso', 'software', 'plataforma', 'rol'], 'aviso',
-    e => !sale(e.id, 'implementa') && !sale(e.id, 'realiza'),
-    e => `${etiqueta(e)} no implementa ningún servicio ni realiza ninguna actividad.`);
   reglaEl('actividad-sin-capacidad', ['actividad'], 'aviso', e => !sale(e.id, 'contribuye'),
     e => `La actividad ${etiqueta(e)} no contribuye a ninguna capacidad.`);
   reglaEl('sin-capa-c3', ['servicio', 'software', 'recurso', 'plataforma'], 'aviso', e => !e.capaC3,
@@ -54,7 +52,7 @@ export function validar(M, { requisitosDe = () => [], exigirRequisitoEnServicios
     reglaEl('servicio-sin-requisito', ['servicio'], 'aviso', e => !(requisitosDe(e.id) || []).length,
       e => `El servicio ${etiqueta(e)} no está trazado a ningún requisito.`);
   }
-  out.push(...bloqueantes(M));
+  out.push(...huecos(M), ...bloqueantes(M));
   return out;
 }
 
