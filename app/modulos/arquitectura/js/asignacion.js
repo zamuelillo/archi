@@ -6,7 +6,7 @@
    - huecos: avisos (no bloquean) de lo que falta por asignar.
    - asignarActividad, asignarNodo: escriben en el almacén y devuelven los cambios para un único paso de deshacer.
    ===================================================================== */
-import { esExterno, CAPAS_FUNCION } from './catalogo.js';
+import { esExterno, llevaInformacion, CAPAS_FUNCION } from './catalogo.js';
 import { relacionPermitida } from './modelo.js';
 import { indice, alta, baja, porCodigo, etiqueta } from './flujos.js';
 
@@ -79,7 +79,7 @@ export function huecos(M) {
     for (const a of I.vivos('actividad')) if (!tieneHijos(a) && !cubierto(a, x => realizadores(I, x.id).size > 0)) poner('actividad-sin-recurso', a, `Ningún recurso realiza la actividad ${etiqueta(a)}.`);
     for (const n of I.vivos('nodo')) if (!esExterno(n) && !tieneHijos(n) && !cubierto(n, x => I.hacia('asigna', x.id).length > 0)) poner('nodo-sin-recurso', n, `El nodo ${etiqueta(n)} no está asignado a ningún recurso.`);
   }
-  const conFlujos = new Set(I.conexiones().filter(k => I.transportados(k.id).length).flatMap(k => I.extremos(k.id)));
+  const conFlujos = new Set(I.conexiones().filter(k => I.transportados(k.id).length || !llevaInformacion(k)).flatMap(k => I.extremos(k.id)));
   const util = r => conFlujos.has(r.id) || I.desde('asigna', r.id).length > 0 || ['implementa', 'realiza', 'ejecuta'].some(t => I.hacia(t, r.id).length > 0);
   for (const r of I.recursos) if (!esExterno(r) && !tieneHijos(r) && !cubierto(r, util)) poner('recurso-sin-servicio', r, `${etiqueta(r)} no tiene asignación lógica: no implementa ningún servicio, no realiza ninguna actividad ni ejecuta ninguna función, no aloja ningún nodo ni lleva flujos.`);
 

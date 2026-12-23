@@ -16,6 +16,7 @@ const MACRO = {
   BusinessRole: 'Business_Role', BusinessProcess: 'Business_Process', BusinessObject: 'Business_Object', Contract: 'Business_Contract',
   ApplicationComponent: 'Application_Component', ApplicationService: 'Application_Service', ApplicationInterface: 'Application_Interface',
   Device: 'Technology_Device', Artifact: 'Technology_Artifact', TechnologyService: 'Technology_Service', CommunicationNetwork: 'Technology_CommunicationNetwork',
+  TechnologyInterface: 'Technology_Interface', DistributionNetwork: 'Physical_DistributionNetwork',
   ApplicationProcess: 'Application_Process', TechnologyProcess: 'Technology_Process',
   Equipment: 'Physical_Equipment', Plateau: 'Implementation_Plateau',
 };

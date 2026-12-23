@@ -263,3 +263,35 @@ test('sin «NAF tipo»: Application/Technology Process → función con su capa;
   assert.deepEqual(l.elementos.map(e => [e.tipo, e['at:capaFuncion']]), [['funcion', 'Aplicación'], ['funcion', 'Tecnología'], ['actividad', undefined], ['software', undefined], ['recurso', undefined]]);
   assert.deepEqual(l.relaciones.map(r => r.motivo || r.tipo), ['ejecuta', 'ejecuta', 'realiza', 'realiza']);
 });
+
+/* Un equipo con interfaz técnica, una aplicación con la suya y una conexión de cada clase de red. */
+function modeloInterfaces() {
+  const elementos = new Map(), relaciones = new Map();
+  const el = (tipo, id, atributos = {}) => elementos.set(id, { id, tipo, codigo: id, nombre: 'N ' + id, descripcion: '', capaC3: '', estado: 'Propuesto', atributos, rev: 1 });
+  el('recurso', 'REC-1'); el('software', 'SW-1'); el('plataforma', 'PLT-1');
+  el('interfazRecurso', 'IFR-1', { naturaleza: 'Señal', medio: 'RJ45', formato: 'IPv6' }); el('interfazRecurso', 'IFR-2', { capaInterfaz: 'Aplicación' }); el('interfazRecurso', 'IFR-3');
+  el('conexion', 'CNX-1'); el('conexion', 'CNX-2', { naturaleza: 'Energía' }); el('conexion', 'CNX-3', { naturaleza: 'Mecánica' });
+  const rel = (id, tipo, de, a) => relaciones.set(id, { id, tipo, de, a });
+  rel('o1', 'ofrece', 'REC-1', 'IFR-1'); rel('o2', 'ofrece', 'SW-1', 'IFR-2'); rel('o3', 'ofrece', 'PLT-1', 'IFR-3'); rel('u1', 'usa', 'CNX-1', 'IFR-1');
+  rel('c1', 'conecta', 'REC-1', 'CNX-1'); rel('c2', 'conecta', 'CNX-1', 'SW-1');
+  return { elementos, relaciones, vistas: new Map([['V', { id: 'V', codigoNaf: 'P3', nombre: 'P3', estado: 'Propuesto', elementos: [...elementos.keys()], posiciones: {} }]]) };
+}
+
+test('interfaz de recurso y redes: tipo, especialización y relaciones', () => {
+  const M = modeloInterfaces(), t = id => tipoArchimate(M.elementos.get(id)), r = id => relacionArchimate(M.relaciones.get(id), M);
+  assert.deepEqual(['IFR-1', 'IFR-2', 'CNX-1', 'CNX-2', 'CNX-3'].map(t), ['TechnologyInterface', 'ApplicationInterface', 'CommunicationNetwork', 'DistributionNetwork', 'DistributionNetwork']);
+  assert.deepEqual(['IFR-1', 'IFR-2', 'CNX-2'].map(id => especialidad(M.elementos.get(id))), ['# Technology Interface', '# Application Interface', '# Distribution Network']);
+  assert.deepEqual(['o1', 'o2', 'o3', 'u1', 'c2'].map(r), ['Composition', 'Composition', 'Association', 'Association', 'Association']);
+});
+
+test('ida y vuelta: interfaces, sus atributos y la naturaleza de la conexión', () => {
+  const M = modeloInterfaces(), l = libroDeArchimate(xmlAArbol(exportarArchimate(M).xml), vacio()), de = c => l.elementos.find(e => e.codigo === c);
+  assert.ok([...l.elementos, ...l.relaciones].every(x => !x.motivo));
+  assert.deepEqual([de('IFR-1').tipo, de('IFR-1')['at:naturaleza'], de('IFR-1')['at:medio'], de('IFR-1')['at:formato'], de('IFR-2')['at:capaInterfaz'], de('CNX-3')['at:naturaleza']], ['interfazRecurso', 'Señal', 'RJ45', 'IPv6', 'Aplicación', 'Mecánica']);
+  assert.deepEqual(l.relaciones.map(x => [x.tipo, x.origen, x.destino]).sort(), [...M.relaciones.values()].map(x => [x.tipo, x.de, x.a]).sort());
+});
+
+test('ajenas: DistributionNetwork entra como conexión de Energía y las interfaces siguen siendo de servicio', () => {
+  const l = libroDeArchimate(minimo([['n', 'DistributionNetwork'], ['i', 'ApplicationInterface'], ['j', 'TechnologyInterface']], ''), vacio());
+  assert.deepEqual(l.elementos.map(e => [e.tipo, e['at:naturaleza']]), [['conexion', 'Energía'], ['interfaz', undefined], ['interfaz', undefined]]);
+});

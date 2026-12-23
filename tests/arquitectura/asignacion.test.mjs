@@ -130,3 +130,9 @@ test('función nueva: una alta de elemento y dos de relación, que se deshacen y
   assert.equal(await D.deshacer(), true); assert.equal(A.modelo().elementos.size, 2); assert.deepEqual(rels(), []);
   assert.equal(await D.rehacer(), true); assert.equal(rels().length, 2);
 });
+
+test('los extremos de una conexión mecánica cuentan como usados', () => {
+  const M = modelo('R1 W1 K1', ...cnx('K1', 'R1', 'W1'));
+  assert.deepEqual(lista(M), ['recurso-sin-servicio:R1', 'recurso-sin-servicio:W1']);
+  M.elementos.get('K1').atributos.naturaleza = 'Mecánica'; assert.deepEqual(lista(M), []);
+});

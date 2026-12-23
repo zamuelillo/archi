@@ -1,16 +1,15 @@
 /* =====================================================================
    Vértice · Arquitectura — flujos de información (L3) y conexiones físicas (P3), sin DOM.
    Un flujo es un elemento «informacion»: su nodo origen lo «emite», su nodo destino lo «recibe», y las conexiones
-   que lo llevan lo «transportan». Una conexión «se conecta con» exactamente dos recursos o plataformas.
+   que lo llevan lo «transportan». Una conexión «se conecta con» exactamente dos recursos, plataformas o aplicaciones.
    - catalogoFlujos, coberturaFlujos, impactoConexiones: las tablas de la pantalla Flujos.
    - bloqueantes: errores que impiden enviar a revisión o aprobar una L3/P3.
    ===================================================================== */
-import { CRITICIDADES, HORIZONTE_DEFECTO, esEnlaceDirecto } from './catalogo.js';
+import { CRITICIDADES, HORIZONTE_DEFECTO, COMPONENTES, llevaInformacion, esEnlaceDirecto } from './catalogo.js';
 
 export const porCodigo = (a, b) => String(a.codigo || a.id).localeCompare(String(b.codigo || b.id), 'es', { numeric: true });
 const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
 export const etiqueta = e => `${e.codigo || e.id} «${e.nombre}»`;
-const RECURSOS = ['recurso', 'plataforma'];
 
 /* Índice de relaciones vivas (los dos extremos existen y no están retirados), por tipo y extremo. */
 export function indice(M) {
@@ -26,7 +25,7 @@ export function indice(M) {
     receptores: f => de('recibe', f).map(r => r.a).filter(id => el(id).tipo === 'nodo'),
     enlaces: f => a('transporta', f).map(r => el(r.de)).filter(e => e.tipo === 'conexion').sort(porCodigo),
     transportados: k => de('transporta', k).map(r => el(r.a)).filter(e => e.tipo === 'informacion').sort(porCodigo),
-    extremos: k => [...a('conecta', k).map(r => r.de), ...de('conecta', k).map(r => r.a)].filter(id => RECURSOS.includes(el(id).tipo)),
+    extremos: k => [...a('conecta', k).map(r => r.de), ...de('conecta', k).map(r => r.a)].filter(id => COMPONENTES.includes(el(id).tipo)),
     needline: (x, y) => [...de('intercambia', x).filter(r => r.a === y), ...de('intercambia', y).filter(r => r.a === x)][0]?.id || null,
     flujos: () => [...M.elementos.values()].filter(e => e.tipo === 'informacion' && e.estado !== 'Retirado').sort(porCodigo),
     conexiones: () => [...M.elementos.values()].filter(e => e.tipo === 'conexion' && e.estado !== 'Retirado').sort(porCodigo),
@@ -67,11 +66,11 @@ export function impactoConexiones(M) {
   const conexiones = I.conexiones().map(k => {
     const flujos = I.transportados(k.id);
     const siCae = flujos.filter(f => I.enlaces(f.id).length === 1).sort((a, b) => rango(b) - rango(a) || porCodigo(a, b));
-    return { conexion: k, extremos: I.extremos(k.id).map(id => M.elementos.get(id)), flujos, huerfano: !flujos.length, siCae };
+    return { conexion: k, extremos: I.extremos(k.id).map(id => M.elementos.get(id)), flujos, huerfano: !flujos.length && llevaInformacion(k), siCae };
   });
   const justificados = new Set(conexiones.filter(c => !c.huerfano).flatMap(c => c.extremos.map(e => e.id)));
   const enP3 = new Set([...M.vistas.values()].filter(v => v.codigoNaf === 'P3').flatMap(v => v.elementos || []));
-  const recursosHuerfanos = [...enP3].map(id => I.vivo(id)).filter(e => e && RECURSOS.includes(e.tipo) && !justificados.has(e.id)).sort(porCodigo);
+  const recursosHuerfanos = [...enP3].map(id => I.vivo(id)).filter(e => e && COMPONENTES.includes(e.tipo) && !justificados.has(e.id)).sort(porCodigo);
   return { conexiones, recursosHuerfanos };
 }
 
@@ -113,7 +112,7 @@ export function bloqueantes(M) {
 
   for (const k of I.conexiones()) {
     const ex = I.extremos(k.id);
-    if (ex.length !== 2) poner('conexion-mal-formada', k, `La conexión ${etiqueta(k)} tiene ${ex.length} extremo${ex.length === 1 ? '' : 's'}; debe unir exactamente dos recursos o plataformas.`, ex);
+    if (ex.length !== 2) poner('conexion-mal-formada', k, `La conexión ${etiqueta(k)} tiene ${ex.length} extremo${ex.length === 1 ? '' : 's'}; debe unir exactamente dos recursos, plataformas o aplicaciones.`, ex);
   }
   return out;
 }

@@ -26,7 +26,7 @@ export function tablasFlujos(M) {
     catalogo: cat.map(f => ({ id: f.id, escenario: f.escenario, celdas: [f.codigo || f.id, f.nombre, nom(f.origen), nom(f.destino), f.sentido, f.contenido, f.needline || '—', f.criticidad, f.periodicidad, f.latencia, f.volumen, f.clasificacion, f.escenario, f.horizonte] })),
     cobertura: cob.map(c => { const fila = cat.find(x => x.id === c.flujo.id); return { id: c.flujo.id, estado: c.estado, celdas: [cod(c.flujo), c.flujo.nombre, `${cod(fila?.origen)} → ${cod(fila?.destino)}`, c.flujo.atributos?.criticidad || '', c.enlaces.map(cod).join(', ') || '—', c.estado] }; }),
     impacto: imp.conexiones.map(c => ({ id: c.conexion.id, huerfano: c.huerfano, grave: c.siCae.some(f => GRAVES.has(f.atributos?.criticidad)),
-      celdas: [nom(c.conexion), c.extremos.map(cod).join(' – ') || '—', c.conexion.atributos?.medio || '', c.flujos.map(cod).join(', ') || '—', c.huerfano ? 'HUÉRFANO' : `${c.flujos.length} flujo${c.flujos.length === 1 ? '' : 's'}`,
+      celdas: [nom(c.conexion), c.extremos.map(cod).join(' – ') || '—', c.conexion.atributos?.medio || '', c.flujos.map(cod).join(', ') || '—', c.huerfano ? 'HUÉRFANO' : !c.flujos.length ? c.conexion.atributos.naturaleza : `${c.flujos.length} flujo${c.flujos.length === 1 ? '' : 's'}`,
         c.siCae.map(f => `${cod(f)} (${f.atributos?.criticidad || 'sin criticidad'})`).join(', ') || '—'] })),
     recursosHuerfanos: imp.recursosHuerfanos,
     calidad: cal.map(b => ({ id: b.elemento, celdas: [REGLA[b.regla] || b.regla, nom(M.elementos.get(b.elemento)), b.texto] })),
@@ -58,7 +58,7 @@ export function pintarFlujos(cont, { M, estado, puede, acciones }) {
       f => puede ? b('data-asignar', f.id, 'Asignar') : b('data-ir', f.id, 'Ver'));
   } else if (p === 'impacto') {
     cuerpo = tabla(T.impacto, CAB.impacto, (f, c, i) => td(c, i === 4 && f.huerfano ? 'aviso-fl' : i === 5 ? 'si-cae' + (f.grave ? ' critico' : '') : ''), f => b('data-ir', f.id, 'Ver'))
-      + `<h4>Recursos y plataformas sin ningún flujo</h4>${T.recursosHuerfanos.length ? `<ul id="fl-recursos-huerfanos">${T.recursosHuerfanos.map(e => `<li>HUÉRFANO · ${esc(nom(e))} ${b('data-ir', e.id, 'Ver')}</li>`).join('')}</ul>` : '<p class="muted small">Ninguno.</p>'}`;
+      + `<h4>Recursos, plataformas y aplicaciones sin ningún flujo</h4>${T.recursosHuerfanos.length ? `<ul id="fl-recursos-huerfanos">${T.recursosHuerfanos.map(e => `<li>HUÉRFANO · ${esc(nom(e))} ${b('data-ir', e.id, 'Ver')}</li>`).join('')}</ul>` : '<p class="muted small">Ninguno.</p>'}`;
   } else {
     cuerpo = `<p class="small">${T.calidad.length ? `${T.calidad.length} bloqueante${T.calidad.length === 1 ? '' : 's'}: impiden enviar a revisión o aprobar las vistas L3 y P3 donde están.` : 'Sin bloqueantes.'}</p>`
       + tabla(T.calidad, CAB.calidad, (f, c) => td(c), f => M.elementos.has(f.id) ? b('data-ir', f.id, 'Ver') : '');

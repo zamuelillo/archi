@@ -27,7 +27,7 @@ const ICONOS_AM = {
   Goal: [c(8, 8, 6.5), c(8, 8, 3.5), c(8, 8, 0.8)],
   Plateau: [p('M5 4h9M3.5 8h9M2 12h9')],
   ApplicationService: [r(1, 4, 14, 8, 4)], TechnologyService: [r(1, 4, 14, 8, 4)], BusinessService: [r(1, 4, 14, 8, 4)],
-  ApplicationInterface: [c(11, 8, 3.5), p('M1 8h6.5')],
+  ApplicationInterface: [c(11, 8, 3.5), p('M1 8h6.5')], TechnologyInterface: [c(11, 8, 3.5), p('M1 8h6.5')],
   Grouping: [r(1, 5, 14, 9), p('M1 5V2h8v3')],
   BusinessRole: [p('M4 4h8M4 12h8M4 4a2 4 0 0 0 0 8'), ['ellipse', { cx: 12, cy: 8, rx: 2, ry: 4 }]],
   BusinessProcess: [p('M1 6h8V3l6 5-6 5v-3H1z')], ApplicationProcess: [p('M1 6h8V3l6 5-6 5v-3H1z')], TechnologyProcess: [p('M1 6h8V3l6 5-6 5v-3H1z')],
@@ -35,6 +35,7 @@ const ICONOS_AM = {
   ApplicationComponent: [r(4, 2, 11, 12), r(1.5, 4.5, 5, 2.5), r(1.5, 9, 5, 2.5)],
   Device: [r(2, 2, 12, 9, 1.5), p('M4 11l-3 3h14l-3-3')], Artifact: [p('M3 1h7l3 3v11H3zM10 1v3h3')],
   Equipment: [c(6, 10, 4), c(11.5, 4.5, 2.8)],
+  DistributionNetwork: [p('M1 8h14M4 5L1 8l3 3M12 5l3 3-3 3')],
   CommunicationNetwork: [p('M1 12L5 4h9l-4 8z'), c(5, 4, 1.4), c(14, 4, 1.4), c(10, 12, 1.4), c(1, 12, 1.4)],
 };
 function icono(tipo) {

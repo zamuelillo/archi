@@ -32,6 +32,9 @@ test('PlantUML dibuja la demo en las dos notaciones', async t => {
   e('zR', 'recurso', { ambito: 'Externo' }); e('zW', 'software'); e('zL', 'rol'); e('zF1', 'funcion'); e('zF2', 'funcion', { capaFuncion: 'Aplicación' }); e('zF3', 'funcion', { capaFuncion: 'Negocio' }); e('zA', 'actividad');
   [['ejecuta', 'zR', 'zF1'], ['ejecuta', 'zW', 'zF2'], ['ejecuta', 'zL', 'zF3'], ['realiza', 'zF1', 'zA'], ['realiza', 'zR', 'zA']].forEach(([tipo, de, a], i) => M.relaciones.set('z' + i, { id: 'z' + i, tipo, de, a }));
   M.vistas.set('zV', { id: 'zV', codigoNaf: 'L4-P4', nombre: 'Tres capas', estado: 'Propuesto', elementos: ['zR', 'zW', 'zL', 'zF1', 'zF2', 'zF3', 'zA'] });
+  e('zI', 'interfazRecurso'); e('zJ', 'interfazRecurso', { capaInterfaz: 'Aplicación' }); e('zK', 'conexion', { naturaleza: 'Energía' });
+  [['ofrece', 'zR', 'zI'], ['ofrece', 'zW', 'zJ'], ['conecta', 'zR', 'zK'], ['conecta', 'zK', 'zW'], ['usa', 'zK', 'zI']].forEach(([tipo, de, a], i) => M.relaciones.set('y' + i, { id: 'y' + i, tipo, de, a }));
+  M.vistas.set('zU', { id: 'zU', codigoNaf: 'P3', nombre: 'Interfaces', estado: 'Propuesto', elementos: ['zR', 'zW', 'zI', 'zJ', 'zK'] });
   for (const notacion of ['naf', 'archimate']) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puml-')), f = path.join(dir, 'demo.puml');
     fs.writeFileSync(f, exportarPlantuml(M, { notacion, proyecto: 'Demo', fecha: '2026-12-21', requisitosDe: () => ['REQ-1'] }).texto);

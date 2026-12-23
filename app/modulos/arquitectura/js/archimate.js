@@ -17,7 +17,7 @@ export const NS_XSI = 'http://www.w3.org/2001/XMLSchema-instance';
 export const TIPO_ARCHIMATE = {
   objetivo: 'Goal', capacidad: 'Capability', fase: 'Plateau', servicio: 'ApplicationService', interfaz: 'ApplicationInterface',
   nodo: 'Grouping', actividad: 'BusinessProcess', informacion: 'Flow', software: 'ApplicationComponent', recurso: 'Device',
-  plataforma: 'Equipment', rol: 'BusinessRole', funcion: 'TechnologyProcess', conexion: 'CommunicationNetwork', estandar: 'Contract',
+  plataforma: 'Equipment', rol: 'BusinessRole', funcion: 'TechnologyProcess', interfazRecurso: 'TechnologyInterface', conexion: 'CommunicationNetwork', estandar: 'Contract',
 };
 export const CAPA_ARCHIMATE = {
   Capability: 'estrategia', Goal: 'motivacion', Outcome: 'motivacion', Constraint: 'motivacion', Principle: 'motivacion',
@@ -25,7 +25,7 @@ export const CAPA_ARCHIMATE = {
   BusinessInterface: 'negocio', BusinessObject: 'negocio', Contract: 'negocio',
   ApplicationComponent: 'aplicacion', ApplicationService: 'aplicacion', ApplicationInterface: 'aplicacion', ApplicationProcess: 'aplicacion',
   Node: 'tecnologia', Device: 'tecnologia', SystemSoftware: 'tecnologia', TechnologyService: 'tecnologia', TechnologyInterface: 'tecnologia', TechnologyProcess: 'tecnologia',
-  CommunicationNetwork: 'tecnologia', Path: 'tecnologia', Equipment: 'tecnologia', Facility: 'tecnologia', Artifact: 'tecnologia',
+  CommunicationNetwork: 'tecnologia', DistributionNetwork: 'tecnologia', Path: 'tecnologia', Equipment: 'tecnologia', Facility: 'tecnologia', Artifact: 'tecnologia',
   Plateau: 'implementacion',
 };
 const CAPAS_TECNOLOGIA = ['Core Enterprise Services', 'Communications Services'];
@@ -33,22 +33,25 @@ const CAPAS_TECNOLOGIA = ['Core Enterprise Services', 'Communications Services']
 /* La capa de una función de recurso decide su Process (NAFv4.1 §37.3). */
 const PROCESO = { 'Aplicación': 'ApplicationProcess', Negocio: 'BusinessProcess' };
 const CAPA_DE_PROCESO = { ApplicationProcess: 'Aplicación', TechnologyProcess: 'Tecnología' };
+const REDES = { 'Energía': 'DistributionNetwork', 'Mecánica': 'DistributionNetwork' };
 const esProtocolo = e => e?.tipo === 'estandar' && e.atributos?.clase === 'Protocolo';
 export function tipoArchimate(e) {
   if (e?.tipo === 'servicio' && CAPAS_TECNOLOGIA.includes(e.capaC3)) return 'TechnologyService';
   if (esProtocolo(e)) return 'Artifact';
   if (e?.tipo === 'funcion') return PROCESO[e.atributos?.capaFuncion] || 'TechnologyProcess';
+  if (e?.tipo === 'interfazRecurso') return e.atributos?.capaInterfaz === 'Aplicación' ? 'ApplicationInterface' : 'TechnologyInterface';
+  if (e?.tipo === 'conexion') return REDES[e.atributos?.naturaleza] || TIPO_ARCHIMATE.conexion;
   return TIPO_ARCHIMATE[e?.tipo] || 'Grouping';
 }
 const ESPECIALIDAD = {
   objetivo: 'Goal', capacidad: 'Capability', fase: 'Enterprise Phase', servicio: 'Application Service', interfaz: 'Application Interface',
   nodo: 'Node', actividad: 'Operational Activity', informacion: 'Information Object', software: 'Application', recurso: 'Device',
-  plataforma: 'Equipment', rol: 'Post', conexion: 'Communication Network', estandar: 'Standard',
+  plataforma: 'Equipment', rol: 'Post', estandar: 'Standard',
 };
 /* Nombre de la especialización en la guía, con su «#»: «# Node». */
 export function especialidad(e) {
   if (tipoArchimate(e) === 'TechnologyService') return '# Technology Service';
-  if (e?.tipo === 'funcion') return '# ' + tipoArchimate(e).replace('Process', ' Process');
+  if (['funcion', 'interfazRecurso', 'conexion'].includes(e?.tipo)) return '# ' + tipoArchimate(e).replace(/(?!^)([A-Z])/g, ' $1');
   return '# ' + (esProtocolo(e) ? 'Protocol' : ESPECIALIDAD[e?.tipo] || 'Grouping');
 }
 
@@ -60,6 +63,7 @@ const REL_ARCHIMATE = {
   implementa: { Realization: ['ApplicationComponent|ApplicationService', 'Device|TechnologyService'] },
   realiza: { Assignment: ['BusinessRole|BusinessProcess'], Serving: ['TechnologyProcess|BusinessProcess', 'ApplicationProcess|BusinessProcess', 'BusinessProcess|BusinessProcess'] },
   ejecuta: { Assignment: ['Device|TechnologyProcess', 'Equipment|TechnologyProcess', 'ApplicationComponent|ApplicationProcess', 'BusinessRole|BusinessProcess'] },
+  ofrece: { Composition: ['Device|TechnologyInterface', 'ApplicationComponent|ApplicationInterface'] },
   intercambia: { Flow: ['Grouping|Grouping'] },
 };
 
@@ -146,7 +150,7 @@ const IMPORTA = {
   ApplicationInterface: 'interfaz', TechnologyInterface: 'interfaz', BusinessInterface: 'interfaz',
   BusinessActor: 'nodo', BusinessFunction: 'actividad', BusinessProcess: 'actividad',
   ApplicationComponent: 'software', SystemSoftware: 'software', Node: 'recurso', Device: 'recurso',
-  Equipment: 'plataforma', Facility: 'plataforma', BusinessRole: 'rol', CommunicationNetwork: 'conexion', Path: 'conexion', ApplicationProcess: 'funcion', TechnologyProcess: 'funcion',
+  Equipment: 'plataforma', Facility: 'plataforma', BusinessRole: 'rol', CommunicationNetwork: 'conexion', DistributionNetwork: 'conexion', Path: 'conexion', ApplicationProcess: 'funcion', TechnologyProcess: 'funcion',
   Constraint: 'estandar', Principle: 'estandar', Contract: 'estandar',
 };
 
@@ -190,7 +194,7 @@ export function libroDeArchimate(arbol, M) {
     }
     const c = codigo(pr, tipo);
     porId.set(n.atributos.identifier, { codigo: c, tipo });
-    fe({ tipo, codigo: c, nombre: nom, descripcion: txt(hijo(n, 'documentation')), capa: pr.get('Capa C3') || '', ...(tipo === 'funcion' && !pr.get('NAF tipo') ? { 'at:capaFuncion': CAPA_DE_PROCESO[t] } : {}), ...atributosDe(pr, tipo) });
+    fe({ tipo, codigo: c, nombre: nom, descripcion: txt(hijo(n, 'documentation')), capa: pr.get('Capa C3') || '', ...(tipo === 'funcion' && !pr.get('NAF tipo') ? { 'at:capaFuncion': CAPA_DE_PROCESO[t] } : {}), ...(t === 'DistributionNetwork' ? { 'at:naturaleza': 'Energía' } : {}), ...atributosDe(pr, tipo) });
   }
 
   /* Needlines: una por par de nodos (en cualquier sentido), contando las del modelo. */

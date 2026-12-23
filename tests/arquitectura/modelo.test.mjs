@@ -174,13 +174,13 @@ test('flujos y conexiones: relaciones admitidas y atributos', () => {
   for (const [r, d, a, ok] of [['emite', 'nodo', 'informacion', true], ['emite', 'informacion', 'nodo', false], ['recibe', 'informacion', 'nodo', true],
     ['transporta', 'conexion', 'informacion', true], ['conecta', 'recurso', 'conexion', true], ['conecta', 'conexion', 'plataforma', true],
     ['conecta', 'recurso', 'recurso', false], ['conecta', 'plataforma', 'recurso', false]]) assert.equal(relacionPermitida(r, d, a), ok, `${r} ${d}→${a}`);
-  assert.deepEqual(VISTAS.P3.tipos, ['recurso', 'plataforma', 'conexion', 'estandar']);
+  assert.deepEqual(VISTAS.P3.tipos, ['recurso', 'software', 'plataforma', 'conexion', 'interfazRecurso', 'estandar']);
   assert.deepEqual(HORIZONTES, ['Actual', 'Objetivo', 'Actual y objetivo']);
   assert.deepEqual(CRITICIDADES, ['Baja', 'Media', 'Alta', 'Crítica']);
   assert.deepEqual(CLASIFICACIONES, ['SIN CLASIFICAR', 'DIFUSIÓN LIMITADA', 'CONFIDENCIAL', 'RESERVADO', 'SECRETO']);
   assert.deepEqual(SENTIDOS, ['unidireccional', 'bidireccional']);
   assert.deepEqual(ATRIBUTOS.informacion.map(a => a.clave), ['contenido', 'sentido', 'criticidad', 'periodicidad', 'latencia', 'volumen', 'clasificacion', 'escenario', 'horizonte']);
-  assert.deepEqual(ATRIBUTOS.conexion.map(a => a.clave), ['medio', 'capacidad', 'horizonte']);
+  assert.deepEqual(ATRIBUTOS.conexion.map(a => a.clave), ['naturaleza', 'medio', 'capacidad', 'horizonte']);
   const M = modelo([el('R-1', 'recurso'), el('R-2', 'plataforma'), el('K-1', 'conexion')], [rel('X1', 'conecta', 'R-1', 'R-2'), rel('X2', 'conecta', 'R-1', 'K-1')]);
   assert.equal(esEnlaceDirecto(M.relaciones.get('X1'), M), true);
   assert.equal(esEnlaceDirecto(M.relaciones.get('X2'), M), false);
@@ -201,4 +201,12 @@ test('la cadena sube del recurso a la capacidad por la función', () => {
   assert.deepEqual(cadena(M, 'NOD-1').arriba, [], 'asignar un nodo no lo mete en la cadena');
   for (const r of M.relaciones.values()) assert.ok(relacionPermitida(r.tipo, M.elementos.get(r.de).tipo, M.elementos.get(r.a).tipo), r.tipo);
   assert.equal(relacionPermitida('ejecuta', 'conexion', 'funcion'), false); assert.equal(relacionPermitida('asigna', 'recurso', 'nodo'), false);
+});
+
+test('solo un componente ofrece una interfaz de recurso y solo una conexión la usa', () => {
+  for (const c of ['recurso', 'software', 'plataforma']) assert.ok(relacionPermitida('ofrece', c, 'interfazRecurso'), c);
+  for (const c of ['rol', 'nodo', 'conexion', 'interfaz']) assert.equal(relacionPermitida('ofrece', c, 'interfazRecurso'), false, c);
+  assert.ok(relacionPermitida('usa', 'conexion', 'interfazRecurso')); assert.equal(relacionPermitida('usa', 'recurso', 'interfazRecurso'), false); assert.equal(relacionPermitida('usa', 'conexion', 'interfaz'), false);
+  assert.ok(relacionPermitida('cumple', 'interfazRecurso', 'estandar')); assert.ok(relacionPermitida('conecta', 'software', 'conexion') && relacionPermitida('conecta', 'conexion', 'software'));
+  assert.equal(relacionPermitida('conecta', 'software', 'software'), false);
 });

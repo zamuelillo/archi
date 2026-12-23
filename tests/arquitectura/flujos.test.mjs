@@ -188,3 +188,14 @@ test('convertir: la conexión entra en todas las P3 que tienen sus dos extremos'
   assert.equal(await D.deshacer(), true); assert.deepEqual([en(v1), en(v2)], [false, false]);
   assert.equal(await D.rehacer(), true); assert.deepEqual([en(v1), en(v2), en(v3)], [true, true, false]);
 });
+
+test('software ↔ CNX ↔ software: dos extremos y no está mal formada', () => {
+  const B = constructor(); B.rec('W1', 'software'); B.rec('W2', 'software'); B.cnx('K1', 'W1', 'W2');
+  assert.deepEqual(extremosConexion(B.M, 'K1'), ['W1', 'W2']); assert.deepEqual(reglas(B.M), []);
+});
+
+test('una conexión de energía sin flujos no es huérfana ni lo son sus extremos', () => {
+  const B = constructor(); B.rec('R1'); B.rec('R2'); B.rec('R3'); B.cnx('K1', 'R1', 'R2', { naturaleza: 'Energía' }); B.cnx('K2', 'R2', 'R3'); B.vista('V', 'P3', ['R1', 'R2', 'R3', 'K1', 'K2']);
+  const imp = impactoConexiones(B.M);
+  assert.deepEqual(imp.conexiones.map(c => c.huerfano), [false, true]); assert.deepEqual(imp.recursosHuerfanos.map(e => e.id), ['R3']);
+});

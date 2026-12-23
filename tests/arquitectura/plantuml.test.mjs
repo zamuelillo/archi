@@ -102,3 +102,11 @@ test('L4-P4 en las dos notaciones y «(externo)» en la etiqueta', () => {
   for (const x of ['Technology_Device(e_R1, "«# Device»\\nR1\\nn\\n(externo)")', 'Technology_Process(e_F1,', 'Application_Process(e_F2,', 'Rel_Assignment(e_R1, e_F1, "ejecuta")', 'Rel_Serving(e_F1, e_A1, "realiza")']) assert.ok(am.includes(x), x + '\n' + am);
   assert.ok(naf.includes('rectangle "R1\\nn\\n(externo)" <<recurso>> as e_R1')); assert.ok(naf.includes('rectangle "A1\\nn" <<actividad>>'));
 });
+
+test('interfaz de recurso y red de distribución en ArchiMate', () => {
+  const e = (id, tipo, atributos = {}) => [id, { id, tipo, codigo: id, nombre: 'n', estado: 'Propuesto', atributos }];
+  const M = { elementos: new Map([e('R1', 'recurso'), e('T1', 'interfazRecurso'), e('K1', 'conexion', { naturaleza: 'Energía' })]), relaciones: new Map([['1', { id: '1', tipo: 'ofrece', de: 'R1', a: 'T1' }]]),
+    vistas: new Map([['V', { id: 'V', codigoNaf: 'P3', nombre: 'F', estado: 'Propuesto', elementos: ['R1', 'T1', 'K1'] }]]) };
+  const am = exportarPlantuml(M, { notacion: 'archimate' }).texto;
+  for (const x of ['Technology_Interface(e_T1,', 'Physical_DistributionNetwork(e_K1,', 'Rel_Composition(e_R1, e_T1, "ofrece")']) assert.ok(am.includes(x), x + '\n' + am);
+});
