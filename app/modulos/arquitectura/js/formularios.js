@@ -170,14 +170,15 @@ export const dialogoCerrarLineaBase = nombre => dialogo({
   leer: f => ({ comentario: f.comentario.value }),
 });
 
-/* dialogoExportar({ vista, alcance, notacion, lineas }) → Promise<{ alcance, formato, origen? }|null>.
-   vista: { codigoNaf, nombre } o null (sin vista abierta: solo el proyecto); lineas: [{id, nombre}] cerradas e íntegras (origen del PDF). */
+/* dialogoExportar({ vista, alcance, notacion, lineas, vistas }) → Promise<{ alcance, formato, origen?, vistas? }|null>.
+   vista: { codigoNaf, nombre } o null (sin vista abierta: solo el proyecto); lineas: [{ id, nombre, vistas }] cerradas e íntegras (origen del
+   PDF y del paquete); vistas: [{ id, codigoNaf, nombre, estado }] del estado actual, para elegir las del paquete. */
 const FORMATOS = {
   vista: [['svg', 'Imagen SVG'], ['png', 'Imagen PNG'], ['md', 'Markdown'], ['puml', 'PlantUML (.puml)']],
-  proyecto: [['md', 'Markdown (vistas aprobadas)'], ['archimate', 'ArchiMate (.xml)'], ['puml', 'PlantUML (.puml), todas las vistas'], ['pdf', 'Documento PDF'], ['excel', 'Matriz de trazabilidad (Excel)']],
+  proyecto: [['md', 'Markdown (vistas aprobadas)'], ['archimate', 'ArchiMate (.xml)'], ['pdf', 'Documento PDF'], ['paquete', 'Paquete de diseño (.zip): PDF, PlantUML y fichas de las vistas elegidas'], ['excel', 'Matriz de trazabilidad (Excel)']],
 };
-const CON_NOTACION = ['svg', 'png', 'puml'];
-export function dialogoExportar({ vista = null, alcance = 'proyecto', notacion = 'naf', lineas = [] } = {}) {
+const CON_NOTACION = ['svg', 'png', 'puml', 'paquete'], CON_ORIGEN = ['pdf', 'paquete'];
+export function dialogoExportar({ vista = null, alcance = 'proyecto', notacion = 'naf', lineas = [], vistas = [] } = {}) {
   if (!vista) alcance = 'proyecto';
   const radio = (nombre, valor, texto, marcado, extra = '') => `<label class="f-radio"><input type="radio" name="${nombre}" value="${esc(valor)}"${marcado ? ' checked' : ''}${extra}> ${esc(texto)}</label>`;
   return dialogo({
@@ -187,10 +188,24 @@ export function dialogoExportar({ vista = null, alcance = 'proyecto', notacion =
         ${radio('alcance', 'proyecto', 'Proyecto completo', alcance === 'proyecto')}</fieldset>
       <fieldset class="f" id="f-formatos"><legend>Formato</legend></fieldset>
       <label class="f" id="f-origen" hidden><span>Origen del documento</span><select class="inp" name="origen"><option value="actual">Estado actual (vistas aprobadas)</option>${lineas.map(l => `<option value="${esc(l.id)}">Línea base ${esc(l.nombre)}</option>`).join('')}</select></label>
+      <fieldset class="f" id="f-vistas" hidden><legend>Vistas</legend>
+        <div class="row"><button type="button" class="btn sm" id="f-todas">Todas</button><button type="button" class="btn sm" id="f-ninguna">Ninguna</button></div>
+        <div class="f-lista"></div></fieldset>
       <p class="small muted" id="f-notacion" hidden>Notación: ${notacion === 'archimate' ? 'ArchiMate' : 'NAF'} (la del selector de la barra)</p>`,
     alMontar: f => {
       const actual = () => f.querySelector('input[name="formato"]:checked')?.value;
-      const ajustar = () => { const fm = actual(); f.querySelector('#f-origen').hidden = fm !== 'pdf'; f.querySelector('#f-notacion').hidden = !CON_NOTACION.includes(fm); };
+      const ajustar = () => {
+        const fm = actual(); f.querySelector('#f-origen').hidden = !CON_ORIGEN.includes(fm); f.querySelector('#f-notacion').hidden = !CON_NOTACION.includes(fm); f.querySelector('#f-vistas').hidden = fm !== 'paquete';
+        f.origen.options[0].textContent = fm === 'paquete' ? 'Estado actual' : 'Estado actual (vistas aprobadas)';
+      };
+      /* Las vistas del origen elegido: de una línea base, todas marcadas; del estado actual, las aprobadas. */
+      const listar = () => {
+        const lb = lineas.find(l => l.id === f.origen.value), lista = lb ? lb.vistas : vistas;
+        f.querySelector('.f-lista').innerHTML = lista.map(v => `<label class="f-radio"><input type="checkbox" name="vistas" value="${esc(v.id)}"${lb || v.estado === 'Aprobado' ? ' checked' : ''}> <span>${esc([v.codigoNaf, v.nombre].filter(Boolean).join(' · '))} <span class="muted small">${esc(v.estado)}</span></span></label>`).join('') || '<p class="small muted">No hay vistas.</p>';
+      };
+      const marcar = si => f.querySelectorAll('input[name="vistas"]').forEach(c => { c.checked = si; });
+      f.querySelector('#f-todas').onclick = () => marcar(true); f.querySelector('#f-ninguna').onclick = () => marcar(false);
+      f.origen.onchange = listar; listar();
       const pintar = () => {
         const al = f.querySelector('input[name="alcance"]:checked').value, previo = actual(), lista = FORMATOS[al];
         const elegido = lista.some(([v]) => v === previo) ? previo : lista[0][0];
@@ -204,6 +219,10 @@ export function dialogoExportar({ vista = null, alcance = 'proyecto', notacion =
     leer: f => {
       const alcance = f.querySelector('input[name="alcance"]:checked').value, formato = f.querySelector('input[name="formato"]:checked')?.value;
       if (!formato) return 'Elige un formato';
+      if (formato === 'paquete') {
+        const elegidas = [...f.querySelectorAll('input[name="vistas"]:checked')].map(c => c.value);
+        return elegidas.length ? { alcance, formato, origen: f.origen.value, vistas: elegidas } : 'Elige al menos una vista';
+      }
       return formato === 'pdf' ? { alcance, formato, origen: f.origen.value } : { alcance, formato };
     },
   });

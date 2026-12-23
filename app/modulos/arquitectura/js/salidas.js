@@ -33,6 +33,7 @@ export function crearSalidas({ $, modelo, vistaActual, reqs, colorPor, notacion 
     await cargarScript('jspdf.plugin.autotable.min.js', () => jsPDF.API.autoTable && jsPDF, 'No se pudo cargar el generador de PDF.');
     return jsPDF;
   };
+  const cargarZip = () => cargarScript('jszip.min.js', () => window.JSZip, 'No se pudo cargar el generador de ZIP.');
   /* Descarga un Blob con un <a download>; lo comparten Excel y las exportaciones de vistas. */
   function descargar(blob, nombre) {
     /* En la app de escritorio la vista web no guarda los <a download>: diálogo nativo y escritura en base64. */
@@ -84,18 +85,18 @@ export function crearSalidas({ $, modelo, vistaActual, reqs, colorPor, notacion 
     } catch (e) { falla(e); return []; }
   }
 
-  /* PlantUML (.puml) de la vista actual o de todas las vistas, en la notación del selector; devuelve los avisos (flujos sin extremos). */
-  async function exportarPlantuml(alcance) {
+  /* PlantUML (.puml) de la vista actual, en la notación del selector; devuelve los avisos (flujos sin extremos). */
+  async function exportarPlantuml() {
     try {
-      const v = alcance === 'vista' ? vistaActual() : null; if (alcance === 'vista' && !v) return [];
+      const v = vistaActual(); if (!v) return [];
       const ficha = await PR.leerFicha(io(), P()).catch(() => null), codigo = await codigoProyecto();
       const titulo = [ficha?.codigo, ficha?.nombre].filter(Boolean).join(' · ') || codigo;
-      const { texto, avisos } = textoPlantuml(modelo(), { vistas: v ? [v.id] : null, notacion: notacion(), proyecto: titulo, fecha: new Date().toISOString().slice(0, 10),
+      const { texto, avisos } = textoPlantuml(modelo(), { vistas: [v.id], notacion: notacion(), proyecto: titulo, fecha: new Date().toISOString().slice(0, 10),
         requisitosDe: id => (reqs().get(id)?.refs || []).map(r => String(r).replace(/^req:/, '')) });
-      descargar(new Blob([texto], { type: 'text/plain;charset=utf-8' }), v ? `vista-${nombreFichero(v.codigoNaf, 'X')}-${nombreFichero(v.id, 'vista')}.puml` : `arquitectura-${codigo}.puml`);
+      descargar(new Blob([texto], { type: 'text/plain;charset=utf-8' }), `vista-${nombreFichero(v.codigoNaf, 'X')}-${nombreFichero(v.id, 'vista')}.puml`);
       return avisos;
     } catch (e) { falla(e); return []; }
   }
 
-  return { pintarMatriz, exportarExcel, exportarVista, exportarProyecto, exportarArchimate, exportarPlantuml, cargarXlsx, cargarPdf, descargar, codigoProyecto };
+  return { pintarMatriz, exportarExcel, exportarVista, exportarProyecto, exportarArchimate, exportarPlantuml, cargarXlsx, cargarPdf, cargarZip, descargar, codigoProyecto };
 }

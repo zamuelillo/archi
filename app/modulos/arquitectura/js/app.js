@@ -13,13 +13,14 @@ import { validar, bloqueantesDeVista } from './validacion.js';
 import { formularioElemento, formularioVista, formularioAjustes, dialogoImportar, dialogoAsignar, formularioFlujo, formularioLineaBase, dialogoCerrarLineaBase, dialogoExportar, confirmar, esc } from './formularios.js';
 import { contenidoDocumento } from './documento.js';
 import { pintarPdf } from './pdf.js';
+import { ficherosPaquete } from './paquete.js';
 import { svgAPng } from './exportar.js';
 import { rutaLineasBase, listar as listarLineas, proponer as proponerLinea, cerrar as cerrarLinea, verificar as verificarLinea, comparar as compararLinea, modeloDe } from './lineas-base.js';
 import { pintarLineasBase, libroLineaBase } from './lineas-base-ui.js';
 import { asignarConexiones, crearFlujo, convertirEnlacesDirectos, enlacesDirectos } from './flujos.js';
 import { pintarFlujos, libroFlujos } from './flujos-ui.js';
 import { plantilla as plantillaExcel, leerLibro, analizar as analizarExcel, ejecutar as ejecutarImportacion } from './importar.js';
-import { arbolDeDocumento, libroDeArchimate, ILEGIBLE as ARCHIMATE_ILEGIBLE } from './archimate.js';
+import { arbolDeDocumento, libroDeArchimate, porVista, ILEGIBLE as ARCHIMATE_ILEGIBLE } from './archimate.js';
 import { pintarPanel, pintarAvisos } from './panel.js';
 import { dibujarVista, entradaDisposicion } from './dibujo.js';
 import { colocarVista, disponerCajas, recolocarSeleccion } from './disposicion.js';
@@ -66,7 +67,7 @@ function irAElemento(id) {
 const falla = e => toast((e && e.message) || String(e), true);
 async function intentar(f, ok) { try { const r = await f(); if (ok) toast(ok); return r; } catch (e) { falla(e); } }
 
-const { pintarMatriz, exportarVista, exportarProyecto, exportarArchimate, exportarPlantuml, exportarExcel, cargarXlsx, cargarPdf, descargar, codigoProyecto } = crearSalidas({ $, modelo, vistaActual, reqs: () => X.reqs, colorPor: () => X.colorPor, notacion: () => X.notacion, io: () => X.io, P: () => X.P, falla });
+const { pintarMatriz, exportarVista, exportarProyecto, exportarArchimate, exportarPlantuml, exportarExcel, cargarXlsx, cargarPdf, cargarZip, descargar, codigoProyecto } = crearSalidas({ $, modelo, vistaActual, reqs: () => X.reqs, colorPor: () => X.colorPor, notacion: () => X.notacion, io: () => X.io, P: () => X.P, falla });
 
 let tutorial = null;
 const ITINERARIOS = [{ id: 'basico', titulo: 'Primeros pasos', desc: 'Vistas, lienzo, panel, trazas a requisitos, avisos y exportar.', pasos: [
@@ -394,34 +395,54 @@ async function abrirExportar(alcance) {
   try { const ls = (await listarLineas(X.io, X.P)).filter(l => l.estado === 'cerrada'); lineas = (await Promise.all(ls.map(async l => await verificarLinea(l) ? l : null))).filter(Boolean); }
   catch (e) { console.error(e); }
   const v = X.matriz ? null : vistaActual();
-  const d = await dialogoExportar({ vista: v && { codigoNaf: v.codigoNaf, nombre: nombreVista(v) }, alcance, notacion: X.notacion, lineas }); if (!d) return;
+  const paraElegir = vs => [...vs].sort(porVista).map(x => ({ id: x.id, codigoNaf: x.codigoNaf, nombre: x.nombre || VISTAS[x.codigoNaf]?.nombre, estado: x.estado }));
+  const d = await dialogoExportar({ vista: v && { codigoNaf: v.codigoNaf, nombre: nombreVista(v) }, alcance, notacion: X.notacion,
+    lineas: lineas.map(l => ({ id: l.id, nombre: l.nombre, vistas: paraElegir(l.vistas) })), vistas: paraElegir(modelo().vistas.values()) }); if (!d) return;
   const avisar = avisos => { if (avisos.length) toast(avisos[0] + (avisos.length > 1 ? ` (y ${avisos.length - 1} aviso(s) más)` : ''), true); };
-  if (d.alcance === 'vista') return d.formato === 'puml' ? avisar(await exportarPlantuml('vista')) : exportarVista(d.formato);
+  if (d.alcance === 'vista') return d.formato === 'puml' ? avisar(await exportarPlantuml()) : exportarVista(d.formato);
   if (d.formato === 'md') return exportarProyecto();
   if (d.formato === 'archimate') return avisar(await exportarArchimate());
-  if (d.formato === 'puml') return avisar(await exportarPlantuml('proyecto'));
+  if (d.formato === 'paquete') return avisar(await exportarPaquete(lineas.find(l => l.id === d.origen) || null, d.vistas));
   if (d.formato === 'excel') return exportarExcel();
   if (d.formato === 'pdf') return generarDocumento(lineas.find(l => l.id === d.origen) || null);
 }
-/* Documento de arquitectura en PDF: estado actual (vistas aprobadas) o una línea base cerrada e íntegra (lb; null = estado actual).
-   Con línea base, texto y diagramas salen de su modelo congelado. */
-async function generarDocumento(lb) {
+const tituloProyecto = async () => { const ficha = await PR.leerFicha(X.io, X.P).catch(() => null); return [ficha?.codigo, ficha?.nombre].filter(Boolean).join(' · ') || await codigoProyecto(); };
+const hoy = () => new Date().toISOString().slice(0, 10);
+/* Documento de arquitectura en PDF: del estado actual o de una línea base cerrada e íntegra (lb; null = estado actual), con las vistas elegidas
+   (ids; null = las aprobadas). Con línea base, texto y diagramas salen de su modelo congelado. Sin vistas, avisa y devuelve null. */
+async function crearPdf(lb, vistas = null) {
   if (!lb) await recargarMarcas(true, false);
+  const c = contenidoDocumento(modelo(), { reqs: X.reqs, origen: lb ? { tipo: 'linea', lb } : { tipo: 'actual' }, autor: PR.nombreDe(X.R, X.ident.cuenta, X.ident.usuario) || X.ident.cuenta,
+    proyecto: await tituloProyecto(), fecha: hoy(), vistas });
+  if (!c.vistas.length) { toast(vistas ? 'Las vistas elegidas ya no existen' : 'No hay vistas aprobadas que poner en el documento', true); return null; }
+  toast('Generando el documento…');
+  const Mdoc = lb ? modeloDe(lb) : modelo(), imagenes = new Map();
+  for (const v of c.vistas) {
+    const svg = dibujarVista(Mdoc, v.id, { colorPor: X.colorPor }), [, , ancho, alto] = svg.getAttribute('viewBox').split(/\s+/).map(Number);
+    imagenes.set(v.id, { png: new Uint8Array(await (await svgAPng(svg, 2)).arrayBuffer()), ancho, alto });
+  }
+  return pintarPdf(await cargarPdf(), c, imagenes).output('blob');
+}
+async function generarDocumento(lb) {
   try {
-    const ficha = await PR.leerFicha(X.io, X.P).catch(() => null), codigo = await codigoProyecto();
-    const c = contenidoDocumento(modelo(), { reqs: X.reqs, origen: lb ? { tipo: 'linea', lb } : { tipo: 'actual' }, autor: PR.nombreDe(X.R, X.ident.cuenta, X.ident.usuario) || X.ident.cuenta,
-      proyecto: [ficha?.codigo, ficha?.nombre].filter(Boolean).join(' · ') || codigo, fecha: new Date().toISOString().slice(0, 10) });
-    if (!c.vistas.length) { toast('No hay vistas aprobadas que poner en el documento', true); return; }
-    toast('Generando el documento…');
-    const Mdoc = lb ? modeloDe(lb) : modelo(), imagenes = new Map();
-    for (const v of c.vistas) {
-      const svg = dibujarVista(Mdoc, v.id, { colorPor: X.colorPor }), [, , ancho, alto] = svg.getAttribute('viewBox').split(/\s+/).map(Number);
-      imagenes.set(v.id, { png: new Uint8Array(await (await svgAPng(svg, 2)).arrayBuffer()), ancho, alto });
-    }
-    const doc = pintarPdf(await cargarPdf(), c, imagenes);
-    descargar(doc.output('blob'), `arquitectura-${codigo}${lb ? '-' + lb.id : ''}.pdf`);
+    const pdf = await crearPdf(lb); if (!pdf) return;
+    descargar(pdf, `arquitectura-${await codigoProyecto()}${lb ? '-' + lb.id : ''}.pdf`);
     toast('Documento generado');
   } catch (e) { falla(e); }
+}
+/* Paquete de diseño (.zip): índice, PDF con las vistas elegidas y una carpeta por vista (.puml y .md); devuelve los avisos. */
+async function exportarPaquete(lb, vistas) {
+  try {
+    const pdf = await crearPdf(lb, vistas); if (!pdf) return [];
+    const { ficheros, avisos } = ficherosPaquete(lb ? modeloDe(lb) : modelo(), { vistas, notacion: X.notacion, proyecto: await tituloProyecto(), fecha: hoy(),
+      origen: lb ? `Línea base ${lb.nombre}, cerrada el ${String(lb.cerrada || '').slice(0, 10)}` : 'Estado actual', requisitosDe: id => (lb ? lb.trazas?.[id] : X.reqs.get(id)?.refs) || [] });
+    const zip = new (await cargarZip())();
+    for (const f of ficheros) zip.file(f.ruta, f.texto);
+    zip.file('documento.pdf', pdf);
+    descargar(await zip.generateAsync({ type: 'blob', mimeType: 'application/zip', compression: 'DEFLATE' }), `arquitectura-${await codigoProyecto()}${lb ? '-' + lb.id : ''}-${hoy()}.zip`);
+    if (!avisos.length) toast('Paquete generado');
+    return avisos;
+  } catch (e) { falla(e); return []; }
 }
 async function convertirEnlaces() {
   if (!exige(puedeEditar())) return;

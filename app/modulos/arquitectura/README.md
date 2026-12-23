@@ -14,7 +14,8 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4.1 + Taxonomía C3
 | `js/documento.js`, `js/pdf.js` | Documento de arquitectura: contenido (portada, vistas, anexos) desde el estado actual o una línea base, y su PDF |
 | `js/lineas-base.js`, `js/lineas-base-ui.js` | Líneas base: foto de vistas, propuesta, cierre sellado con hash, comparación con el estado actual, pantalla «Líneas base», visor congelado y Excel |
 | `js/flujos.js`, `js/flujos-ui.js` | Flujos de información (L3) y conexiones físicas (P3): catálogo, cobertura, impacto, bloqueantes, operaciones con deshacer, pantalla «Flujos» y su Excel |
-| `js/plantuml.js` | PlantUML: texto `.puml` de una vista o de todas, en notación NAF o ArchiMate |
+| `js/plantuml.js` | PlantUML: texto `.puml` de las vistas pedidas, en notación NAF o ArchiMate |
+| `js/paquete.js` | Paquete de diseño: ficheros de texto del `.zip` (índice, `.puml` y `.md` por vista) |
 | `js/archimate.js` | ArchiMate: equivalencias NAF ↔ ArchiMate, exportación a Open Exchange (.xml) e importación al libro del Excel |
 | `js/importar.js` | Importar desde Excel: plantilla, lectura, análisis (qué es nuevo, qué existe, qué filas fallan) y ejecución en un paso de deshacer |
 | `js/modelado.js`, `js/paleta.js`, `js/altas.js` | Modelado desde el lienzo: relaciones dibujadas, paleta de elementos y deshacer de las altas |
@@ -133,8 +134,11 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 
 - «Exportar…» está en la lista de vistas (abre con *Proyecto completo*) y en la barra de la vista (abre con *Vista actual*; sin vista abierta, esa opción sale deshabilitada).
   - Vista actual: imagen SVG, imagen PNG, Markdown, PlantUML.
-  - Proyecto completo: Markdown (vistas aprobadas), ArchiMate (.xml), PlantUML (todas las vistas), Documento PDF (con su origen) y la matriz de trazabilidad en Excel. «Exportar a Excel» de la pantalla Matriz sigue ahí.
-- PlantUML (`vista-<NAF>-<id>.puml` o `arquitectura-<proyecto>.puml`): un bloque `@startuml … @enduml` por vista, en orden de la NAF Grid, con título y estado. PlantUML coloca las cajas a su manera: las posiciones del lienzo no se conservan.
+  - Proyecto completo: Markdown (vistas aprobadas), ArchiMate (.xml), Documento PDF (con su origen), Paquete de diseño (.zip) y la matriz de trazabilidad en Excel. «Exportar a Excel» de la pantalla Matriz sigue ahí.
+- Paquete de diseño (`arquitectura-<proyecto>[-<línea base>]-<fecha>.zip`, `js/paquete.js`): se eligen las vistas con casillas, del estado actual (marcadas las aprobadas) o de una línea base cerrada (todas marcadas).
+  - `LEEME.md`: índice con el estado de cada vista; `documento.pdf`: las vistas elegidas, con su estado, y los anexos del proyecto entero; y una carpeta por vista (`C1-Capacidades/`) con su `.puml` y su ficha `.md`.
+  - Con una línea base, todo sale de su modelo congelado y de sus trazas.
+- PlantUML (`vista-<NAF>-<id>.puml` y los del paquete): un bloque `@startuml … @enduml` por fichero, con título y estado. PlantUML coloca las cajas a su manera: las posiciones del lienzo no se conservan.
   - NAF: `rectangle` con el tipo como estereotipo y el color de su fila; `descompone` como composición (`*--`).
   - ArchiMate: `!include <archimate/Archimate>` y las macros de la biblioteca de PlantUML (Strategy_Capability, Business_Process, Technology_Device…), con las mismas equivalencias que el `.xml`.
   - En una L3, cada flujo de información de una needline sale como una flecha de su emisor a su receptor (Rel_Flow en ArchiMate); una needline sin flujos sale como «intercambia». Los requisitos trazados van como comentario (`' C1-1: REQ-1, REQ-2`), no se dibujan.

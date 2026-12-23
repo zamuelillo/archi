@@ -99,4 +99,6 @@ body.pagina>main#main{max-width:none;padding-bottom:16px}
 .modal fieldset.f legend{font-size:12px;color:var(--muted);padding:0 4px}
 .modal .f-radio{display:flex;align-items:center;gap:8px;font-size:14px;color:inherit;cursor:pointer}
 .modal .f-radio:has(input:disabled){opacity:.55;cursor:default}
+.modal .f-lista{display:grid;gap:6px;max-height:min(240px,32vh);overflow:auto}
+.modal .f-lista .f-radio{overflow-wrap:anywhere}
 .modal [hidden]{display:none!important}

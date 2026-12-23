@@ -1860,7 +1860,10 @@ test('exportar: el origen solo con PDF y la notación solo con SVG, PNG y PlantU
     const origen = page.locator('.modal select[name="origen"]'), notacion = page.locator('.modal #f-notacion');
     await page.check('.modal input[name="formato"][value="md"]'); assert.ok(!(await origen.isVisible())); assert.ok(!(await notacion.isVisible()));
     await page.check('.modal input[name="formato"][value="pdf"]'); assert.ok(await origen.isVisible());
-    await page.check('.modal input[name="formato"][value="puml"]'); assert.ok(!(await origen.isVisible())); assert.ok(await notacion.isVisible());
+    assert.equal(await page.locator('.modal #f-vistas').isVisible(), false);
+    assert.equal(await page.locator('.modal input[name="formato"][value="puml"]').count(), 0, 'el proyecto en PlantUML va en el paquete');
+    await page.check('.modal input[name="formato"][value="paquete"]'); assert.ok(await origen.isVisible()); assert.ok(await notacion.isVisible());
+    assert.ok(await page.locator('.modal #f-vistas').isVisible());
     assert.match(await notacion.innerText(), /ArchiMate/);
     await page.check('.modal input[name="formato"][value="md"]');
     const [d] = await Promise.all([page.waitForEvent('download'), page.click('#f-ok')]);
@@ -1869,7 +1872,7 @@ test('exportar: el origen solo con PDF y la notación solo con SVG, PNG y PlantU
   } finally { await page.cerrar(); }
 });
 
-test('exportar: PlantUML de la vista y del proyecto, y matriz Excel desde la ventana', async () => {
+test('exportar: PlantUML de la vista y matriz Excel desde la ventana', async () => {
   const page = await abrir();
   try {
     const fs = await import('node:fs');
@@ -1880,10 +1883,68 @@ test('exportar: PlantUML de la vista y del proyecto, y matriz Excel desde la ven
     assert.ok(!v.texto.includes('!include'));
     await page.selectOption('#sel-notacion', 'archimate');
     assert.ok((await bajar({ formato: 'puml' })).texto.includes('!include <archimate/Archimate>'));
-    const n = await page.evaluate(() => window.__arq.almacen.modelo().vistas.size);
-    const p = await bajar({ desde: 'nav', formato: 'puml' });
-    assert.match(p.nombre, /^arquitectura-.+\.puml$/); assert.equal((p.texto.match(/^@startuml/gm) || []).length, n);
     assert.match((await bajar({ desde: 'nav', formato: 'excel' })).nombre, /\.xlsx$/);
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+/* ZIP descargado → { nombre, ficheros: Map ruta → Buffer } con el JSZip de la app. */
+async function leerZip(d) {
+  const { createRequire } = await import('node:module'), fs = await import('node:fs');
+  const JSZip = createRequire(import.meta.url)('../../app/vendor/jszip.min.js'), z = await JSZip.loadAsync(fs.readFileSync(await d.path())), ficheros = new Map();
+  for (const f of Object.values(z.files)) if (!f.dir) ficheros.set(f.name, await f.async('nodebuffer'));
+  return { nombre: d.suggestedFilename(), ficheros };
+}
+const casillas = page => page.locator('.modal input[name="vistas"]');
+const marcadas = page => page.locator('.modal input[name="vistas"]:checked').count();
+
+test('paquete: aprobadas marcadas, Todas y Ninguna; el ZIP trae LEEME, PDF y una carpeta por vista', async () => {
+  const page = await abrir();
+  try {
+    const { vista } = await crearC1(page); await page.waitForSelector('svg g[data-id]');
+    await page.evaluate(async id => {
+      const A = window.__arq.almacen, M = A.modelo(); await A.guardarVista({ ...M.vistas.get(id), estado: 'Aprobado' });
+      const v = await A.crearVista({ codigoNaf: 'C3', nombre: 'Año <b>dos</b>' }); await A.guardarVista({ ...v, elementos: [...M.vistas.get(id).elementos].slice(1) }); await A.crearVista({ codigoNaf: 'S1', nombre: 'No sale' });
+    }, vista);
+    await page.click('#btn-exportar'); await page.check('.modal input[name="formato"][value="paquete"]');
+    assert.equal(await casillas(page).count(), 3); assert.equal(await marcadas(page), 1);
+    assert.ok(await page.locator(`.modal input[name="vistas"][value="${vista}"]`).isChecked());
+    await page.click('#f-todas'); assert.equal(await marcadas(page), 3);
+    await page.click('#f-ninguna'); assert.equal(await marcadas(page), 0);
+    await page.click('#f-ok'); assert.match(await page.locator('#f-err').innerText(), /Elige al menos una vista/);
+    await casillas(page).nth(0).check(); await page.locator('.modal label', { hasText: 'Año <b>dos</b>' }).click();
+    if (process.env.CAPTURAS) { await page.screenshot({ path: process.env.CAPTURAS + '/paquete.png' }); await page.setViewportSize({ width: 390, height: 800 }); await page.screenshot({ path: process.env.CAPTURAS + '/paquete-movil.png' }); }
+    const [d] = await Promise.all([page.waitForEvent('download'), page.click('#f-ok')]);
+    const z = await leerZip(d);
+    assert.match(z.nombre, /^arquitectura-.+-\d{4}-\d{2}-\d{2}\.zip$/);
+    assert.deepEqual([...z.ficheros.keys()].sort(), ['C1-Vista_C1/C1-Vista_C1.md', 'C1-Vista_C1/C1-Vista_C1.puml', 'C3-Ano_b_dos_b/C3-Ano_b_dos_b.md', 'C3-Ano_b_dos_b/C3-Ano_b_dos_b.puml', 'LEEME.md', 'documento.pdf']);
+    const pdf = z.ficheros.get('documento.pdf').toString('latin1');
+    assert.ok(pdf.startsWith('%PDF')); assert.ok(pdf.includes('(Propuesto') || pdf.includes('Propuesto')); assert.ok(!pdf.includes('No sale'));
+    assert.ok(!z.ficheros.get('LEEME.md').toString().includes('No sale'));
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});
+
+test('paquete de una línea base: sus vistas y su modelo congelado, aunque el actual haya cambiado', async () => {
+  const page = await abrir();
+  try {
+    const ids = await modeloLineasBase(page);
+    await como(page, 'eva');
+    await page.click('#btn-lineas'); await page.click('#btn-nueva-lb');
+    await page.fill('.modal input[name="nombre"]', 'Hito ZIP'); await page.click('#f-ok'); await esperaTexto(page, '#tabla-lb', /Hito ZIP/);
+    const id = await page.locator('#tabla-lb [data-lb]').first().getAttribute('data-lb');
+    await page.click(`[data-cerrar="${id}"]`); await page.click('#f-ok'); await esperaTexto(page, '#tabla-lb', /cerrada/);
+    await page.evaluate(async n1 => { const A = window.__arq.almacen; await A.guardarElemento({ ...A.modelo().elementos.get(n1), nombre: 'Renombrado' }); await A.crearVista({ codigoNaf: 'S1', nombre: 'Posterior' }); }, ids.n1);
+    await page.click('#btn-exportar'); await page.check('.modal input[name="formato"][value="paquete"]'); await page.click('#f-todas');
+    assert.match(await page.locator('#f-vistas').innerText(), /Posterior/);
+    await page.selectOption('.modal select[name="origen"]', id);
+    assert.ok(!/Posterior/.test(await page.locator('#f-vistas').innerText()), 'la lista es la de la línea base');
+    assert.equal(await marcadas(page), await casillas(page).count()); assert.ok(await marcadas(page) > 0);
+    const [d] = await Promise.all([page.waitForEvent('download'), page.click('#f-ok')]);
+    const z = await leerZip(d), todo = [...z.ficheros.values()].map(b => b.toString('latin1')).join('\n');
+    assert.ok(z.nombre.includes(`-${id}-`), z.nombre);
+    assert.ok(todo.includes('Mando')); assert.ok(!todo.includes('Renombrado')); assert.ok(!todo.includes('Posterior'));
+    assert.match(z.ficheros.get('LEEME.md').toString(), /Línea base Hito ZIP/);
     assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
