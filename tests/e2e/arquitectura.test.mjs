@@ -2311,3 +2311,21 @@ test('el ADR cambia con la confirmación abierta y la aceptación se detiene', a
     await page.click('#f-ok'); await esperaTexto(page, '#toast', /ha cambiado mientras lo leías/); await estadoDec(page, /^En revisión$/); assert.deepEqual(erroresReales(page), []);
   } finally { await page.cerrar(); }
 });
+
+test('Decisiones: la demo se lee en escritorio y en móvil, y exporta la ficha y el paquete', async () => {
+  const page = await abrir('modulos/arquitectura/index.html', { demo: true }), foto = n => process.env.CAPTURAS && page.screenshot({ path: `${process.env.CAPTURAS}/${n}.png` });
+  try {
+    await abrirDec(page, 'ASR.PL-L0-001'); await esperaTexto(page, '#de-motivo', /rev 0 → rev 1/); await foto('asr-demo');
+    await abrirDec(page, 'ADR-0002'); await esperaTexto(page, '#de-pendientes', /P3-3/); await estadoDec(page, /^Aceptado · por revisar$/); await foto('adr-demo');
+    const [md] = await Promise.all([page.waitForEvent('download'), page.click('#de-md')]); assert.equal(md.suggestedFilename(), 'ADR-0002.md');
+    await page.click('#btn-exportar'); await page.click('.modal input[value="paquete"]'); await page.click('.modal button:has-text("Todas")');
+    const [z] = await Promise.all([page.waitForEvent('download'), page.click('#f-ok')]), { ficheros } = await leerZip(z);
+    assert.deepEqual([...ficheros.keys()].filter(f => /^adr\//.test(f)).sort(), ['adr/ADR-0001.md', 'adr/ADR-0002.md', 'adr/ADR-0003.md']); assert.ok(ficheros.get('documento.pdf').toString('latin1').includes('Anexo E. ASR y decisiones'));
+    if (process.env.CAPTURAS) (await import('node:fs')).writeFileSync(process.env.CAPTURAS + '/adr.pdf', ficheros.get('documento.pdf'));
+    await page.click('#de-nuevo'); await foto('adr-formulario'); await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 390, height: 800 }); await page.click('#de-asr'); await foto('asr-movil'); await page.click('#de-adr'); await page.click('.acuerdos table [data-decision="ADR-0002"]');
+    assert.ok(await page.evaluate(() => { const c = document.querySelector('.acuerdos').getBoundingClientRect(), e = document.querySelector('#de-estado').getBoundingClientRect(); return e.top >= c.top && e.bottom <= c.bottom + 1; }), 'al elegir una fila se ve su ficha');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'la página no se desborda'); await foto('adr-movil');
+    assert.deepEqual(erroresReales(page), []);
+  } finally { await page.cerrar(); }
+});

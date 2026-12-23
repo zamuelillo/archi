@@ -10,6 +10,7 @@ import { filasMatriz, celdasDeFila, COLUMNAS } from './matriz.js';
 import { tablasFlujos } from './flujos-ui.js';
 import { modeloDe } from './lineas-base.js';
 import { acuerdosDeVistas, resumen } from './acuerdos.js';
+import { adrsDeVistas, listaAdr, listaAsr, codReq, estadoEscrito } from './decisiones.js';
 import { esExterno } from './catalogo.js';
 
 /* Las fuentes estándar del PDF solo tienen WinAnsi: «→» pasa a «->» y lo demás que falte a «?». */
@@ -43,8 +44,16 @@ function filaAcuerdo({ ac, fila, componentes, contenido, cambios, pendiente }) {
     contenido.grupos.filter(g => !['Componente', 'Extremos'].includes(g.titulo) && g.filas.length).map(g => `${g.titulo}: ${g.filas.map(linea).join('. ')}`).join('\n') || '—', cambios.join('\n') || '—'];
 }
 
-/* reqs: Map de trazas, o null si no se han podido leer. vistas: ids elegidos (en cualquier estado); null = las aprobadas, o todas las de la línea base. */
-export function contenidoDocumento(actual, { reqs = new Map(), proyecto = '', origen = { tipo: 'actual' }, autor = '', fecha = '', vistas: elegidas = null } = {}) {
+/* Todos los ASR y los ADR que salen con esas vistas. */
+function filasDecisiones(M, vistas, requisitos) {
+  const en = new Set(adrsDeVistas(M, vistas)), lista = xs => xs.join(', ') || '—', texto = (t, x) => x ? `${t}: ${x}` : '';
+  return [...listaAsr(M, requisitos).filter(f => f.estado !== 'No es ASR').map(f => ['ASR ' + codReq(f.ref), f.requisito?.titulo || '—', estadoEscrito(f, requisitos), `${f.asr.driver}: ${f.asr.motivo}`, lista(f.adrs), '—']),
+    ...listaAdr(M, requisitos).filter(f => en.has(f.id)).map(f => [f.id, f.adr.titulo, estadoEscrito(f, requisitos), [texto('Contexto', f.adr.contexto), texto('Alternativas', f.adr.alternativas), texto('Decisión', f.adr.decision), texto('Consecuencias', f.adr.consecuencias), texto('Riesgos', f.adr.riesgos)].filter(Boolean).join('\n') || '—',
+      lista([...f.adr.asrs.map(codReq), ...(f.adr.sustituye ? ['sustituye a ' + f.adr.sustituye] : []), ...(f.sustituidoPor ? ['sustituido por ' + f.sustituidoPor] : [])]), lista(f.adr.elementos.map(id => cod(M.elementos.get(id) || { id })))])];
+}
+
+/* requisitos: Map para los ASR, o null si no se han podido leer. reqs: Map de trazas, o null si no se han podido leer. vistas: ids elegidos (en cualquier estado); null = las aprobadas, o todas las de la línea base. */
+export function contenidoDocumento(actual, { reqs = new Map(), proyecto = '', origen = { tipo: 'actual' }, autor = '', fecha = '', vistas: elegidas = null, requisitos = null } = {}) {
   const lb = origen.tipo === 'linea' ? origen.lb : null;
   const M = lb ? modeloDe(lb) : actual;
   const R = lb ? new Map(Object.entries(lb.trazas || {}).map(([id, refs]) => [id, { refs }])) : reqs || new Map();
@@ -62,6 +71,8 @@ export function contenidoDocumento(actual, { reqs = new Map(), proyecto = '', or
   /* ICD y contratos de esas vistas; una línea base no los congela. */
   const acuerdos = lb ? [] : acuerdosDeVistas(M, vistas.map(v => v.id));
   if (acuerdos.length) anexos.push({ titulo: 'Anexo D. ICD y contratos', cabecera: ['Documento', 'Componentes', 'Estado', 'Contenido actual', 'Cambios desde lo aprobado'], filas: acuerdos.map(id => filaAcuerdo(resumen(M, id, requisitosDe))) });
+  const decisiones = lb ? [] : filasDecisiones(M, vistas.map(v => v.id), requisitos);
+  if (decisiones.length) anexos.push({ titulo: `Anexo ${'ABCDE'[anexos.length]}. ASR y decisiones`, cabecera: ['Documento', 'Título', 'Estado', 'Contenido', 'Relacionados', 'Elementos'], filas: decisiones });
   return {
     portada: { titulo: 'Documento de arquitectura', proyecto, fecha, autor,
       origen: lb ? `Línea base ${lb.nombre}, cerrada el ${String(lb.cerrada || '').slice(0, 10)} por ${lb.cerradaPor || '—'} (hash ${String(lb.hash || '').slice(0, 12)})` : elegidas ? 'Estado actual: vistas elegidas' : 'Estado actual: vistas aprobadas' },

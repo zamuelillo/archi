@@ -112,6 +112,14 @@ export function listaAdr(M, requisitos) {
     return { id: adr.id, adr, estado: sustituidoPor ? 'Sustituido' : adr.estado, sustituidoPor, porRevisar: vigente ? revisarAdr(M, adr, requisitos) : [], elementosPorRevisar: vigente ? pendientes(M, adr) : [] };
   });
 }
+/* Los que salen con unas vistas: los que gobiernan algo de ellas y los que no gobiernan nada; sin rechazados. */
+export function adrsDeVistas(M, vistaIds) {
+  const en = new Set(vistaIds.flatMap(id => M.vistas.get(id)?.elementos || []));
+  return adrs(M).filter(d => d.estado !== 'Rechazado' && (d.elementos.some(id => en.has(id)) || !d.elementos.some(id => M.elementos.has(id)))).map(d => d.id);
+}
+/* Estado de una fila de listaAsr o listaAdr para un documento: sin requisitos leídos no se sabe si lo confirmado sigue al día. */
+export const estadoEscrito = (f, requisitos) => f.estado + (f.porRevisar.length || f.elementosPorRevisar?.length ? ' · por revisar'
+  : !requisitos && (f.estado === 'Confirmado' || (f.estado === 'Aceptado' && f.adr.asrs.length)) ? ' · sin comprobar' : '');
 /* ADR vigentes que gobiernan un elemento, y los que obligan a revisarlo aunque ya no lo gobiernen. */
 export const adrsDe = (M, elementoId) => vigentes(M).map(d => ({ id: d.id, titulo: d.titulo, gobierna: d.elementos.includes(elementoId), porRevisar: pendientes(M, d).includes(elementoId) })).filter(d => d.gobierna || d.porRevisar);
 

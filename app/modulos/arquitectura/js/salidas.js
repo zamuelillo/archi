@@ -6,7 +6,7 @@ import * as PR from '../../../motor/proyecto.js';
 import { esc } from './formularios.js';
 import { dibujarVista } from './dibujo.js';
 import { filasMatriz, celdasDeFila, COLUMNAS } from './matriz.js';
-import { vistaMarkdown, proyectoMarkdown, acuerdoMarkdown, svgABlob, svgAPng, nombreFichero } from './exportar.js';
+import { vistaMarkdown, proyectoMarkdown, acuerdoMarkdown, adrMarkdown, svgABlob, svgAPng, nombreFichero } from './exportar.js';
 import { exportarArchimate as xmlArchimate } from './archimate.js';
 import { exportarPlantuml as textoPlantuml } from './plantuml.js';
 
@@ -71,6 +71,11 @@ export function crearSalidas({ $, modelo, vistaActual, reqs, requisitosDe, color
     try { descargar(new Blob([acuerdoMarkdown(modelo(), id, opcionesMd())], { type: 'text/markdown;charset=utf-8' }), nombreFichero(modelo().acuerdos.get(id).referencia, 'icd') + '.md'); }
     catch (e) { falla(e); }
   }
+  /* Ficha .md de un ADR. */
+  function exportarAdr(id, requisitos) {
+    try { descargar(new Blob([adrMarkdown(modelo(), id, { requisitos })], { type: 'text/markdown;charset=utf-8' }), id + '.md'); }
+    catch (e) { falla(e); }
+  }
   async function exportarProyecto() {
     try {
       const ficha = await PR.leerFicha(io(), P()).catch(() => null), codigo = await codigoProyecto();
@@ -103,5 +108,5 @@ export function crearSalidas({ $, modelo, vistaActual, reqs, requisitosDe, color
     } catch (e) { falla(e); return []; }
   }
 
-  return { pintarMatriz, exportarExcel, exportarVista, exportarAcuerdo, exportarProyecto, exportarArchimate, exportarPlantuml, cargarXlsx, cargarPdf, cargarZip, descargar, codigoProyecto };
+  return { pintarMatriz, exportarExcel, exportarVista, exportarAcuerdo, exportarAdr, exportarProyecto, exportarArchimate, exportarPlantuml, cargarXlsx, cargarPdf, cargarZip, descargar, codigoProyecto };
 }

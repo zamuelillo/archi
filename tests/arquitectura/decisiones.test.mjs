@@ -163,3 +163,40 @@ test('500 ASR, 300 ADR y 1000 elementos: listas y avisos en menos de 200 ms', ()
   n(300).forEach(i => poner(M, { ...D.adrNuevo({ ...TEXTO, asrs: ['req:A' + i], elementos: ['R' + i, 'R' + (i + 300), 'R' + (i + 600)] }, 'a'), id: 'ADR-' + String(i).padStart(4, '0'), estado: 'Aceptado', base: {}, sustituye: i > 1 && i < 100 ? 'ADR-' + String(i - 1).padStart(4, '0') : null }));
   const t = performance.now(); D.listaAsr(M, Q); D.listaAdr(M, Q); D.candidatos(M, Q, new Set()); D.avisosDecisiones(M, Q); const ms = performance.now() - t; assert.ok(ms < 200, ms + ' ms');
 });
+
+import { adrMarkdown } from '../../app/modulos/arquitectura/js/exportar.js';
+import { ficherosPaquete } from '../../app/modulos/arquitectura/js/paquete.js';
+import { contenidoDocumento } from '../../app/modulos/arquitectura/js/documento.js';
+/* V1 tiene R1 y V2 tiene R2. ADR-0001 (R1) lo sustituye ADR-0002 (R1); ADR-0003 gobierna R2, ADR-0004 nada y ADR-0005 está rechazado. */
+function paraSalidas() {
+  const M = modelo('R1 R2'), Q = reqs('A:1', 'B:1'); confirmado(M, Q, 'A'); propuesto(M, Q, 'B');
+  for (const [id, r] of [['V1', 'R1'], ['V2', 'R2']]) M.vistas.set(id, { id, codigoNaf: 'P2', nombre: id, proposito: '', supuestos: '', estado: 'Aprobado', elementos: [r] });
+  aceptado(M, Q, 'ADR-0001', { elementos: ['R1'] }); const s = poner(M, { ...D.sustituir(M, M.decisiones.get('ADR-0001'), 'ana'), id: 'ADR-0002', asrs: ['req:A'], contexto: 'uno <b>\n\n# dos' });
+  const r = poner(M, D.aRevisionAdr(s, 'ana')); poner(M, D.aceptar(M, r, { cuenta: 'eva', visto: D.firmaAdr(r), requisitos: Q }));
+  borrador(M, 'ADR-0003', { elementos: ['R2'] }); borrador(M, 'ADR-0004'); poner(M, D.rechazar(borrador(M, 'ADR-0005'), { motivo: 'no', cuenta: 'eva' }));
+  return { M, Q };
+}
+
+test('ficha md de un ADR: secciones, ASR con su revisión, elementos, sustituciones e historial', () => {
+  const { M, Q } = paraSalidas(), t = adrMarkdown(M, 'ADR-0002', { requisitos: Q });
+  for (const x of ['# ADR-0002 · Bus', '**Estado:** Aceptado', 'Sustituye a:** ADR-0001', '## Contexto', '## Alternativas descartadas', '## Decisión', '## Consecuencias', '| A | tA | rev 1 |', '| R1 | nR1 |', '## Elementos por revisar', '## Historial', 'uno &lt;b&gt;']) assert.ok(t.includes(x), x + '\n' + t);
+  assert.ok(!t.includes('## Riesgos') && !t.includes('<b>') && !/^# dos/m.test(t), 'sin secciones vacías, HTML ni títulos colados');
+  assert.match(adrMarkdown(M, 'ADR-0001', { requisitos: Q }), /\*\*Estado:\*\* Sustituido por ADR-0002/);
+  assert.match(adrMarkdown(M, 'ADR-0002', { requisitos: reqs('A:2') }), /por revisar[^]*rev 1 → rev 2/);
+  assert.match(adrMarkdown(M, 'ADR-0002', { requisitos: null }), /No se han podido leer los requisitos/); assert.equal(adrMarkdown(M, 'ADR-9', { requisitos: Q }), '');
+});
+
+test('paquete: adr/ con los de las vistas y los que no gobiernan nada; sin rechazados; tabla de ASR en LEEME', () => {
+  const { M, Q } = paraSalidas(), de = (vistas, m = M) => ficherosPaquete(m, { vistas, proyecto: 'x', fecha: 'y', origen: 'z', requisitos: Q }).ficheros, adrs = fs => fs.map(f => f.ruta).filter(r => r.startsWith('adr/'));
+  assert.deepEqual(adrs(de(['V1'])), ['adr/ADR-0001.md', 'adr/ADR-0002.md', 'adr/ADR-0004.md']); assert.deepEqual(adrs(de(['V2'])), ['adr/ADR-0003.md', 'adr/ADR-0004.md']);
+  const leeme = de(['V1'])[0].texto; for (const x of ['](adr/ADR-0002.md)', '| ADR-0001 | Bus | Sustituido |', '| A | tA | Rendimiento | Confirmado | ADR-0002 |', '| B | tB | Rendimiento | Propuesto | — |']) assert.ok(leeme.includes(x), x + '\n' + leeme);
+  const congelado = { ...M, decisiones: undefined }; assert.deepEqual(adrs(de(['V1'], congelado)), []); assert.ok(!/ASR|ADR/.test(de(['V1'], congelado)[0].texto));
+});
+
+test('PDF: anexo «ASR y decisiones» con las mismas reglas; en una línea base no sale', () => {
+  const { M, Q } = paraSalidas(), a = contenidoDocumento(M, { vistas: ['V1'], requisitos: Q }).anexos.at(-1); assert.match(a.titulo, /^Anexo [DE]\. ASR y decisiones$/);
+  assert.deepEqual(a.filas.map(f => [f[0], f[2]]), [['ASR A', 'Confirmado'], ['ASR B', 'Propuesto'], ['ADR-0001', 'Sustituido'], ['ADR-0002', 'Aceptado · por revisar'], ['ADR-0004', 'Propuesto']]); assert.ok(a.filas.every(f => f.length === a.cabecera.length));
+  const lb = { id: 'H', nombre: 'H', vistas: [...M.vistas.values()], elementos: [...M.elementos.values()], relaciones: [], trazas: {}, excluidas: [] };
+  assert.ok(!contenidoDocumento(M, { origen: { tipo: 'linea', lb }, requisitos: Q }).anexos.some(x => /ASR/.test(x.titulo)));
+  assert.match(contenidoDocumento(M, { vistas: ['V1'], requisitos: null }).anexos.at(-1).filas[0][2], /sin comprobar/);
+});

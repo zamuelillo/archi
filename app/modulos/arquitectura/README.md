@@ -24,6 +24,7 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4.1 + Taxonomía C3
 | `js/almacen.js` | Lectura y escritura del modelo en la carpeta compartida (`abrirColeccion` del motor) |
 | `js/asignacion.js`, `js/asignacion-ui.js` | Asignación lógico → físico: matrices, huecos, operaciones con deshacer, pantalla «Asignación» y su Excel |
 | `js/acuerdos.js`, `js/acuerdos-ui.js` | ICD de cada componente y contratos entre componentes: contenido, diferencias, versiones, aprobación y pantalla «ICD y contratos» |
+| `js/decisiones.js`, `js/decisiones-ui.js` | ASR (requisitos que condicionan la arquitectura) y ADR (decisiones): estados, aprobación, qué hay que revisar y pantalla «Decisiones» |
 | `js/validacion.js` | Avisos de validación del modelo |
 | `js/disposicion.js` | Disposición automática (árbol y capas) de cada vista |
 | `js/dibujo.js` | Dibujo SVG de una vista |
@@ -32,7 +33,7 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4.1 + Taxonomía C3
 | `js/trazas.js` | Objetos trazables y requisitos por elemento |
 | `js/matriz.js` | Matriz de trazabilidad capacidad - actividad - servicio - recurso |
 | `js/exportar.js` | Exportación a SVG, PNG y Markdown |
-| `js/demo.js` | Datos de demostración (C1 de la Fuerza Conjunta Desplegada, L4, L4-P4, S1, P1, L3, P3 y una traza a `req:EPS-L1-001`) |
+| `js/demo.js` | Datos de demostración (C1 de la Fuerza Conjunta Desplegada, L4, L4-P4, S1, P1, L3, P3, ICD, ASR y ADR y una traza a `req:EPS-L1-001`) |
 | `js/motor.js` | Ganchos para el motor: información, demo, paquete y objetos trazables |
 | `js/publico.js` | API pública de solo lectura: `resumen`, `leerModelo(io, P)` y `capacidades(io, P)` |
 
@@ -47,6 +48,7 @@ Módulo de Vértice que guarda el modelo de arquitectura NAFv4.1 + Taxonomía C3
   relaciones/<id>.json   REL-0001…
   vistas/<id>.json       VIS-0001…  (elementos de la vista, propósito, supuestos, estado, posiciones)
   acuerdos/<id>.json     ICD.<componente> y CTR.<componente>.<componente>  (datos acordados, estado y versiones aprobadas)
+  decisiones/<id>.json   ASR.<requisito> y ADR-0001…  (estado, historial y, en el ADR, la revisión de cada ASR al aceptarlo)
   conflictos/            copias de escrituras simultáneas, para revisar
 ```
 
@@ -130,6 +132,16 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 - **Avisos** (no bloquean): frontera sin definir, frontera externa o crítica sin contrato, componente con interfaces y sin ICD, externo sin referencia, conexión sin interfaz, interfaz sin componente o con varios, documento con cambios y documento suelto.
 - **Salidas.** Ficha `.md` desde la pantalla, carpetas `icd/` y `contratos/` del paquete y «Anexo D» del PDF. Las líneas base no los congelan: cada versión aprobada ya guarda su contenido.
 
+## ASR y ADR
+
+- **ASR** (requisito que condiciona la arquitectura). La pantalla «Decisiones» propone candidatos: los requisitos que ya trazan con la arquitectura y los de tipo PRE, INT, SEG, NOR, RES o EYM. Un editor de Arquitectura lo propone con su *driver* y su motivo, y un Revisor o Responsable de **Requisitos** que no lo haya propuesto lo confirma. La confirmación guarda la revisión del requisito. En Requisitos no se escribe nada.
+- **ADR** (decisión). Contexto, alternativas, decisión, consecuencias y riesgos, con los ASR que resuelve y los elementos que gobierna. Lo envía a revisión un editor, un revisor puede dar el visto bueno y lo acepta un responsable que no lo editara por último. Todos sus ASR deben estar confirmados y al día; un ADR sin ASR también vale.
+- **Un ADR aceptado no se edita, se sustituye.** El anterior sigue vigente hasta que se acepta el nuevo; entonces quedan por revisar los elementos de los dos, y se marcan uno a uno desde su ficha o la del ADR.
+- **Cambios.** «Por revisar» se calcula, no se guarda: si cambia un requisito, lo están su ASR y los ADR que se apoyan en él. Se vuelve a confirmar el ASR y después el responsable anota «Sigue valiendo» con su motivo, o se sustituye el ADR.
+- **Avisos** (no bloquean): ASR por revisar, ASR confirmado sin ADR aceptado, ADR por revisar y elemento por revisar. Un recurso gobernado por un ADR vigente no sale como «sin asignación».
+- **Si no se pueden leer los requisitos**, no se confirma ningún ASR ni se acepta un ADR que tenga ASR, y las salidas dicen «sin comprobar».
+- **Salidas.** Ficha `.md` desde la pantalla, carpeta `adr/` y tabla de ASR en el `LEEME.md` del paquete, y el anexo «ASR y decisiones» del PDF: todos los ASR, y los ADR que gobiernan algo de las vistas elegidas o que no gobiernan nada. Los rechazados no salen. Las líneas base no los congelan.
+
 ## Líneas base (fase 5.3)
 
 - **Qué guarda.** Un fichero por línea base en `<carpeta>/arquitectura/lineas-base/<id>.json` (`id` = nombre normalizado + fecha). Lleva las vistas, sus elementos (con atributos), los flujos de información que emiten o reciben sus nodos, las relaciones con los dos extremos dentro y las trazas a requisitos de esos elementos.
@@ -142,7 +154,7 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
 ## Documento de arquitectura (fase 5.4)
 
 - «Exportar…» › Proyecto › «Documento PDF» (cualquiera que abra el módulo) pide el origen: **estado actual** (vistas aprobadas) o una **línea base cerrada e íntegra**. Con línea base, texto, diagramas y trazas salen de lo congelado, nada del modelo actual.
-- Contenido: portada (proyecto, origen, fecha, autor), índice, una sección por vista en el orden C, S, L, P (propósito, diagrama, elementos, trazabilidad de servicios y recursos, supuestos y avisos) y anexos: A matriz de trazabilidad, B flujos y su cobertura, C bloqueantes y D ICD y contratos de esas vistas (con línea base, D son las vistas que quedaron fuera). Pie con proyecto, origen y «Página N de M». Un diagrama muy ancho va en una página apaisada con su título; el índice ocupa las páginas que necesite.
+- Contenido: portada (proyecto, origen, fecha, autor), índice, una sección por vista en el orden C, S, L, P (propósito, diagrama, elementos, trazabilidad de servicios y recursos, supuestos y avisos) y anexos: A matriz de trazabilidad, B flujos y su cobertura, C bloqueantes D ICD y contratos de esas vistas y E ASR y decisiones (E pasa a ser D si no hay ICD; con línea base, D son las vistas que quedaron fuera). Pie con proyecto, origen y «Página N de M». Un diagrama muy ancho va en una página apaisada con su título; el índice ocupa las páginas que necesite.
 - Generado con jsPDF y su plugin de tablas (`app/vendor/`), cargados bajo demanda. Las fuentes estándar del PDF solo tienen WinAnsi: «→» sale como «->» y lo demás que falte como «?». Fichero `arquitectura-<proyecto>[-<línea base>].pdf`. Documento técnico: sin marca de clasificación ni tabla de control.
 
 ## ArchiMate: intercambio y notación
@@ -160,7 +172,7 @@ Las descargas (Excel, SVG, PNG y Markdown) usan `<a download>`. Al integrarse en
   - Vista actual: imagen SVG, imagen PNG, Markdown, PlantUML.
   - Proyecto completo: Markdown (vistas aprobadas), ArchiMate (.xml), Documento PDF (con su origen), Paquete de diseño (.zip) y la matriz de trazabilidad en Excel. «Exportar a Excel» de la pantalla Matriz sigue ahí.
 - Paquete de diseño (`arquitectura-<proyecto>[-<línea base>]-<fecha>.zip`, `js/paquete.js`): se eligen las vistas con casillas, del estado actual (marcadas las aprobadas) o de una línea base cerrada (todas marcadas).
-  - `LEEME.md`: índice con el estado de cada vista; `documento.pdf`: las vistas elegidas, con su estado, y los anexos del proyecto entero; y una carpeta por vista (`C1-Capacidades/`) con su `.puml` y su ficha `.md`. Además, `icd/` y `contratos/` con los que tocan esas vistas (solo del estado actual).
+  - `LEEME.md`: índice con el estado de cada vista; `documento.pdf`: las vistas elegidas, con su estado, y los anexos del proyecto entero; y una carpeta por vista (`C1-Capacidades/`) con su `.puml` y su ficha `.md`. Además, `icd/`, `contratos/` y `adr/` con los que tocan esas vistas (solo del estado actual).
   - Con una línea base, todo sale de su modelo congelado y de sus trazas.
 - PlantUML (`vista-<NAF>-<id>.puml` y los del paquete): un bloque `@startuml … @enduml` por fichero, con título y estado. PlantUML coloca las cajas a su manera: las posiciones del lienzo no se conservan.
   - NAF: `rectangle` con el tipo como estereotipo y el color de su fila; `descompone` como composición (`*--`).

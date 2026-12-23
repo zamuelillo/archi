@@ -9,6 +9,7 @@ import { elementosDeVista, relacionesDeVista, cadena } from './modelo.js';
 import { validar } from './validacion.js';
 import { esExterno } from './catalogo.js';
 import { resumen, basesDe, vigente } from './acuerdos.js';
+import { listaAdr, idAsr, codReq, estadoEscrito } from './decisiones.js';
 
 const orden = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 const html = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -100,6 +101,27 @@ export function acuerdoMarkdown(M, id, { requisitosDe = () => [] } = {}) {
   if (!c.requisitos) L.push('## Requisitos', '', 'No se han podido leer los requisitos.', '');
   else tabla('Requisitos', ['Elemento', 'Requisitos'], c.requisitos.map(r => [celda(r.cod), celda(r.refs.join(', '))]));
   tabla('Versiones aprobadas', ['Versión', 'Fecha', 'Aprobada por', 'Visto bueno'], [...ac.versiones].reverse().map(x => [`v${x.n}`, celda(String(x.ts).slice(0, 10)), celda(x.por), celda(x.vistoBueno?.por)]));
+  return L.join('\n').replace(/\n+$/, '\n');
+}
+
+/* Ficha de un ADR. `requisitos`: Map o null si no se han podido leer. */
+export function adrMarkdown(M, id, { requisitos = null } = {}) {
+  const f = listaAdr(M, requisitos).find(x => x.id === id); if (!f) return '';
+  const d = f.adr, L = [`# ${texto(d.id)} · ${texto(d.titulo)}`, ''];
+  const seccion = (t, lineas) => { if (lineas.length) L.push(`## ${t}`, '', ...lineas, ''); };
+  const prosa = (t, s) => seccion(t, String(s || '').split(/\r?\n|\r/).filter(x => x.trim()).flatMap((x, i) => i ? ['', parrafo(x)] : [parrafo(x)]));
+  const tabla = (t, cab, filas) => seccion(t, filas.length ? [`| ${cab.join(' | ')} |`, `|${cab.map(() => '---').join('|')}|`, ...filas.map(c => `| ${c.map(celda).join(' | ')} |`)] : []);
+  const el = x => { const e = M.elementos.get(x); return [e ? cod(e) : x, e ? e.nombre : '(ya no está en el modelo)']; };
+  L.push(`- **Estado:** ${f.sustituidoPor ? 'Sustituido por ' + texto(f.sustituidoPor) : texto(estadoEscrito(f, requisitos))}`);
+  if (d.sustituye) L.push(`- **Sustituye a:** ${texto(d.sustituye)}`);
+  if (d.vistoBueno) L.push(`- **Visto bueno:** ${texto(d.vistoBueno.por)}`);
+  if (!requisitos && d.asrs.length) L.push('- No se han podido leer los requisitos: no se sabe si han cambiado.');
+  L.push('');
+  seccion('Por revisar', f.porRevisar.map(x => `- ${texto(x)}`));
+  prosa('Contexto', d.contexto); prosa('Alternativas descartadas', d.alternativas); prosa('Decisión', d.decision); prosa('Consecuencias', d.consecuencias); prosa('Riesgos', d.riesgos);
+  tabla('ASR que resuelve', ['Requisito', 'Título', 'Revisión aceptada'], d.asrs.map(ref => [codReq(ref), requisitos?.get(ref)?.titulo, d.base[ref] || M.decisiones.get(idAsr(ref))?.estado]));
+  tabla('Elementos que gobierna', ['Código', 'Nombre'], d.elementos.map(el)); tabla('Elementos por revisar', ['Código', 'Nombre'], f.elementosPorRevisar.map(el));
+  tabla('Historial', ['Fecha', 'Qué', 'Quién', 'Motivo'], d.historial.map(h => [String(h.ts).slice(0, 10), h.que, h.por, h.motivo]));
   return L.join('\n').replace(/\n+$/, '\n');
 }
 

@@ -3,6 +3,8 @@
 import { abrirModelo } from './almacen.js';
 import { crearFlujo, asignarConexiones } from './flujos.js';
 import { acuerdoNuevo, editar, aRevision, aprobar, contenido, firma, crearInterfaz, usarInterfaz } from './acuerdos.js';
+import * as DE from './decisiones.js';
+import { leerRequisitos } from './trazas.js';
 import { crearTraza } from '../../../motor/enlaces.js';
 import * as MOD from '../../../motor/modulos.js';
 
@@ -79,6 +81,26 @@ async function sembrarAcuerdos(A, { p3, cnx, cuenta, responsable }) {
   return ifs;
 }
 
+/* ASR y ADR: un ASR confirmado que resuelve ADR-0002, otro confirmado con una revisión anterior (por revisar) y uno propuesto; ADR-0002
+   sustituye a ADR-0001 y deja la radio HF por revisar; ADR-0003 está en revisión. Sin Requisitos, los ADR van sin ASR.
+   Cada documento se escribe una sola vez. */
+async function sembrarDecisiones(A, { requisitos, p3, cnx, cuenta, responsable }) {
+  const M = A.modelo(), asr = async (cod, driver, motivo, leido) => {
+    const requisito = requisitos?.get('req:' + cod); if (!requisito) return [];
+    const a = DE.proponer(null, { requisito, driver, motivo }, cuenta), r = leido && { ...requisito, version: leido === true ? requisito.version : leido };
+    await A.guardarDecision(r ? DE.confirmar(a, { requisito: r, visto: DE.firmaAsr(a, r), cuenta: responsable }) : a); return [requisito.ref];
+  };
+  const enRevision = d => DE.aRevisionAdr(d, cuenta), aceptado = d => DE.aceptar(M, enRevision(d), { cuenta: responsable, visto: DE.firmaAdr(d), requisitos });
+  const enlace = await asr('COM-L0-001', 'Integración', 'El alcance exigido decide el medio del enlace principal.', true);
+  await asr('PL-L0-001', 'Rendimiento', 'La latencia de vídeo limita el número de saltos por satélite.', 'rev 0');
+  await asr('GNC-L0-002', 'Seguridad', 'Perder el enlace obliga a prever una segunda ruta.');
+  const uno = await A.guardarDecision(aceptado(DE.adrNuevo({ titulo: 'HF como enlace principal con el LCC', contexto: 'El JFHQ necesita enlazar con el LCC desde el primer día.', alternativas: 'SATCOM: el terminal aún no estaba disponible.',
+    decision: 'Usar la radio HF como enlace principal.', consecuencias: 'Capacidad de 9,6 kbit/s: la COP no se puede difundir.', elementos: [p3[2]] }, cuenta)));
+  await A.guardarDecision({ ...aceptado({ ...DE.sustituir(M, uno, cuenta), titulo: 'SATCOM como enlace principal y HF de respaldo', contexto: 'La COP exige más capacidad de la que da la HF y ya hay terminal SATCOM.', alternativas: 'Seguir solo con HF: no cabe la COP. Red táctica terrestre: no alcanza la distancia.',
+    decision: 'Llevar los flujos por SATCOM y dejar la HF como respaldo de las órdenes.', consecuencias: 'Hay que contratar capacidad de satélite y mantener las dos redes.', riesgos: 'Interferencia en banda X.', asrs: enlace, elementos: [p3[0], cnx[0]] }), revisados: [p3[0], cnx[0]] });
+  await A.guardarDecision(enRevision(DE.adrNuevo({ titulo: 'Segundo terminal SATCOM en el JFHQ', contexto: 'Un solo terminal es un punto único de fallo.', alternativas: 'Terminal de reserva sin instalar: tarda horas en entrar en servicio.', decision: 'Instalar un segundo terminal en espera activa.', consecuencias: 'Más peso, consumo y mantenimiento.', elementos: [p3[0]] }, cuenta)));
+}
+
 export async function sembrarDemo(io, P, usuarios) {
   const cuenta = usuarios?.[0]?.cuenta || 'DEMO\\ana';
   const A = await abrirModelo(io, P, { quien: () => cuenta, cliente: 'NAVEGADOR', sondeoMs: 3600000 });
@@ -132,6 +154,7 @@ export async function sembrarDemo(io, P, usuarios) {
     const ifs = await sembrarAcuerdos(A, { p3, cnx, cuenta, responsable: usuarios?.[2]?.cuenta || 'DEMO\\eva' });
     await vista('P3', [...p3, ...cnx, ...ifs], '¿Por qué enlaces físicos viajan los flujos de la L3?',
       'Las órdenes al LCC tienen dos rutas (SATCOM y HF). El enlace naval CNX-3 está previsto pero aún no transporta ningún flujo. El terminal SATCOM declara dos interfaces; la pantalla ICD enseña su documento y los contratos.');
+    await sembrarDecisiones(A, { requisitos: await leerRequisitos(io, P), p3, cnx, cuenta, responsable: usuarios?.[2]?.cuenta || 'DEMO\\eva' });
   } finally { A.parar(); }
   /* Traza de C1-1.2 al requisito EPS-L1-001, solo si Requisitos ya lo ha sembrado (con su versión actual). */
   try {

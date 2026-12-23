@@ -33,10 +33,10 @@ function fichaAdr(M, f, { requisitos, permisos: p, cuenta }) {
   const d = f.adr, abierto = ['Propuesto', 'En revisión'].includes(d.estado), revision = d.estado === 'En revisión', vigente = f.estado === 'Aceptado';
   const el = id => { const e = M.elementos.get(id); return e ? `<button type="button" class="enlace" data-ir="${esc(id)}">${esc(`${e.codigo || e.id} · ${e.nombre}`)}</button>` : `<span class="muted">${esc(id)} (ya no está en el modelo)</span>`; };
   const req = ref => { const a = M.decisiones.get(idAsr(ref)), t = `${codReq(ref)}${requisitos?.get(ref) ? ' · ' + requisitos.get(ref).titulo : ''}`; return `${a ? enlaceDec(a.id, t) : esc(t)} <span class="muted">(${esc(d.base[ref] ? 'aceptado con la ' + d.base[ref] : a?.estado || 'sin proponer')})</span>`; };
-  return cabecera(`${d.id} · ${d.titulo}`, f.estado + (d.vistoBueno ? ' · Visto bueno de ' + d.vistoBueno.por : ''), f.porRevisar.length, [
+  return cabecera(`${d.id} · ${d.titulo}`, f.estado + (d.vistoBueno ? ' · Visto bueno de ' + d.vistoBueno.por : ''), f.porRevisar.length || f.elementosPorRevisar.length, [
     p.editar && abierto && boton('editar', 'Editar'), p.editar && d.estado === 'Propuesto' && boton('revision', 'Enviar a revisión'), p.revisar && revision && boton('visto', 'Visto bueno'),
     p.aprobar && abierto && boton('aceptar', 'Aceptar', !revision ? 'Primero debe estar en revisión' : d.porUltimo === cuenta ? 'No puedes aceptar un ADR que editaste por último' : ''),
-    p.aprobar && abierto && boton('rechazar', 'Rechazar'), p.aprobar && f.porRevisar.length && boton('sigue', 'Sigue valiendo'), p.editar && vigente && boton('sustituir', 'Sustituir')])
+    p.aprobar && abierto && boton('rechazar', 'Rechazar'), p.aprobar && f.porRevisar.length && boton('sigue', 'Sigue valiendo'), p.editar && vigente && boton('sustituir', 'Sustituir'), boton('md', 'Exportar .md')])
     + (f.porRevisar.length ? `<ul class="small aviso-lb" id="de-motivo">${f.porRevisar.map(m => `<li>${esc(m)}</li>`).join('')}</ul>` : '')
     + (d.sustituye ? `<p class="small">Sustituye a ${enlaceDec(d.sustituye, d.sustituye)}${abierto ? ', que sigue vigente hasta que se acepte este' : ''}.</p>` : '') + (f.sustituidoPor ? `<p class="small">Lo sustituye ${enlaceDec(f.sustituidoPor, f.sustituidoPor)}.</p>` : '')
     + (f.elementosPorRevisar.length ? `<div class="aviso-lb" id="de-pendientes"><strong class="small">Elementos por revisar tras la sustitución</strong><ul class="small">${f.elementosPorRevisar.map(id => `<li>${el(id)}${p.editar ? ` <button type="button" class="btn sm" data-revisado="${esc(id)}">Revisado</button>` : ''}</li>`).join('')}</ul></div>` : '')
@@ -68,7 +68,7 @@ export function pintarDecisiones(cont, o) {
   cont.querySelectorAll('[data-decision]').forEach(b => b.onclick = () => acciones.elegir(b.dataset.decision));
   cont.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => acciones.ir(b.dataset.ir));
   cont.querySelectorAll('[data-revisado]').forEach(b => b.onclick = () => acciones.revisado(sel.id, b.dataset.revisado));
-  for (const k of ['otro', 'nuevo', 'proponer', 'confirmar', 'descartar', 'retirar', 'editar', 'revision', 'visto', 'aceptar', 'rechazar', 'sigue', 'sustituir']) if (q('#de-' + k)) q('#de-' + k).onclick = () => acciones[k](sel);
+  for (const k of ['otro', 'nuevo', 'proponer', 'confirmar', 'descartar', 'retirar', 'editar', 'revision', 'visto', 'aceptar', 'rechazar', 'sigue', 'sustituir', 'md']) if (q('#de-' + k)) q('#de-' + k).onclick = () => acciones[k](sel);
   if (abierto) q('#de-detalle details').open = true;
   q('.acuerdos').scrollTop = scroll; if (foco) q(foco)?.focus({ preventScroll: true });
 }

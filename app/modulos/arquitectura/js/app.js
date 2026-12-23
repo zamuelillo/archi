@@ -25,7 +25,6 @@ import * as AC from './acuerdos.js';
 import { pintarAcuerdos } from './acuerdos-ui.js';
 import * as DE from './decisiones.js';
 import { pintarDecisiones } from './decisiones-ui.js';
-import { leerOficial } from '../../requisitos/js/publico.js';
 import { plantilla as plantillaExcel, leerLibro, analizar as analizarExcel, ejecutar as ejecutarImportacion } from './importar.js';
 import { arbolDeDocumento, libroDeArchimate, porVista, ILEGIBLE as ARCHIMATE_ILEGIBLE } from './archimate.js';
 import { pintarPanel, pintarAvisos } from './panel.js';
@@ -40,7 +39,7 @@ import { pintarPaleta } from './paleta.js';
 import { montarTrazas, datosTrazas, olvidarCache } from '../../../motor/interfaz/trazas.js';
 import { refPedida } from '../../../motor/modulos.js';
 import { TIPOS, esExterno } from './catalogo.js';
-import { requisitosPorElemento } from './trazas.js';
+import { requisitosPorElemento, leerRequisitos } from './trazas.js';
 import { crearPresencia, CADA_MS } from './presencia.js';
 import { leerAjustes, guardarAjustes, AJUSTES_DEFECTO } from './ajustes.js';
 import { carpetaDatos } from '../../../motor/modulos.js';
@@ -74,7 +73,7 @@ function irAElemento(id) {
 const falla = e => toast((e && e.message) || String(e), true);
 async function intentar(f, ok) { try { const r = await f(); if (ok) toast(ok); return r; } catch (e) { falla(e); } }
 
-const { pintarMatriz, exportarVista, exportarAcuerdo, exportarProyecto, exportarArchimate, exportarPlantuml, exportarExcel, cargarXlsx, cargarPdf, cargarZip, descargar, codigoProyecto } = crearSalidas({ $, modelo, vistaActual, reqs: () => X.reqs, requisitosDe: () => requisitosParaValidar(), colorPor: () => X.colorPor, notacion: () => X.notacion, io: () => X.io, P: () => X.P, falla });
+const { pintarMatriz, exportarVista, exportarAcuerdo, exportarAdr, exportarProyecto, exportarArchimate, exportarPlantuml, exportarExcel, cargarXlsx, cargarPdf, cargarZip, descargar, codigoProyecto } = crearSalidas({ $, modelo, vistaActual, reqs: () => X.reqs, requisitosDe: () => requisitosParaValidar(), colorPor: () => X.colorPor, notacion: () => X.notacion, io: () => X.io, P: () => X.P, falla });
 
 let tutorial = null;
 const ITINERARIOS = [{ id: 'basico', titulo: 'Primeros pasos', desc: 'Vistas, lienzo, panel, trazas a requisitos, avisos y exportar.', pasos: [
@@ -135,14 +134,9 @@ const sinTrazas = () => !X.trazasLeidas;
 const requisitosParaValidar = () => sinTrazas() ? () => [null] : id => X.reqs.get(id)?.refs || [];
 const marcasDe = () => sinTrazas() ? new Map() : new Map([...modelo().elementos.values()].filter(e => TIPOS[e.tipo]?.trazable)
   .map(e => [e.id, { requisitos: X.reqs.get(e.id)?.refs.length || 0, cambiado: !!X.reqs.get(e.id)?.cambiado }]));
-/* Requisitos con su tipo y su texto para ASR y ADR; null si no se han podido leer (entonces no se decide nada). */
-async function leerRequisitos() {
-  const d = await leerOficial(X.io, X.P).catch(() => null);
-  return d && new Map(Object.values(d.requisitos || {}).filter(r => r.estado !== 'Eliminado').map(r => ['req:' + r.id, { ref: 'req:' + r.id, titulo: r.titulo || '(sin título)', texto: r.texto || '', version: 'rev ' + r.rev, estado: r.estado, tipoReq: r.tipo || '' }]));
-}
 /* Si no se pueden leer las trazas se conservan las últimas leídas y no se avisa de «sin requisito» (no se sabe). */
 async function recargarMarcas(forzar = true, repintar = true) {
-  X.requisitos = await leerRequisitos();
+  X.requisitos = await leerRequisitos(X.io, X.P);
   try {
     const C = await datosTrazas(X.io, X.P, forzar);
     X.reqs = requisitosPorElemento(C.enlaces || [], C.objetos); X.trazasOk = true; X.trazasLeidas = true;
@@ -533,6 +527,7 @@ const accionesDecisiones = {
     const motivo = await pedirMotivo('Sigue valiendo', `Los ASR de ${f.id} han cambiado. Di por qué la decisión sigue siendo válida.`, 'Sigue valiendo'); if (!motivo || !exige(tieneRol('resp'))) return;
     await decidir(f.id, d => DE.sigueValiendo(modelo(), d, { motivo, cuenta: yo(), requisitos: X.requisitos }), 'Anotado: sigue valiendo');
   },
+  md: f => exportarAdr(f.id, X.requisitos),
   revisado: (id, elemento) => exige(puedeEditar()) && decidir(id, d => DE.elementoRevisado(modelo(), d, elemento, yo()), 'Marcado como revisado'),
 };
 /* Pantalla «Líneas base»: los ficheros se leen al entrar y tras cada acción; la comparación se calcula al pintar
@@ -616,7 +611,7 @@ const hoy = () => new Date().toISOString().slice(0, 10);
 async function crearPdf(lb, vistas = null) {
   if (!lb) await recargarMarcas(true, false);
   const c = contenidoDocumento(modelo(), { reqs: X.trazasLeidas ? X.reqs : null, origen: lb ? { tipo: 'linea', lb } : { tipo: 'actual' }, autor: PR.nombreDe(X.R, X.ident.cuenta, X.ident.usuario) || X.ident.cuenta,
-    proyecto: await tituloProyecto(), fecha: hoy(), vistas });
+    proyecto: await tituloProyecto(), fecha: hoy(), vistas, requisitos: X.requisitos });
   if (!c.vistas.length) { toast(vistas ? 'Las vistas elegidas ya no existen' : 'No hay vistas aprobadas que poner en el documento', true); return null; }
   toast('Generando el documento…');
   const Mdoc = lb ? modeloDe(lb) : modelo(), imagenes = new Map();
@@ -638,7 +633,7 @@ async function exportarPaquete(lb, vistas) {
   try {
     const pdf = await crearPdf(lb, vistas); if (!pdf) return [];
     const { ficheros, avisos } = ficherosPaquete(lb ? modeloDe(lb) : modelo(), { vistas, notacion: X.notacion, proyecto: await tituloProyecto(), fecha: hoy(),
-      origen: lb ? `Línea base ${lb.nombre}, cerrada el ${String(lb.cerrada || '').slice(0, 10)}` : 'Estado actual', requisitosDe: lb ? id => lb.trazas?.[id] || [] : requisitosParaValidar() });
+      origen: lb ? `Línea base ${lb.nombre}, cerrada el ${String(lb.cerrada || '').slice(0, 10)}` : 'Estado actual', requisitosDe: lb ? id => lb.trazas?.[id] || [] : requisitosParaValidar(), requisitos: X.requisitos });
     const zip = new (await cargarZip())();
     for (const f of ficheros) zip.file(f.ruta, f.texto);
     zip.file('documento.pdf', pdf);
